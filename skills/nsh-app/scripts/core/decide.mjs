@@ -21,7 +21,8 @@ function holds(verdict, { toolchain, pins, day }) {
 export function decide(facts) {
   const { intent, app, record, toolchain, update } = facts;
   const path = toolchain?.path ?? null;
-  if (intent === "read") return { steps: ["read_only"], path };
+  // What is said about an app is said about the build that its checks run with, also when it is time to try the newer one again.
+  if (intent === "read") return { steps: ["read_only"], path: facts.usable ? record.fallback.path : path };
   if (app.kind === "none" && intent === "change") return { steps: [facts.several?.length > 0 ? "which_app" : "nothing_to_do"], path };
 
   const repair = record?.repair ?? null;

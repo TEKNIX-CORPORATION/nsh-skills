@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
@@ -8,8 +9,9 @@ import { createAstGrep } from "../../skills/nsh-app/scripts/adapters/ast-grep/in
 import { createGithub } from "../../skills/nsh-app/scripts/adapters/github/index.mjs";
 import { createJscpd } from "../../skills/nsh-app/scripts/adapters/jscpd/index.mjs";
 import { createLocalBox } from "../../skills/nsh-app/scripts/adapters/local-box/index.mjs";
+import { createLocalShelf } from "../../skills/nsh-app/scripts/adapters/local-shelf/index.mjs";
 import { createLocalProbe } from "../../skills/nsh-app/scripts/adapters/local-probe/index.mjs";
-import { createFakeIndex, createFakeWorkshop, release } from "../fakes/library.mjs";
+import { createFakeIndex, createFakeShelf, createFakeWorkshop, release } from "../fakes/library.mjs";
 import { createFakeChecks, createFakeClock } from "../fakes/world.mjs";
 
 /** The same questions put to a fake and to what it stands in for. A fake that drifts makes every other test worthless. */
@@ -37,6 +39,10 @@ function archive() {
   return gzipSync(Buffer.concat([...parts, Buffer.alloc(1024)]));
 }
 
+const GUIDES = { "tool/SKILL.md": "# Tool", "tool/references/a.md": "a" };
+const TOP = "b".repeat(40);
+const listed = Object.entries(GUIDES).map(([name, text]) => ({ path: name, mode: "100644", type: "blob", size: text.length, sha: createHash("sha1").update(`blob ${text.length}\0${text}`).digest("hex") }));
+
 const served = async (url) => {
   const at = new URL(url);
   const known = {
@@ -46,6 +52,10 @@ const served = async (url) => {
     [`/acme/lib/${COMMIT}/nsh.json`]: () => JSON.parse(FILES["nsh.json"]),
     "/acme/lib/HEAD/nsh.json": () => JSON.parse(FILES["nsh.json"]),
     [`/acme/lib/tar.gz/${COMMIT}`]: archive,
+    "/repos/acme/lib/git/ref/tags/v1": () => ({ object: { type: "commit", sha: COMMIT } }),
+    [`/repos/acme/lib/git/trees/${COMMIT}`]: () => ({ tree: [{ path: "guides", type: "tree", sha: TOP }] }),
+    [`/repos/acme/lib/git/trees/${TOP}`]: () => ({ truncated: false, tree: listed }),
+    ...Object.fromEntries(Object.entries(GUIDES).map(([name, text]) => [`/acme/lib/${COMMIT}/guides/${name}`, () => Buffer.from(text)])),
   }[at.pathname]?.();
   if (!known) return new Response("", { status: 404 });
   return new Response(Buffer.isBuffer(known) ? known : JSON.stringify(known), { status: 200 });
@@ -54,7 +64,7 @@ const served = async (url) => {
 const PAIRS = {
   "the fakes": () => {
     const index = createFakeIndex(createFakeClock());
-    index.add({ id: 7, name: "acme/lib", head: COMMIT, commits: { [COMMIT]: release({ module: "lib" }) } });
+    index.add({ id: 7, name: "acme/lib", head: COMMIT, commits: { [COMMIT]: release({ module: "lib" }) }, tags: { v1: COMMIT }, folders: { [COMMIT]: { guides: GUIDES } } });
     const shop = createFakeWorkshop();
     return { index, boxes: shop.boxesPort, scanner: shop.scanner, probe: shop.probe };
   },
@@ -83,9 +93,14 @@ for (const [which, make] of Object.entries(PAIRS)) {
     assert.equal((await index.manifest(row.name, null)).value.name, "lib");
     assert.match(index.address(row.name), /^https:\/\//);
     assert.deepEqual([index.origin(row.name), index.origin(row.name.toUpperCase())], [index.origin(row.name.toLowerCase()), index.origin(row.name.toLowerCase())]);
-    for (const missing of [index.repository("acme/none"), index.head("acme/none"), index.manifest("acme/none", null), index.snapshot("acme/none", COMMIT)]) {
+    for (const missing of [index.repository("acme/none"), index.head("acme/none"), index.manifest("acme/none", null), index.snapshot("acme/none", COMMIT), index.tagged("acme/none", "v1"), index.tagged(row.name, "v2"), index.folder(row.name, COMMIT, "other"), index.folder(row.name, "f".repeat(40), "guides")]) {
       assert.deepEqual(await missing, { ok: false, code: "gone" });
     }
+
+    assert.deepEqual((await index.repository(row.name, { within: 5000 })).value, row);
+    assert.deepEqual(await index.tagged(row.name, "v1", { within: 5000 }), { ok: true, value: COMMIT });
+    const folder = await index.folder(row.name, COMMIT, "guides", { within: 5000 });
+    assert.deepEqual([...folder.value].map(([name, bytes]) => [name, Buffer.from(bytes).toString()]), Object.entries(GUIDES));
 
     const opened = await boxes.open((await index.snapshot(row.name, head.value)).value);
     assert.equal(opened.ok, true);
@@ -115,5 +130,40 @@ for (const [which, make] of [["the fake", () => createFakeChecks(createFakeClock
     if (!scanner.capabilities().look || !repeats.capabilities().repeats) return t.skip("no build of the tools for this machine");
     const none = [await scanner.look(box, []), await repeats.repeats(box, [])];
     assert.deepEqual(none, [{ ok: true, value: new Map() }, { ok: true, value: [] }]);
+  });
+}
+
+const SHELVES = {
+  "the fake": () => {
+    const shelf = createFakeShelf(createFakeClock());
+    return { shelf, spoil: shelf.spoil };
+  },
+  "the real one": () => {
+    const at = path.join(box, "shelf");
+    return { shelf: createLocalShelf({ directory: at }), spoil: (id) => writeFileSync(path.join(at, readdirSync(at).find((name) => name.startsWith(id)), "skills", "tool", "references", "a.md"), "b") };
+  },
+};
+for (const [which, make] of Object.entries(SHELVES)) {
+  test(`contract of keeping sets of guides: ${which}`, async () => {
+    const { shelf, spoil } = make();
+    const files = new Map(Object.entries(GUIDES).map(([name, text]) => [name, Buffer.from(text)]));
+    assert.equal(await shelf.look("1.0.0-a"), null);
+    await shelf.used("1.0.0-a", 1);
+    await shelf.clear(1);
+    assert.deepEqual(await shelf.put("1.0.0-a", files), { ok: true });
+    assert.deepEqual(await shelf.put("1.0.0-a", files), { ok: true });
+    const set = await shelf.look("1.0.0-a");
+    assert.deepEqual([set.names, path.isAbsolute(set.place("tool/SKILL.md")), set.place("tool/SKILL.md").includes("1.0.0-a")], [Object.keys(GUIDES), true, true]);
+    // One file that is not as it was, and not the first one: the whole set counts as gone, until it is put there again.
+    spoil("1.0.0-a");
+    assert.equal(await shelf.look("1.0.0-a"), null);
+    assert.deepEqual(await shelf.put("1.0.0-a", files), { ok: true });
+    assert.deepEqual((await shelf.look("1.0.0-a")).names, Object.keys(GUIDES));
+    // Only what was last used before the time that is named goes.
+    await shelf.put("2.0.0-b", files);
+    await shelf.used("1.0.0-a", Date.parse("2026-01-01"));
+    await shelf.used("2.0.0-b", Date.parse("2026-02-01"));
+    await shelf.clear(Date.parse("2026-01-15"));
+    assert.deepEqual([await shelf.look("1.0.0-a"), (await shelf.look("2.0.0-b"))?.names], [null, Object.keys(GUIDES)]);
   });
 }

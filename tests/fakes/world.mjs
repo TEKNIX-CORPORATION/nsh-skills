@@ -5,7 +5,7 @@ import { runDiscovery } from "../../skills/nsh-app/scripts/core/discovery.mjs";
 import { runUpdate } from "../../skills/nsh-app/scripts/core/update.mjs";
 import { runVerify } from "../../skills/nsh-app/scripts/core/verify.mjs";
 
-import { createFakeIndex, createFakeWorkshop, SURFACE } from "./library.mjs";
+import { createFakeIndex, createFakeShelf, createFakeWorkshop, SURFACE } from "./library.mjs";
 
 /** Time that only moves when everyone is asleep, so races play out the same way every run. */
 export function createFakeClock(start = "2026-03-10T09:00:00") {
@@ -205,6 +205,23 @@ export function createFakeChecks(clock) {
   return fake;
 }
 
+/** Where the toolchain's maker keeps its guides: a tag for every release, and the folder at each. */
+function createFakeMaker(clock) {
+  const maker = createFakeIndex(clock);
+  const source = { id: 1, name: "maker/tool", folder: "guides", tags: { stable: "v{version}", nightly: "nightly" }, needs: ["tool"] };
+  const repo = maker.add({ id: 1, name: "maker/tool" });
+  Object.assign(repo, { tags: {}, folders: {} });
+  return Object.assign(maker, {
+    source,
+    repo,
+    release(tag, build, files = { "tool/SKILL.md": `guide of ${tag}`, "tool/references/a.md": "a", "design/SKILL.md": "d" }) {
+      const commit = build.padEnd(40, "0");
+      repo.tags[tag] = commit;
+      repo.folders[commit] = { guides: files };
+    },
+  });
+}
+
 /** The app's files, as text by name. */
 const filesOf = (world) => ({
   read: async (_root, names) => new Map(names.map((name) => [name, world.files.get(name) ?? null])),
@@ -227,6 +244,8 @@ export function createWorld(options = {}) {
   world.toolchain = createFakeToolchain(world.clock, options.toolchain);
   world.index = createFakeIndex(world.clock);
   world.shop = createFakeWorkshop();
+  world.maker = createFakeMaker(world.clock);
+  world.shelf = createFakeShelf(world.clock);
   world.chosen = [];
   world.shipped = [];
   world.app = { kind: "app", root: "/work/app-a", range: ">=0.10", rangeInvalid: false, dependencies: [], native: false };
@@ -255,6 +274,7 @@ export function createWorld(options = {}) {
     };
     return {
       discovery,
+      guides: { index: world.maker, shelf: world.shelf, source: () => world.maker.source },
       store,
       clock,
       processes,

@@ -13,6 +13,7 @@ import { createLocalChecks } from "./adapters/local-checks/index.mjs";
 import { createLocalBox } from "./adapters/local-box/index.mjs";
 import { createLocalWorkspace } from "./adapters/local-workspace/index.mjs";
 import { createNshSite } from "./adapters/nsh-site/index.mjs";
+import { createLocalShelf } from "./adapters/local-shelf/index.mjs";
 import { createLocalProbe } from "./adapters/local-probe/index.mjs";
 import { createOfficialInstall } from "./adapters/official-install/index.mjs";
 import { createReportOnly } from "./adapters/report-only/index.mjs";
@@ -80,6 +81,7 @@ export function compose() {
     chosen: trusted.libraries,
     published: trusted.published,
     originOf: index.origin,
+    guides: { index, shelf: createLocalShelf({ directory: path.join(root, "guides") }), source: () => data("guides") },
     discovery: () => {
       const sources = data("sources");
       return {

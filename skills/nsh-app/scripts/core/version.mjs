@@ -74,6 +74,11 @@ export function buildId({ version, build }) {
   return `${version}-${build}`.replace(/[^A-Za-z0-9.-]/g, "_");
 }
 
+/** The beginning of the commit a build was made from; null when what it says of itself is too little to tell one from another. */
+export function commitOf(build) {
+  return /^([0-9a-f]{7,40})(?:-|$)/.exec(build)?.[1] ?? null;
+}
+
 /** Whether `version` meets `range`; null when either cannot be read. */
 export function satisfies(range, version) {
   const parsed = parseVersion(version);

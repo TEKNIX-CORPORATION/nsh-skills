@@ -25,7 +25,7 @@ beforeEach(() => {
   // These tests are about this machine; nothing here may ask the network.
   settings = path.join(box, "home", ".local", "state", "nsh-skills", "state", "settings.json");
   mkdirSync(path.dirname(settings), { recursive: true });
-  writeFileSync(settings, '{"discovery":false}');
+  writeFileSync(settings, '{"discovery":false,"guides":false}');
 });
 
 afterEach(() => rmSync(box, { recursive: true, force: true }));
@@ -202,7 +202,7 @@ test("verify notes what is wrong, then tells only what is new, and leaves nothin
 
 test("a state folder named from where the command was run is one folder for everything it starts", async () => {
   mkdirSync(path.join(box, "notes", "state"), { recursive: true });
-  writeFileSync(path.join(box, "notes", "state", "settings.json"), '{"discovery":false}');
+  writeFileSync(path.join(box, "notes", "state", "settings.json"), '{"discovery":false,"guides":false}');
   const { status, code, lease } = await call(["verify", "--target", app, "--phase", "before"], { cwd: box, env: { NSH_SKILLS_STATE: "notes" } });
   assert.ok(lease && ["noted", "partly_noted"].includes(code), `${status} ${code}`);
   const [record] = readdirSync(path.join(box, "notes", "state")).filter((name) => name.startsWith("verify-"));

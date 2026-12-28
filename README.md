@@ -6,7 +6,7 @@ An agent skill for building apps with [Native Shell (NSH)](https://github.com/lo
 npx skills add <owner>/nsh-skills
 ```
 
-It works in Claude Code, Codex, Cursor and other agents that read `SKILL.md`, beside the official `nsh` skill, which covers the NSH API.
+That is all there is to install. It works in Claude Code, Codex, Cursor and other agents that read `SKILL.md`, and brings the official NSH skills along by itself.
 
 Your agent decides when to read a skill. Large models did so for every request we tried; a small one sometimes skipped it for a one-word change. One line in the `AGENTS.md` or `CLAUDE.md` of your app makes that rarer:
 
@@ -17,6 +17,7 @@ Read the `nsh-app` skill before every edit to a Native Shell app, however small.
 ## What it does by itself
 
 - **Keeps NSH current.** The first piece of work each day brings NSH up to date. The rest of the day it takes no time. Say "update NSH" to look again.
+- **Brings the official skills.** The NSH project writes two skills of its own, for the API and for design. This one fetches them in exactly the version of NSH that your app uses, and again whenever that changes. An app that stays on an older NSH gets the older ones. Nothing is put into your agent's own skill folder.
 - **Finds components.** A catalog with [nsh-ui](https://github.com/native-shell/nsh-ui) and [tyray-nsh-ui](https://github.com/TyrayLabs/tyray-nsh-ui) at its base, and a small kit of its own. Once a day it looks on GitHub for new NSH component libraries, tries each in a closed-off folder, and offers the parts that pass.
 - **Shares instead of repeating.** For work over several screens it counts what they have in common, builds that once, and composes the screens from it. An audit finds copied blocks, hand-written styles and imports that skip the shared folder.
 - **Repairs what an NSH release broke.** NSH is young and most releases change something. The skill repairs the app in a copy, with the release's own notes at hand, and brings the result back only when every check that passed before passes again. Otherwise the app goes on with the NSH it had, and the repair is tried again another day.
@@ -27,7 +28,7 @@ Read the `nsh-app` skill before every edit to a Native Shell app, however small.
 |---|---|
 | Your NSH | Updated the way it was installed: by its own installer, or by Homebrew. With other package managers it only tells you |
 | Your app | Changed by the work you ask for, and by a repair, once, at its end. `repair --undo` brings back every byte for 7 days |
-| `~/.local/state/nsh-skills` | Its notes, the last two NSH versions, copies during a repair. On Windows `%LOCALAPPDATA%\nsh-skills`. Safe to delete while no repair is open. For 7 days after one it also holds the way back, and copies with whatever was edited there and not brought over |
+| `~/.local/state/nsh-skills` | Its notes, the official skills, the last two NSH versions, copies during a repair. On Windows `%LOCALAPPDATA%\nsh-skills`. Safe to delete while no repair is open. For 7 days after one it also holds the way back, and copies with whatever was edited there and not brought over |
 | The network | nsh.dev, GitHub, npm for two pinned tools that read your app's code on your machine (ast-grep, jscpd), and what `nsh` itself loads. Nothing about you or your app is sent |
 
 It never commits or pushes, changes no setting of your system or your agent, and installs no hook.
@@ -36,11 +37,17 @@ It never commits or pushes, changes no setting of your system or your agent, and
 
 A library is offered only when it is plain TypeScript with no dependencies, reaches for nothing outside a list of UI modules (no network, files, processes, clipboard or links), and builds with your NSH. This is done with the network closed and writing blocked. It keeps out a lot, and it is no review by a person. Libraries with Rust code run code of their author when they are built, so only ones chosen by hand are offered. A crate your app already has may go to a newer version in a repair, with whatever that version brings along.
 
-To use only the chosen libraries, put this into `state/settings.json` in the state folder:
+## Switches
+
+Both are on. To turn one off, put it into `state/settings.json` in the state folder:
 
 ```json
-{ "discovery": false }
+{ "discovery": false, "guides": false }
 ```
+
+Without `discovery` only the chosen libraries are used. Without `guides` the official skills are not fetched; install them yourself with `npx skills add longbridge/nsh`.
+
+Some agents ask before they read a file outside your project. The official skills lie in the state folder, so yours may ask once for that.
 
 ## What it needs
 

@@ -12,11 +12,12 @@ Một skill mã nguồn mở giúp agent dựng app Native Shell: luôn ở bả
 - Một skill duy nhất, không tách, không lệnh con. Skill có rules và tự quyết mọi thứ theo ngữ cảnh với người dùng; mọi thứ tự động.
 - Nền component: `nsh-ui` + `tyray-nsh-ui` + kit của skill.
 - Nạp skill thì cập nhật NSH một lần mỗi ngày, kèm tìm repo UI mới; repo ổn thì dùng luôn.
+- Người dùng cài một lệnh, một skill. Nạp skill thì NSH và skill chính thức `nsh`, `nsh-design-guides` được đưa về đúng bản đang cài trước khi vào việc; hai skill đó nằm trong thư mục trạng thái, không ghi vào thư mục skill của agent.
 - Không dùng mise, không thêm hook vào cấu hình của người dùng.
 - Chỉ là một skill, không làm MCP server. Bản thử qua MCP cất ở tag `archive/skills-over-mcp`.
 - NSH lên minor mới thì lên luôn. App gãy và mọi khuyết điểm khác do phần tự sửa trong cùng skill xử lý.
 
-Chi tiết: [plans/nsh-skills/README.md](plans/nsh-skills/README.md).
+Chi tiết: [plans/nsh-skills/README.md](plans/nsh-skills/README.md), [plans/official-guides/README.md](plans/official-guides/README.md).
 
 ## Câu hỏi mở
 
@@ -37,3 +38,4 @@ Chi tiết: [plans/nsh-skills/README.md](plans/nsh-skills/README.md).
 - **28/12/2026:** Review code lượt 9 (chỉ phần sửa của lượt 8) ra 19 mục, nhận 13. Điều chỉ nói một lần nay được đánh dấu sau khi câu trả lời đã ra ngoài; quên `lease` thì theo một luật đúng dù mốc nào là của việc đó; dấu của app đi theo cả gói của chính repo.
 - **28/12/2026:** Review code lượt 10 (chỉ phần sửa của lượt 9) ra 16 mục, nhận 11, đều là sửa nhỏ. Không còn mục nào hỏng ở tình huống thường gặp.
 - **28/12/2026:** Dừng bản chạy qua MCP, chỉ giữ skill. Bốn bản sửa lỗi của chính skill tìm ra trong lúc đó được mang sang: lần nâng NSH chưa ai nghe được kể lại, câu báo lỗi không đánh dấu điều nó không nói tới, thư viện vào giữa lần kiểm được nhắc lại, thư mục trạng thái ghi tương đối vẫn là một thư mục.
+- **28/12/2026:** Gộp hai lệnh cài thành một: `start` tự mang skill chính thức về, đúng bản NSH đang cài, kiểm từng file theo mã băm của GitHub. Review code lượt 1 ra 15 mục, nhận 14; năm mục cùng gốc ở chỗ cất nên thiết kế lại: mỗi bộ là một thư mục không bao giờ bị sửa hay dời, 30 ngày không dùng thì bỏ. Lượt 2 còn 6 mục nhỏ, sửa hết.

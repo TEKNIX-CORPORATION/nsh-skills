@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { repositoryAt } from "../../lib/repository.mjs";
 
 const API = "https://api.github.com";
@@ -6,6 +7,10 @@ const NAME = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
 const COMMIT = /^[0-9a-f]{40}$/;
 const MOST_JSON = 8 * 1024 * 1024;
 const MOST_ARCHIVE = 40 * 1024 * 1024;
+const LONG_MS = 60_000;
+/** A tag or one folder: a name that means the same in an address and on every disk. */
+const PLAIN = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/;
+const FOLDER = { mostFiles: 200, mostBytes: 8 * 1024 * 1024, atOnce: 12 };
 
 class Failure extends Error {
   constructor(code) {
@@ -39,16 +44,41 @@ function rowOf(item) {
   return Number.isSafeInteger(row.id) && row.id > 0 && NAME.test(row.name) && row.pushedAt > 0 && row.createdAt > 0 ? row : null;
 }
 
+const isPlain = (part) => PLAIN.test(part) && !part.endsWith(".");
+
+/** The name git gives a file by its content. */
+const blobOf = (bytes) => createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+
+/** The regular files a commit's listing names, by path. Links and other repositories are left out rather than followed. */
+function filesIn(tree) {
+  if (!Array.isArray(tree?.tree) || tree.truncated !== false) throw new Failure("too_large");
+  const files = tree.tree.filter((entry) => entry?.type === "blob" && entry.mode !== "120000");
+  /** Every file and every folder on the way to it, by the name a disk that knows no capitals would give it. */
+  const written = new Map();
+  let total = 0;
+  for (const { path, size, sha } of files) {
+    if (typeof path !== "string" || !path.split("/").every(isPlain) || !Number.isSafeInteger(size) || size < 0 || !COMMIT.test(sha)) throw new Failure("unreadable");
+    path.split("/").forEach((_, at, parts) => {
+      const place = parts.slice(0, at + 1).join("/");
+      if ((written.get(place.toLowerCase()) ?? place) !== place) throw new Failure("unreadable");
+      written.set(place.toLowerCase(), place);
+    });
+    total += size;
+  }
+  if (files.length > FOLDER.mostFiles || total > FOLDER.mostBytes) throw new Failure("too_large");
+  return files;
+}
+
 /** Public repositories, asked for without an account and without saying who asks. */
 export function createGithub({ request = fetch } = {}) {
-  async function get(address, most) {
+  async function get(address, most, signal = AbortSignal.timeout(LONG_MS)) {
     let url = new URL(address);
     for (let hop = 0; hop < 4; hop += 1) {
       if (url.protocol !== "https:" || url.port !== "" || !HOSTS.has(url.hostname)) throw new Failure("bad_address");
       let response;
       try {
         const headers = { "user-agent": "nsh-skills", accept: "application/vnd.github+json" };
-        response = await request(url, { headers, redirect: "manual", signal: AbortSignal.timeout(60_000) });
+        response = await request(url, { headers, redirect: "manual", signal });
       } catch {
         throw new Failure("offline");
       }
@@ -69,8 +99,8 @@ export function createGithub({ request = fetch } = {}) {
     throw new Failure("bad_address");
   }
 
-  const json = async (address) => {
-    const bytes = await get(address, MOST_JSON);
+  const json = async (address, signal) => {
+    const bytes = await get(address, MOST_JSON, signal);
     try {
       return JSON.parse(bytes.toString("utf8"));
     } catch {
@@ -85,6 +115,18 @@ export function createGithub({ request = fetch } = {}) {
       return { ok: false, code: error instanceof Failure ? error.code : "failed" };
     }
   };
+  /** The same with one limit for everything the task asks for. Nothing goes on once it has ended: that would keep the whole command from ending. */
+  const limited = (ms, task) =>
+    settle(async () => {
+      const stop = new AbortController();
+      const timer = setTimeout(() => stop.abort(), ms);
+      try {
+        return await task(stop.signal);
+      } finally {
+        clearTimeout(timer);
+        stop.abort();
+      }
+    });
   const named = (name) => {
     if (!NAME.test(name) || name.includes("..")) throw new Failure("bad_address");
     return name;
@@ -102,9 +144,9 @@ export function createGithub({ request = fetch } = {}) {
         if (!Array.isArray(found?.items)) throw new Failure("failed");
         return found.items.map(rowOf).filter(Boolean);
       }),
-    repository: (name) =>
-      settle(async () => {
-        const row = rowOf(await json(`${API}/repos/${named(name)}`));
+    repository: (name, { within = LONG_MS } = {}) =>
+      limited(within, async (signal) => {
+        const row = rowOf(await json(`${API}/repos/${named(name)}`, signal));
         if (!row) throw new Failure("failed");
         return row;
       }),
@@ -112,6 +154,35 @@ export function createGithub({ request = fetch } = {}) {
     origin: (name) => repositoryAt(`https://github.com/${named(name)}`),
     head: (name) =>
       settle(async () => pinned(String((await json(`${API}/repos/${named(name)}/commits/HEAD`))?.sha))),
+    tagged: (name, tag, { within = LONG_MS } = {}) =>
+      limited(within, async (signal) => {
+        if (!isPlain(tag)) throw new Failure("bad_address");
+        const { object } = await json(`${API}/repos/${named(name)}/git/ref/tags/${tag}`, signal);
+        // A tag with a message of its own is a thing that points to the commit.
+        const end = object?.type === "tag" ? (await json(`${API}/repos/${name}/git/tags/${pinned(String(object.sha))}`, signal)).object : object;
+        if (end?.type !== "commit") throw new Failure("unreadable");
+        return pinned(String(end.sha));
+      }),
+    folder: (name, commit, folder, { within = LONG_MS } = {}) =>
+      limited(within, async (signal) => {
+        if (!isPlain(folder)) throw new Failure("bad_address");
+        const trees = `${API}/repos/${named(name)}/git/trees`;
+        const top = await json(`${trees}/${pinned(commit)}`, signal);
+        const at = Array.isArray(top?.tree) && top.tree.find((entry) => entry?.type === "tree" && entry.path === folder);
+        if (!at) throw new Failure("gone");
+        const files = filesIn(await json(`${trees}/${pinned(String(at.sha))}?recursive=1`, signal));
+        const found = new Map(files.map(({ path }) => [path, null]));
+        const waiting = [...files];
+        const fetchNext = async () => {
+          for (let file = waiting.shift(); file; file = waiting.shift()) {
+            const bytes = await get(`https://raw.githubusercontent.com/${name}/${commit}/${folder}/${file.path}`, file.size, signal);
+            if (bytes.length !== file.size || blobOf(bytes) !== file.sha) throw new Failure("bad_checksum");
+            found.set(file.path, bytes);
+          }
+        };
+        await Promise.all(Array.from({ length: FOLDER.atOnce }, fetchNext));
+        return found;
+      }),
     manifest: (name, commit) =>
       settle(() => json(`https://raw.githubusercontent.com/${named(name)}/${commit === null ? "HEAD" : pinned(commit)}/nsh.json`)),
     snapshot: (name, commit) =>

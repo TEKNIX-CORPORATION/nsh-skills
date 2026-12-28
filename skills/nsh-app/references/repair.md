@@ -47,7 +47,7 @@ Copies you worked in are kept for 7 days after the repair, or your turn there, h
 | `repaired` | The app works on the installed NSH. `files` changed | Go on with the work. Say what was changed, and that it can be undone for 7 days |
 | `repaired_unchecked` | `files` are written, but the app, what is installed for it or NSH changed before the last one was, so what lies there now was never checked | Call `repair` again, without a turn, before other work |
 | `unneeded` | It works as it is, also when that came about while you were at it: then nothing of `earlier_copy` was taken over | Go on |
-| `fallback` | It could not be repaired now; it works with the older NSH in `toolchain.path` | Use that path for the rest. Say why, from the table below. It is tried again tomorrow by itself. `tried` is false when no copy could be made to try the older NSH in: it is the one `nsh.json` asks for, and `verify` will tell |
+| `fallback` | It could not be repaired now; it works with the older NSH in `toolchain.path` | Run `start` again before you go on, and go by that answer: its `steps`, its `toolchain.path`, and its `guides`, which are of the older NSH now. Say why, from the table below. It is tried again tomorrow by itself. `tried` is false when no copy could be made to try the older NSH in: it is the one `nsh.json` asks for, and `verify` will tell |
 | `unfit` | It could not be repaired and no older NSH works either | Say so with the reason. Go on with what was asked as far as it goes |
 | `not_checked` | The machine stopped the checks (`reason`). Your edits are kept | Call again with the new turn. When it keeps happening, say why and stop |
 | `running` | It takes longer | The same command with `--turn` from the answer |

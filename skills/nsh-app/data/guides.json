@@ -1,0 +1,8 @@
+{
+  "about": "Where the makers of the toolchain keep what they tell agents. Bound to the repository's number, so it ends if another repository takes the name. 'needs' are the skills without which the rest is of no use; whatever else lies in the folder comes along.",
+  "id": 1419211419,
+  "name": "longbridge/nsh",
+  "folder": "skills",
+  "tags": { "stable": "v{version}", "nightly": "nightly" },
+  "needs": ["nsh"]
+}

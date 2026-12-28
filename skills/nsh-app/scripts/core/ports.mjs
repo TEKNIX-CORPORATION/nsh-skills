@@ -84,8 +84,10 @@
  *
  * @typedef {object} RepoIndex                    public repositories
  * @property {(words: string) => Promise<Result<Row[]>>} search
- * @property {(name: string) => Promise<Result<Row>>} repository
+ * @property {(name: string, options?: { within?: number }) => Promise<Result<Row>>} repository  `within` milliseconds for all of it, here and below
  * @property {(name: string) => Promise<Result<string>>} head          the newest commit
+ * @property {(name: string, tag: string, options?: { within?: number }) => Promise<Result<string>>} tagged  the commit a tag is on, and never one of a branch of that name
+ * @property {(name: string, commit: string, folder: string, options?: { within?: number }) => Promise<Result<Map<string, Uint8Array>>>} folder  the regular files below it, by path: each of the size and checksum the commit says, or none at all
  * @property {(name: string, commit: string | null) => Promise<Result<object>>} manifest
  * @property {(name: string, commit: string) => Promise<Result<unknown>>} snapshot  what `Boxes.open` takes
  * @property {(name: string) => string} address
@@ -94,6 +96,12 @@
  *
  * @typedef {object} Boxes                        unknown sources, laid out for reading
  * @property {(snapshot: unknown) => Promise<Result<{ root: string, names: string[], digest: (name: string) => string, close: () => void }>>} open
+ *
+ * @typedef {object} GuideShelf                   what the toolchain's maker tells agents, one set of files for each build
+ * @property {(id: string) => Promise<{ names: string[], place: (name: string) => string } | null>} look  only a set of which every file is as it was put there, with none missing and none added
+ * @property {(id: string, files: Map<string, Uint8Array>) => Promise<{ ok: true } | { ok: false, code: string }>} put  all of it or nothing; no set that is there is touched, and one that is whole is enough
+ * @property {(id: string, at: number) => Promise<void>} used  says when somebody was last sent to it
+ * @property {(before: number) => Promise<void>} clear  takes away what was last put there or used before then, and nothing that is not its own
  *
  * @typedef {object} SourceScan
  * @property {() => { scan: boolean, look: boolean }} capabilities

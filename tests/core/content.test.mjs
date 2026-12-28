@@ -66,6 +66,19 @@ test("every step that start can ask for is explained, and no other", () => {
   assert.deepEqual([...rows].sort(), [...named].sort());
 });
 
+test("every state the official skills can be in is explained, and no other", () => {
+  const states = new Set([...scripts("core/guides.mjs").matchAll(/state: "([a-z_]+)"/g)].map((match) => match[1]));
+  const table = /\| `guides\.state` \| Do \|\n[\s\S]*?\n\n/.exec(read(SKILL, "SKILL.md"))[0];
+  assert.deepEqual([...table.matchAll(/^\| `([a-z_]+)`/gm)].map((match) => match[1]).sort(), [...states].sort());
+  assert.ok(states.size === 3);
+});
+
+test("turning one switch leaves the other as the person set it", () => {
+  const [line] = read(SKILL, "SKILL.md").split("\n").filter((text) => text.includes("settings.json"));
+  for (const words of ['"discovery": false', '"guides": false', "leave what else is in that file as it is"]) assert.ok(line.includes(words), words);
+  assert.ok(!line.includes('{"discovery"'), "a whole object would be written over what is there");
+});
+
 /** Every code that is written down somewhere in these scripts. */
 const codesIn = (text) =>
   new Set(

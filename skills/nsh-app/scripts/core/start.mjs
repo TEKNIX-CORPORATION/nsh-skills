@@ -1,46 +1,69 @@
 import { ensureDiscovery } from "./discovery.mjs";
 import { decide, INTENTS, mayUpdate } from "./decide.mjs";
+import { buildAt, ensureGuides } from "./guides.mjs";
 import { isRange, satisfies } from "./version.mjs";
 import { readRecord, toolchainFor } from "./record.mjs";
 import { appAt } from "./target.mjs";
 import { ensureUpdated, locateToolchain } from "./update.mjs";
 
+/** Whoever runs this is told to give it two minutes. By then nothing more is asked of the network, so that there is time left to look once more and to answer. */
+const NETWORK_MS = 90_000;
+/** An update that is done gives its lock back a moment after it has said so. */
+const MOMENT_MS = 300;
+/** First steps after which no work on an app follows. */
+const NO_WORK = ["read_only", "nothing_to_do", "which_app", "report_missing_toolchain"];
+
 /** The first step of every piece of work. It reads the app and never writes to it or runs it. With `still`, NSH stays as it is as well. */
 export async function start(deps, { target, intent, force, still = false, job }) {
   if (!INTENTS.includes(intent)) return { status: "failed", code: "bad_intent" };
   const { apps, store, toolchains, clock, keyOf } = deps;
-  // Where a new app is to be made, others may lie beside it.
-  const { app: seen, several } = intent === "create" ? { app: await apps.inspect(target), several: [] } : await appAt(apps, target);
-  const app = { ...seen, rangeInvalid: seen.rangeInvalid || (seen.range !== null && !isRange(seen.range)) };
-  const appKey = app.root ? keyOf(app.root) : null;
-  const record = readRecord(store, appKey);
+  const began = clock.now();
+  /** The app as it is at this moment, and what is remembered about it. */
+  const look = async () => {
+    // Where a new app is to be made, others may lie beside it.
+    const { app, several } = intent === "create" ? { app: await apps.inspect(target), several: [] } : await appAt(apps, target);
+    const appKey = app.root ? keyOf(app.root) : null;
+    return { app: { ...app, rangeInvalid: app.rangeInvalid || (app.range !== null && !isRange(app.range)) }, several, appKey, record: readRecord(store, appKey) };
+  };
 
   let update = { state: "skipped", code: null, from: null, to: null, hint: null };
-  const daily = !still && mayUpdate({ intent, app, record });
+  const daily = !still && mayUpdate({ intent, ...(await look()) });
   const asked = force || intent === "update";
   if (daily) update = await ensureUpdated(deps, { job, force: asked });
 
-  const found = await locateToolchain(toolchains);
-  const toolchain = found?.info ?? null;
+  const changing = async () => {
+    if (deps.updating() && update.state === "done") await clock.sleep(MOMENT_MS);
+    return deps.updating();
+  };
+  /** What there is to do with the app and the toolchain that are there now, and which build that is about. Both may have changed while something was waited for. */
+  const judge = async () => {
+    const { app, several, appKey, record } = await look();
+    const toolchain = (await locateToolchain(toolchains))?.info ?? null;
+    let pins = null;
+    let usable = false;
+    if ((record?.fallback || record?.unfit) && app.kind === "app") {
+      pins = await apps.pins(app.root);
+      usable = (await toolchainFor(deps, appKey, app.rangeInvalid ? null : app.range, record))?.fallback ?? false;
+    }
+    const { steps, path } = decide({ intent, app, several, record, toolchain, update, pins, usable, day: clock.day() });
+    return { app, several, toolchain, steps, path, used: buildAt(deps, { path, toolchain, record }) };
+  };
+  const guidesFor = async ({ steps, used }, fetching) => {
+    const may = fetching && !NO_WORK.includes(steps[0]) && !(await changing());
+    return ensureGuides(deps, { used, reads: intent === "read", may, force: asked, until: began + NETWORK_MS });
+  };
+  let judged = await judge();
+  let given = await guidesFor(judged, true);
+  if (given.asked) {
+    // That took a while. Another session may have brought in another toolchain meanwhile, or changed this app or sent it back to an older one.
+    const before = judged.used?.id;
+    judged = await judge();
+    if (judged.used?.id !== before) given = await guidesFor(judged, false);
+  }
+  const { app, several, toolchain, steps, path, used } = judged;
+  const guides = given.answer;
   const skipped = { state: "skipped", code: null, news: [] };
   const libraries = daily && toolchain ? ensureDiscovery({ ...deps, ...deps.discovery }, { job, force: asked }) : skipped;
-  let pins = null;
-  let usable = false;
-  if ((record?.fallback || record?.unfit) && app.kind === "app") {
-    pins = await apps.pins(app.root);
-    usable = (await toolchainFor(deps, appKey, app.rangeInvalid ? null : app.range))?.fallback ?? false;
-  }
-  const { steps, path } = decide({
-    intent,
-    app,
-    several,
-    record,
-    toolchain,
-    update,
-    pins,
-    usable,
-    day: clock.day(),
-  });
 
   const waiting = update.state === "postponed" && update.code === "in_use";
   const settled = ["done", "current", "running", "skipped"].includes(update.state) || waiting;
@@ -49,7 +72,8 @@ export async function start(deps, { target, intent, force, still = false, job })
     status: troubled ? "degraded" : "ok",
     code: steps[0],
     steps,
-    toolchain: toolchain && { path, version: path === record?.fallback?.path ? record.fallback.version : toolchain.version, channel: toolchain.channel },
+    toolchain: toolchain && { path, version: used?.version ?? toolchain.version, channel: used?.channel ?? toolchain.channel },
+    guides,
     update,
     libraries,
     ...(several.length > 0 && { apps: several }),

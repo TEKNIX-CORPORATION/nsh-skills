@@ -41,13 +41,14 @@ export const accepts = (range, version) => range === null || satisfies(range, ve
  * repair did not work out stays on the build it does work with, for as long as
  * the toolchain it failed on is the current one and its manifest accepts that
  * build. A library added to it, or another day, changes nothing about that: they
- * only make `start` ask for another try.
+ * only make `start` ask for another try. Who has read the record already gives
+ * it along, and is answered about that one.
  */
-export async function toolchainFor({ toolchains, store }, appKey, range) {
+export async function toolchainFor({ toolchains, store }, appKey, range, record = readRecord(store, appKey)) {
   const found = await locateToolchain(toolchains);
   if (!found) return null;
   const build = buildId(found.info);
-  const fallback = readRecord(store, appKey)?.fallback;
+  const fallback = record?.fallback;
   if (fallback && accepts(range, fallback.version) && fallback.failedOn === build && (await found.adapter.runs(fallback.path))) {
     return { path: fallback.path, build: fallback.id, version: fallback.version, fallback: true };
   }

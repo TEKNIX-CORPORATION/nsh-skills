@@ -49,7 +49,7 @@ exit 0
   state = path.join(box, "home", ".local", "state", "nsh-skills");
   const now = new Date();
   const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  put(path.join(state, "state"), { "settings.json": '{"discovery":false}', "update.json": JSON.stringify({ sequence: 1, doneOn: day, retryAt: 0, kept: [], expected: [] }) });
+  put(path.join(state, "state"), { "settings.json": '{"discovery":false,"guides":false}', "update.json": JSON.stringify({ sequence: 1, doneOn: day, retryAt: 0, kept: [], expected: [] }) });
 });
 afterEach(() => rmSync(box, { recursive: true, force: true }));
 

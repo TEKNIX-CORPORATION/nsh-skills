@@ -57,11 +57,47 @@ export function createFakeIndex(clock) {
       const held = at(name, commit)?.manifest;
       return trouble ?? (held ? { ok: true, value: held } : { ok: false, code: "gone" });
     },
+    tagged: async (name, tag) => {
+      const trouble = asked("tagged", `${name} ${tag}`);
+      const commit = find(name)?.tags?.[tag];
+      return trouble ?? (commit ? { ok: true, value: commit } : { ok: false, code: "gone" });
+    },
+    folder: async (name, commit, folder) => {
+      const trouble = asked("folder", `${name} ${commit} ${folder}`);
+      await index.during?.();
+      const held = find(name)?.folders?.[commit]?.[folder];
+      return trouble ?? (held ? { ok: true, value: new Map(Object.entries(held).map(([file, text]) => [file, Buffer.from(text)])) } : { ok: false, code: "gone" });
+    },
     snapshot: async (name, commit) => asked("snapshot", `${name} ${commit}`) ?? (at(name, commit) ? { ok: true, value: at(name, commit) } : { ok: false, code: "gone" }),
     address: (name) => `https://index.example/${name}`,
     origin: (name) => `https://index.example/${name}`.toLowerCase(),
   });
   return index;
+}
+
+/** Sets of guides. `spoil` does to one what happens to files on a disk. */
+export function createFakeShelf(clock) {
+  const shelf = {
+    sets: new Map(),
+    putCode: null,
+    spoil: (id) => void (shelf.sets.get(id).spoiled = true),
+    async look(id) {
+      const set = shelf.sets.get(id);
+      return set && !set.spoiled ? { names: [...set.files.keys()].sort(), place: (name) => `/state/guides/${id}/${name}` } : null;
+    },
+    async put(id, files) {
+      if (shelf.putCode) return { ok: false, code: shelf.putCode };
+      if (!(await shelf.look(id))) shelf.sets.set(id, { files, at: clock.now() });
+      return { ok: true };
+    },
+    async used(id, at) {
+      if (await shelf.look(id)) shelf.sets.get(id).at = at;
+    },
+    async clear(before) {
+      for (const [id, { at }] of shelf.sets) if (at < before) shelf.sets.delete(id);
+    },
+  };
+  return shelf;
 }
 
 /** A box holds what `snapshot` gave; a scanner reads the facts straight out of it. */
