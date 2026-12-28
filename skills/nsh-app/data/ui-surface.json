@@ -1,0 +1,37 @@
+{
+  "about": "What a component may use without being looked at by a person. Anything not listed keeps it out of the catalog.",
+  "platform": "nsh",
+  "modules": {
+    "nsh": [
+      "Animated", "AnimatedNode", "AnimatedValue", "Canvas", "CanvasGradient", "CanvasRenderingContext2D", "Easing", "ErrorBoundary",
+      "Image", "Keyboard", "LayoutAnimation", "List", "Loading", "OffscreenCanvas", "Overlay", "PanResponder", "Path2D", "ScreenEffect",
+      "ScreenTransition", "Scroll", "Shader", "ShaderEffect", "ShaderTransition", "Text", "View", "accentColor", "announce", "batch",
+      "cleanup", "colorScheme", "computed", "context", "createAnimatedValue", "createMotion", "effect", "fontScale",
+      "horizontalSizeClass", "inputModality", "keyboardFrame", "keymap", "lifecycle", "linkedSignal", "locale", "localeSettings",
+      "motions", "pixelRatio", "platform", "reduceMotion", "reservedRegions", "safeArea", "safeAreaInsets", "screenReaderEnabled",
+      "setAccessibilityFocus", "shadersAvailable", "signal", "split", "token", "untracked", "verticalSizeClass", "windowSize"
+    ],
+    "nsh/base": [
+      "Accordion", "AccordionHeader", "AccordionItem", "AccordionPanel", "AccordionTrigger", "AlertDialog", "Avatar", "AvatarGroup",
+      "Button", "Calendar", "Carousel", "CarouselContent", "CarouselItem", "CarouselNext", "CarouselPagination", "CarouselPaginationItem",
+      "CarouselPrevious", "Checkbox", "CodeBlock", "CodeBlockHighlight", "Collapsible", "ColorArea", "ColorField", "ColorPicker",
+      "ColorSlider", "ColorSwatch", "Combobox", "Command", "ContextMenu", "DataTable", "DatePicker", "Details", "Dialog", "DiffView",
+      "DockArea", "Document", "Editor", "History", "Link", "Paragraph", "RichEditor", "RichEditorPlugin", "TextView", "createRichEditor",
+      "defineExtension", "HoverCard", "Input", "Menu", "MenuBar", "MenuButton", "MenuItem", "MenuSeparator", "NavPage", "NavStack", "NumberInput",
+      "OtpInput", "Pagination", "Popover", "Progress", "Radio", "RadioGroup", "ResizablePanel", "ResizablePanelGroup", "Scrollbar",
+      "Select", "Sheet", "ShortcutInput", "Slider", "SplitView", "Submenu", "Switch", "Tab", "Table", "TableBody", "TableCaption",
+      "TableCell", "TableFooter", "TableHead", "TableHeader", "TableRow", "Tabs", "TimeField", "TitleBar", "Toast", "ToastManager",
+      "ToastStack", "Toggle", "ToggleGroup", "Toolbar", "ToolbarGroup", "ToolbarSeparator", "Tooltip", "Tree", "createNavStack"
+    ],
+    "nsh/base/plot": [
+      "Arc", "Area", "Bar", "Cell", "Dot", "Grid", "Line", "Pie", "Plot", "PlotAppearScope", "PlotAxis", "PlotLabel", "RadialGrid",
+      "RadialLine", "Rule", "Sankey", "Treemap"
+    ],
+    "nsh/desktop": ["Menu", "isAvailable", "titleBar", "windowState"],
+    "nsh/mobile": ["BackHandler", "Haptics", "Icon", "InputAccessoryView", "TabBar", "isAvailable"],
+    "nsh/i18n": ["addTranslations", "availableLocales", "t"]
+  },
+  "themeCalls": ["setTheme", "setColorScheme"],
+  "quietCalls": ["Map", "Set", "WeakMap", "WeakSet", "Symbol", "Object.freeze", "RegExp", "context", "createAnimatedValue", "createMotion", "signal"],
+  "harmlessUrls": ["http://www.w3.org/2000/svg", "http://www.w3.org/1999/xlink"]
+}

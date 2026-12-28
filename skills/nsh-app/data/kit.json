@@ -1,0 +1,10 @@
+{
+  "about": "The kit's files, and the libraries it can stand on, by the number of their repository.",
+  "mark": "// From the nsh-app kit;",
+  "files": ["types.ts", "words.ts", "text.tsx", "layout.tsx", "states.tsx", "actions.tsx", "forms.tsx", "index.ts"],
+  "controls": "primitives.tsx",
+  "bases": [
+    { "id": 1473055222, "file": "primitives.nsh-ui.tsx" },
+    { "id": 1509976255, "file": "primitives.tsx-base.tsx" }
+  ]
+}

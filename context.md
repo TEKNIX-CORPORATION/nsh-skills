@@ -1,0 +1,39 @@
+# nsh-skills
+
+Tài liệu làm việc của repo, không đi kèm khi người dùng cài skill.
+
+## Mục tiêu
+
+Một skill mã nguồn mở giúp agent dựng app Native Shell: luôn ở bản NSH mới, catalog component tự lớn theo cộng đồng, app nhiều màn không lặp component, và tự sửa khi gãy.
+
+## Quyết định đã chốt (28/12/2026)
+
+- Skill dành cho mọi người, tách hoàn toàn khỏi mọi project riêng.
+- Một skill duy nhất, không tách, không lệnh con. Skill có rules và tự quyết mọi thứ theo ngữ cảnh với người dùng; mọi thứ tự động.
+- Nền component: `nsh-ui` + `tyray-nsh-ui` + kit của skill.
+- Nạp skill thì cập nhật NSH một lần mỗi ngày, kèm tìm repo UI mới; repo ổn thì dùng luôn.
+- Không dùng mise, không thêm hook vào cấu hình của người dùng.
+- Chỉ là một skill, không làm MCP server. Bản thử qua MCP cất ở tag `archive/skills-over-mcp`.
+- NSH lên minor mới thì lên luôn. App gãy và mọi khuyết điểm khác do phần tự sửa trong cùng skill xử lý.
+
+Chi tiết: [plans/nsh-skills/README.md](plans/nsh-skills/README.md).
+
+## Câu hỏi mở
+
+1. Phát hành dưới tài khoản hoặc tổ chức GitHub nào?
+
+## Nhật ký
+
+- **28/12/2026:** Khảo sát NSH 0.11.1 và các thư viện cộng đồng. Viết plan, đổi hướng sang bộ skill công khai trong cùng ngày.
+- **28/12/2026:** Gom ba skill thành một. Review plan lượt 1 có 23 mục, sửa plan theo đó. Đo được cổng kiểm cách ly chạy dưới 1 giây mỗi repo.
+- **28/12/2026:** Xong bước 2 (cập nhật mỗi ngày một lần), bước 3 (tìm thư viện mới, tra catalog) và bước 4 (kit, `verify`, `audit`). Còn tự sửa và phần phát hành.
+- **28/12/2026:** Xong bước 5 (tự sửa). Chạy trọn trên app thật từ 0.10.1 lên 0.11.1: sửa, chép về, khôi phục, và lui về bản cũ khi thư viện chưa theo kịp.
+- **28/12/2026:** Đo bước 6. Cùng đề 10 màn: có skill thì 0 khối lặp và 1.453 dòng màn, không có thì 21 khối lặp và 3.090 dòng. Thêm màn thứ 11 không sinh component mới. Review code lượt 2 ra lỗi nặng ở đúng chỗ vừa vá nên thiết kế lại ba phần: duyệt thư viện, báo hiệu đang dùng NSH, độ khớp của lock.
+- **28/12/2026:** Review code lượt 3 (đọc cả nhánh) vẫn ra lỗi nặng ở phần tự sửa và phần lock, nên ngừng vá từng chỗ và thiết kế lại: máy chạy trên một bản sao riêng mà agent không biết đường dẫn, lock được đối chiếu theo đúng luật của NSH trước khi dựng, mỗi phần việc giữ một báo hiệu dùng NSH của riêng nó.
+- **28/12/2026:** Review code lượt 4 ra 12 mục, phần lớn ở chỗ nối của thiết kế mới: lock lệch gọi lại là qua, phần agent đã sửa có thể mất khi phải làm lại, hai phiên chung một bàn kiểm. Gom theo gốc và sửa một lần. Lock lệch nay phải khoá lại rồi nói rõ bằng `--updated`; phần đã sửa mà không dùng tới được giữ 7 ngày.
+- **28/12/2026:** Review code lượt 5 ra 13 mục, lại ở phần lock và phần agent đã sửa. Bớt đi thay vì vá: skill không đoán lock còn khớp hay không nữa, NSH tự ghi lại và lượt đó không được tính là sạch; bản agent đã sửa luôn được giữ 7 ngày. Hai phiên bản skill chạy cạnh nhau trên một máy không đọc nhầm mốc của nhau.
+- **28/12/2026:** Review code lượt 7 (đọc cả nhánh trước khi gộp) ra 24 mục, nhận 21. Phần lớn là câu trả lời nói nhiều hơn điều đã kiểm: kiểm một bước mà báo sạch, chép về xong mà app đã đổi, mất test mà không nói. Nay mỗi câu trả lời chỉ nói phần đã kiểm, và bảng mã trong tài liệu được test đối chiếu với mã nguồn.
+- **28/12/2026:** Review code lượt 8 (chỉ phần sửa của lượt 7) ra 24 mục, quá nửa rơi lại chỗ vừa vá, nên ngừng vá và viết lại theo hướng ít trạng thái hơn: `kit` không tự gỡ file nữa và đọc import bằng bộ phân tích cú pháp, `build` luôn chạy thật, mất test thì không gọi là sạch, phần agent lưu muộn nằm trong trạng thái tới khi có người nghe. Nhận 20 mục (3 mục nhận một phần), phần không nhận có ghi lý do trong plan.
+- **28/12/2026:** Review code lượt 9 (chỉ phần sửa của lượt 8) ra 19 mục, nhận 13. Điều chỉ nói một lần nay được đánh dấu sau khi câu trả lời đã ra ngoài; quên `lease` thì theo một luật đúng dù mốc nào là của việc đó; dấu của app đi theo cả gói của chính repo.
+- **28/12/2026:** Review code lượt 10 (chỉ phần sửa của lượt 9) ra 16 mục, nhận 11, đều là sửa nhỏ. Không còn mục nào hỏng ở tình huống thường gặp.
+- **28/12/2026:** Dừng bản chạy qua MCP, chỉ giữ skill. Bốn bản sửa lỗi của chính skill tìm ra trong lúc đó được mang sang: lần nâng NSH chưa ai nghe được kể lại, câu báo lỗi không đánh dấu điều nó không nói tới, thư viện vào giữa lần kiểm được nhắc lại, thư mục trạng thái ghi tương đối vẫn là một thư mục.

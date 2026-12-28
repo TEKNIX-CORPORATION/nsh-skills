@@ -1,0 +1,282 @@
+import { createHash } from "node:crypto";
+import { createLeases } from "../../skills/nsh-app/scripts/core/leases.mjs";
+import { createLock } from "../../skills/nsh-app/scripts/core/lock.mjs";
+import { runDiscovery } from "../../skills/nsh-app/scripts/core/discovery.mjs";
+import { runUpdate } from "../../skills/nsh-app/scripts/core/update.mjs";
+import { runVerify } from "../../skills/nsh-app/scripts/core/verify.mjs";
+
+import { createFakeIndex, createFakeWorkshop, SURFACE } from "./library.mjs";
+
+/** Time that only moves when everyone is asleep, so races play out the same way every run. */
+export function createFakeClock(start = "2026-03-10T09:00:00") {
+  let now = new Date(start).getTime();
+  let day = null;
+  const sleepers = [];
+  let pumping = false;
+  const pump = () => {
+    pumping = false;
+    if (sleepers.length === 0) return;
+    sleepers.sort((a, b) => a.at - b.at);
+    const next = sleepers.shift();
+    now = Math.max(now, next.at);
+    next.wake();
+    schedule();
+  };
+  const schedule = () => {
+    if (pumping || sleepers.length === 0) return;
+    pumping = true;
+    // Two turns of the event loop: whoever just woke runs before time moves again.
+    setImmediate(() => setImmediate(pump));
+  };
+  return {
+    now: () => now,
+    day() {
+      if (day) return day;
+      const at = new Date(now);
+      const part = (value) => String(value).padStart(2, "0");
+      return `${at.getFullYear()}-${part(at.getMonth() + 1)}-${part(at.getDate())}`;
+    },
+    sleep(ms) {
+      return new Promise((wake) => {
+        sleepers.push({ at: now + ms, wake });
+        schedule();
+      });
+    },
+    set: (text) => {
+      now = new Date(text).getTime();
+    },
+    pretendDay: (value) => {
+      day = value;
+    },
+  };
+}
+
+export function createFakeStore() {
+  const files = new Map();
+  const store = {
+    files,
+    broken: false,
+    writable: () => !store.broken,
+    read(name) {
+      try {
+        return JSON.parse(files.get(name) ?? "");
+      } catch {
+        return null;
+      }
+    },
+    write(name, value) {
+      if (store.broken) throw new Error("read-only");
+      files.set(name, JSON.stringify(value));
+    },
+    create(name, value) {
+      if (store.broken) throw new Error("read-only");
+      if (files.has(name)) return false;
+      files.set(name, JSON.stringify(value));
+      return true;
+    },
+    list: (prefix) => [...files.keys()].filter((name) => name.startsWith(prefix)),
+    remove: (name) => void files.delete(name),
+  };
+  return store;
+}
+
+/** A process table. `launch` runs the real job in the same process, under its own number. */
+export function createFakeProcesses(world) {
+  const table = new Map([[100, "start-100"]]);
+  let next = 1000;
+  const forSelf = (pid) => ({
+    self: () => ({ pid, started: table.get(pid) }),
+    look: (other) => ({ running: table.has(other), started: table.get(other) ?? null }),
+  });
+  return {
+    table,
+    forSelf,
+    ...forSelf(100),
+    launches: 0,
+    /** Whether this machine says when a process began. */
+    dated: true,
+    /** How many of the next jobs end before they do anything. */
+    dies: 0,
+    /** How long a job takes to come up. */
+    boots: 0,
+    kinds: [],
+    launch(kind, { job, force, app }) {
+      this.kinds.push(kind);
+      if (kind === "update") this.launches += 1;
+      const pid = (next += 1);
+      table.set(pid, this.dated ? `start-${pid}` : null);
+      const deps = world.as(pid);
+      const kinds = {
+        update: () => runUpdate(deps, { job, force, appKey: app }),
+        discovery: () => runDiscovery({ ...deps, ...deps.discovery }, { job, force }),
+        verify: () => runVerify(deps, { job, app }),
+        repair: () => world.kinds.repair({ deps, job, app }),
+      };
+      const work = this.dies > 0 ? Promise.resolve((this.dies -= 1)) : this.boots > 0 ? world.clock.sleep(this.boots).then(() => kinds[kind]()) : kinds[kind]();
+      const worker = work.finally(() => table.delete(pid));
+      world.jobs.push(worker);
+      return { running: () => table.has(pid) };
+    },
+  };
+}
+
+export function createFakeToolchain(clock, options = {}) {
+  const installed = { path: "/opt/tool/bin/tool", root: "/opt/tool", version: "0.10.1", build: "aaa", channel: "stable", manager: "official", components: [] };
+  const fake = {
+    id: "fake",
+    calls: [],
+    current: options.missing ? null : { ...installed, ...options.current },
+    newest: { version: "0.11.1", build: "bbb" },
+    upgradeMs: 1000,
+    upgradeResult: { ok: true },
+    dropsComponents: false,
+    restores: true,
+    keepResult: { ok: true },
+    can: { install: true, upgrade: true, components: true, keep: true, ...options.can },
+    capabilities: () => fake.can,
+    async locate() {
+      return fake.current ? { ...fake.current } : null;
+    },
+    async install({ onChild } = {}) {
+      fake.calls.push("install");
+      onChild?.(4242);
+      fake.current = { ...installed, ...fake.newest };
+      return { ok: true };
+    },
+    async upgrade({ channel, onChild }) {
+      fake.calls.push(`upgrade ${channel}`);
+      onChild(4242);
+      await clock.sleep(fake.upgradeMs);
+      if (fake.newest) {
+        const components = fake.dropsComponents ? [] : fake.current.components;
+        fake.current = { ...fake.current, ...fake.newest, components };
+      }
+      return fake.upgradeResult;
+    },
+    async restoreComponents(names, { onChild } = {}) {
+      onChild?.(4242);
+      fake.calls.push(`restore ${names.join(",")}`);
+      if (!fake.restores) return { ok: false, code: "offline" };
+      fake.current.components = [...new Set([...fake.current.components, ...names])];
+      return { ok: true };
+    },
+    async keep(info, name) {
+      fake.calls.push(`keep ${name}`);
+      return fake.keepResult.ok ? { ok: true, path: `/state/toolchains/${name}/bin/tool` } : fake.keepResult;
+    },
+    async discard(name) {
+      fake.calls.push(`discard ${name}`);
+    },
+    runs: async () => true,
+  };
+  return fake;
+}
+
+/** An app's checks: each step takes a second and says what it was told to say. */
+export function createFakeChecks(clock) {
+  const fine = { ran: true, code: null, findings: [] };
+  const fake = {
+    calls: [],
+    ms: 1000,
+    results: { check: fine, test: fine, build: fine },
+    /** What the reader finds, as the audit's own input: files and stretches found twice. */
+    facts: new Map(),
+    plain: { complete: true, odd: false, links: [], exports: [], imported: {}, parts: [], look: { tags: [], pressed: [], texts: [], joined: [], pairs: [], notes: [], codeFrom: 1 } },
+    repeats: { ok: true, value: [] },
+    during: () => {},
+  };
+  fake.ports = {
+    checks: {
+      steps: () => ["check", "test", "build"],
+      async run(path, root, step, { onChild } = {}) {
+        fake.calls.push(`${step} ${path}`);
+        onChild?.(4343);
+        await clock.sleep(fake.ms);
+        await fake.during(step);
+        const result = fake.results[step];
+        if (result instanceof Error) throw result;
+        return result;
+      },
+    },
+    scanner: { capabilities: () => ({ scan: true, look: true }), look: async (_root, names) => ({ ok: true, value: new Map(names.map((name) => [name, fake.facts.get(name) ?? fake.plain])) }) },
+    repeats: { capabilities: () => ({ repeats: true }), repeats: async () => fake.repeats },
+    auditRules: { ui: ["src/ui"], screens: ["src/screens"], platform: "tool", basics: {}, surfaces: [], fixes: { unread_file: "Write it plainly.", exception_without_reason: "Say why." } },
+  };
+  return fake;
+}
+
+/** The app's files, as text by name. */
+const filesOf = (world) => ({
+  read: async (_root, names) => new Map(names.map((name) => [name, world.files.get(name) ?? null])),
+  add: async (_root, files) => {
+    const made = [];
+    for (const [name, text] of files) {
+      const code = world.files.has(name) ? "exists" : made.length === (world.addsOnly ?? 0) ? world.addCode : null;
+      if (code) return { ok: false, code, made };
+      world.files.set(name, text);
+      made.push(name);
+    }
+    return { ok: true };
+  },
+});
+
+export function createWorld(options = {}) {
+  const world = { jobs: [], logged: [], kinds: {} };
+  world.clock = createFakeClock(options.now);
+  world.store = createFakeStore();
+  world.toolchain = createFakeToolchain(world.clock, options.toolchain);
+  world.index = createFakeIndex(world.clock);
+  world.shop = createFakeWorkshop();
+  world.chosen = [];
+  world.shipped = [];
+  world.app = { kind: "app", root: "/work/app-a", range: ">=0.10", rangeInvalid: false, dependencies: [], native: false };
+  world.fingerprint = "f1";
+  world.whole = true;
+  world.edition = "e1";
+  world.pins = "p1";
+  world.lock = { state: "none", packages: [] };
+  world.project = { files: ["App.tsx"], large: [], entry: "App.tsx", aliases: [] };
+  world.files = new Map();
+  world.checks = createFakeChecks(world.clock);
+  world.as = (pid) => {
+    const processes = { ...world.processes.forSelf(pid), launch: (...args) => world.processes.launch(...args) };
+    const { store, clock, index, shop } = world;
+    const updates = createLock({ store, processes, clock }, "update");
+    const discovery = {
+      index,
+      boxes: shop.boxesPort,
+      scanner: shop.scanner,
+      probe: shop.probe,
+      lock: createLock({ store, processes, clock }, "discovery"),
+      searches: ["one", "two"],
+      surface: SURFACE,
+      shipped: world.shipped,
+      groups: [["Dialog", "Modal"], ["Toast", "Snackbar"]],
+    };
+    return {
+      discovery,
+      store,
+      clock,
+      processes,
+      toolchains: [world.toolchain],
+      apps: { inspect: async (target) => ({ ...(world.at?.[target] ?? world.app) }), below: async () => world.below ?? [], around: (target) => [target], fingerprint: async () => ({ key: world.fingerprint, whole: world.whole }), pins: async () => world.pins, lock: async () => world.lock, project: async () => world.project, ...filesOf(world) },
+      lock: updates,
+      updating: () => updates.holder() !== null,
+      lockFor: (name, given) => createLock({ store, processes, clock }, name, given),
+      chosen: world.chosen,
+      published: [],
+      originOf: (name) => `https://example.com/${name}`.toLowerCase(),
+      ...world.checks.ports,
+      edition: world.edition,
+      leases: createLeases({ store, clock }),
+      keyOf: (text) => (text.startsWith("/") ? text.replace(/[^a-z]/g, "") : createHash("sha256").update(text).digest("hex")),
+      whenTold: (work) => work(),
+      log: { write: (topic, text) => world.logged.push([topic, text]), path: () => null },
+    };
+  };
+  world.processes = createFakeProcesses(world);
+  world.processes.table.set(200, "start-200");
+  world.deps = world.as(100);
+  world.settle = () => Promise.all(world.jobs);
+  return world;
+}

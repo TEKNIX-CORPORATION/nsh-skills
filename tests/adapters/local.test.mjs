@@ -1,0 +1,591 @@
+import assert from "node:assert/strict";
+import { chmodSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, test } from "node:test";
+import { createFileLog } from "../../skills/nsh-app/scripts/adapters/file-log/index.mjs";
+import { createGithub } from "../../skills/nsh-app/scripts/adapters/github/index.mjs";
+import { createLocalApp, staysBelow } from "../../skills/nsh-app/scripts/adapters/local-app/index.mjs";
+import { isPlain } from "../../skills/nsh-app/scripts/lib/directories.mjs";
+import { installedIn } from "../../skills/nsh-app/scripts/lib/installed.mjs";
+import { repositoryAt } from "../../skills/nsh-app/scripts/lib/repository.mjs";
+import { createStateFiles } from "../../skills/nsh-app/scripts/adapters/state-files/index.mjs";
+import { createSystemProcesses } from "../../skills/nsh-app/scripts/adapters/system-processes/index.mjs";
+import { trustedBy } from "../../skills/nsh-app/scripts/core/mend.mjs";
+import { createFakeClock, createFakeStore, createWorld } from "../fakes/world.mjs";
+
+const home = process.env.HOME;
+let box;
+
+beforeEach(() => {
+  box = realpathSync(mkdtempSync(path.join(tmpdir(), "nsh skill ")));
+  process.env.HOME = box;
+});
+
+afterEach(() => {
+  process.env.HOME = home;
+  rmSync(box, { recursive: true, force: true });
+});
+
+const place = (file, text) => {
+  mkdirSync(path.dirname(path.join(box, file)), { recursive: true });
+  writeFileSync(path.join(box, file), text);
+};
+
+for (const [name, create] of [["files", () => createStateFiles(path.join(box, "state"))], ["the fake", createFakeStore]]) {
+  test(`contract of a state store: ${name}`, () => {
+    const store = create();
+    assert.equal(store.writable(), true);
+    assert.equal(store.read("nothing"), null);
+    assert.equal(store.create("lock-1", { a: 1 }), true);
+    assert.equal(store.create("lock-1", { a: 2 }), false);
+    assert.deepEqual(store.read("lock-1"), { a: 1 });
+    store.write("lock-1", { a: "Ễ" });
+    assert.deepEqual(store.read("lock-1"), { a: "Ễ" });
+    store.write("other", null);
+    assert.deepEqual(store.list("lock-"), ["lock-1"]);
+    store.remove("lock-1");
+    store.remove("lock-1");
+    assert.deepEqual(store.list("lock-"), []);
+  });
+}
+
+test("state files: no half files are left, no name leaves the directory, a read-only place says so", () => {
+  const store = createStateFiles(path.join(box, "state"));
+  store.write("update", { done: true });
+  assert.throws(() => store.write("../escape", {}));
+  assert.throws(() => store.write("circular", (() => {
+    const loop = {};
+    loop.self = loop;
+    return loop;
+  })()));
+  assert.deepEqual(readdirSync(path.join(box, "state")), ["update.json"]);
+  mkdirSync(path.join(box, "locked"));
+  chmodSync(path.join(box, "locked"), 0o500);
+  assert.equal(createStateFiles(path.join(box, "locked", "state")).writable(), false);
+  chmodSync(path.join(box, "locked"), 0o700);
+});
+
+test("an app is found from a directory inside it, through a link, and not beyond the home directory", async () => {
+  const apps = createLocalApp();
+  place("work/app/nsh.json", '{"nsh":">=0.11"}');
+  place("work/app/src/screens/a.tsx", "");
+  symlinkSync(path.join(box, "work", "app"), path.join(box, "link"));
+  const root = path.join(box, "work", "app");
+  assert.deepEqual(await apps.inspect(path.join(root, "src", "screens")), { kind: "app", root, range: ">=0.11", rangeInvalid: false, dependencies: [], native: false });
+  assert.equal((await apps.inspect(path.join(box, "link"))).root, root);
+  place("nsh.json", "{}");
+  mkdirSync(path.join(box, "elsewhere"));
+  for (const target of [box, path.join(box, "elsewhere"), path.join(box, "missing"), "/"]) {
+    assert.equal((await apps.inspect(target)).kind, "none", target);
+  }
+});
+
+test("the apps below a folder: as deep as a repository keeps them, without libraries, and never all of a disk", async () => {
+  const apps = createLocalApp();
+  const work = path.join(box, "work");
+  const below = async (at = work) => (await apps.below(at)).map((found) => path.relative(work, found));
+  place("work/README.md", "");
+  assert.deepEqual(await below(), []);
+  place("work/apps/one/nsh.json", "{}");
+  place("work/libs/kit/nsh.json", '{"exports":{}}');
+  for (const passed of ["node_modules/x", ".cache/y", "target/z", "a/b/c/d", "apps/one/examples/within"]) place(`work/${passed}/nsh.json`, "{}");
+  symlinkSync(path.join(work, "apps"), path.join(work, "linked"));
+  assert.deepEqual(await below(), ["apps/one"]);
+  place("work/two/nsh.json", "not even JSON");
+  assert.deepEqual(await below(), ["apps/one", "two"]);
+  place("work/libs/kit/example/nsh.json", "{}");
+  assert.deepEqual(await below(), ["apps/one", "libs/kit/example", "two"], "a library's own example is an app like any other");
+  for (const target of [box, path.dirname(box), "/", path.join(box, "missing"), path.join(work, "README.md")]) assert.deepEqual(await apps.below(target), [], target);
+  for (let i = 0; i < 2001; i += 1) mkdirSync(path.join(box, "many", String(i)), { recursive: true });
+  place("many/0/nsh.json", "{}");
+  assert.deepEqual(await apps.below(path.join(box, "many")), [], "the only one so far may not be the only one");
+});
+
+test("what an app depends on is read by name, whatever else is written there", async () => {
+  const apps = createLocalApp();
+  const app = path.join(box, "lists");
+  mkdirSync(app, { recursive: true });
+  const read = async (manifest) => {
+    writeFileSync(path.join(app, "nsh.json"), JSON.stringify(manifest));
+    const { dependencies, native } = await apps.inspect(app);
+    return { dependencies, native };
+  };
+  assert.deepEqual(await read({ dependencies: { kit: "^1", other: { git: "x" } } }), { dependencies: ["kit", "other"], native: false });
+  assert.deepEqual(await read({ dependencies: null }), { dependencies: [], native: false });
+  assert.deepEqual(await read({ dependencies: "kit" }), { dependencies: [], native: false });
+  assert.deepEqual(await read({ rust: ["ext/a"] }), { dependencies: [], native: true });
+  writeFileSync(path.join(app, "Cargo.toml"), "");
+  assert.deepEqual(await read({}), { dependencies: [], native: true });
+});
+
+test("manifests that are not manifests are broken, not absent", async () => {
+  const apps = createLocalApp();
+  for (const text of ["", "{", "[]", "null", '"x"', '{"nsh": ">=0.11",}']) {
+    place("app/nsh.json", text);
+    assert.equal((await apps.inspect(path.join(box, "app"))).kind, "broken", text);
+  }
+  place("app/nsh.json", '{"nsh": 0.11}');
+  assert.equal((await apps.inspect(path.join(box, "app"))).rangeInvalid, true);
+});
+
+test("the fingerprint follows the libraries taken from a directory as well, and theirs", async () => {
+  const apps = createLocalApp();
+  const root = path.join(box, "repo/app");
+  place("repo/.git/HEAD", "");
+  place("repo/app/nsh.json", '{"dependencies":{"one":{"path":"../libs/one"},"gone":{"path":"../never"},"near":{"path":"node_modules/near"}}}');
+  place("repo/app/Cargo.toml", '[dependencies]\nown = { path = "../crates/own" }\n');
+  place("repo/libs/one/nsh.json", '{"dependencies":{"two":{"path":"../two"},"app":{"path":"../../app"}}}');
+  place("repo/libs/two/index.tsx", "a");
+  place("repo/crates/own/src/lib.rs", "a");
+  place("repo/libs/other/index.tsx", "a");
+  place("repo/app/node_modules/near/index.tsx", "a");
+  place("elsewhere.tsx", "a");
+  symlinkSync("../../elsewhere.tsx", path.join(root, "linked.tsx"));
+  const seen = [(await apps.fingerprint(root)).key];
+  for (const noise of ["libs/other/index.tsx", "libs/two/dist/out.js", "libs/two/node_modules/x.js", "crates/own/target/x"]) place(`repo/${noise}`, "changed");
+  place("repo/libs/two/package.json", "{}");
+  seen.push((await apps.fingerprint(root)).key);
+  assert.notEqual(seen[0], seen[1], "one more file in a library");
+  place("repo/app/ext/own/nsh.json", "{}");
+  seen.push((await apps.fingerprint(root)).key);
+  place("repo/app/ext/own/dist/out.js", "made for a module within the app");
+  assert.equal((await apps.fingerprint(root)).key, seen.pop());
+  rmSync(path.join(root, "ext"), { recursive: true });
+  place("repo/libs/two/dist/out.js", "changed again");
+  assert.equal((await apps.fingerprint(root)).key, seen[1], "but not what its tools made");
+  for (const file of ["repo/libs/two/index.tsx", "repo/crates/own/src/lib.rs", "repo/Cargo.toml", "repo/app/src/build/steps.tsx", "repo/app/node_modules/near/index.tsx", "elsewhere.tsx", "repo/libs/one/nsh.json"]) {
+    place(file, `${file} is longer now`);
+    const now = (await apps.fingerprint(root)).key;
+    assert.equal(seen.includes(now), false, file);
+    seen.push(now);
+  }
+});
+
+test("the fingerprint follows folders behind links, wherever they lead and however often", async () => {
+  const apps = createLocalApp();
+  const root = path.join(box, "repo/app");
+  place("repo/.git/HEAD", "");
+  place("repo/app/nsh.json", '{"dependencies":{"one":{"path":"../one"}}}');
+  place("repo/one/nsh.json", "{}");
+  place("shared/part.tsx", "a");
+  place("shared/node_modules/x/i.js", "a");
+  symlinkSync("../../shared", path.join(box, "repo/one/src"));
+  symlinkSync("../shared", path.join(box, "shared/again"));
+  symlinkSync("..", path.join(box, "repo/app/up"));
+  const before = (await apps.fingerprint(root)).key;
+  assert.equal((await apps.fingerprint(root)).key, before);
+  place("shared/node_modules/x/i.js", "changed");
+  assert.equal((await apps.fingerprint(root)).key, before);
+  place("shared/part.tsx", "changed");
+  assert.notEqual((await apps.fingerprint(root)).key, before);
+});
+
+test("the fingerprint follows where a link leads, also to a file that looks the same", async () => {
+  const apps = createLocalApp();
+  const root = path.join(box, "app");
+  place("app/nsh.json", "{}");
+  for (const name of ["one.ts", "two.ts"]) {
+    place(`theme/${name}`, name);
+    utimesSync(path.join(box, "theme", name), 1_700_000_000, 1_700_000_000);
+  }
+  const seen = new Set();
+  for (const target of ["../theme/one.ts", "../theme/two.ts", "../theme/none.ts", "../theme/never.ts"]) {
+    rmSync(path.join(root, "theme.ts"), { force: true });
+    symlinkSync(target, path.join(root, "theme.ts"));
+    seen.add((await apps.fingerprint(root)).key);
+  }
+  assert.equal(seen.size, 4);
+});
+
+test("the fingerprint follows a link to another link, and a library's folder that is one", async () => {
+  const apps = createLocalApp();
+  const root = path.join(box, "app");
+  place("app/nsh.json", '{"dependencies":{"one":{"path":"../good"},"two":{"path":"../broken"},"three":{"path":"../lib"}}}');
+  for (const name of ["good", "broken"]) place(`${name}/x.ts`, name);
+  // Both are looked at in any case, so that only the way there is another one.
+  for (const [target, at] of [["../good", "a"], ["../broken", "b"], ["../switch", "src"]]) symlinkSync(target, path.join(root, at));
+  const lead = (at, target) => {
+    rmSync(path.join(box, at), { force: true });
+    symlinkSync(target, path.join(box, at));
+  };
+  const seen = [];
+  for (const [way, library] of [["good", "good"], ["broken", "good"], ["broken", "broken"], ["good", "good"]]) {
+    lead("switch", way);
+    lead("lib", library);
+    seen.push((await apps.fingerprint(root)).key);
+  }
+  assert.deepEqual([new Set(seen).size, seen[3]], [3, seen[0]]);
+});
+
+test("a fingerprint of more than can be looked at says so", async () => {
+  const root = path.join(box, "app");
+  place("app/nsh.json", "{}");
+  for (const name of ["a", "b", "c", "d"]) for (const at of ["app", "shared"]) place(`${at}/${name}.ts`, "x");
+  assert.equal((await createLocalApp({ most: 3 }).fingerprint(root)).whole, true, "the app's own files are always looked at");
+  symlinkSync("../shared", path.join(root, "shared"));
+  assert.equal((await createLocalApp({ most: 3 }).fingerprint(root)).whole, false);
+  assert.equal((await createLocalApp().fingerprint(root)).whole, true);
+  // What is just too much is not the same as what was just enough.
+  const enough = createLocalApp({ most: 10 });
+  const [before, after] = [await enough.fingerprint(root), (place("shared/e.ts", "x"), await enough.fingerprint(root))];
+  assert.deepEqual([before.whole, after.whole, before.key === after.key], [true, false, false]);
+});
+
+test("a directory is written plainly when it means the same in every copy", () => {
+  for (const place of ["../libs/one", "./../libs/one/", "libs/one", ".", "..", "../..", "..one/two"]) assert.equal(isPlain(place), true, place);
+  for (const place of ["/libs/one", "C:/libs", "c:libs", "..\\libs\\one", "libs\\one", "a/../b", "../a/..", "./a/./../b"]) assert.equal(isPlain(place), false, place);
+});
+
+test("the fingerprint follows sources, manifest and lock, not build output", async () => {
+  const apps = createLocalApp();
+  const root = path.join(box, "app");
+  place("app/nsh.json", "{}");
+  place("app/App.tsx", "a");
+  place("app/node_modules/a/index.js", "x");
+  const first = (await apps.fingerprint(root)).key;
+  for (const noise of [".nsh/out/x.js", "node_modules/.cache/tool/x", "target/debug/x", ".git/HEAD"]) place(`app/${noise}`, "x");
+  assert.equal((await apps.fingerprint(root)).key, first);
+  const seen = new Set([first]);
+  for (const [file, text] of [["App.tsx", "ab"], ["nsh.lock", "{}"], ["nsh.json", '{"a":1}'], ["src/ui/new.tsx", ""]]) {
+    place(`app/${file}`, text);
+    seen.add((await apps.fingerprint(root)).key);
+  }
+  assert.equal(seen.size, 5);
+});
+
+test("the fingerprint follows what was installed for the app, and the app's own crates wherever they lie", async () => {
+  const apps = createLocalApp();
+  const root = path.join(box, "app");
+  const key = async () => (await apps.fingerprint(root)).key;
+  place("app/nsh.json", '{ "rust": ["native", "../shared/core"] }');
+  place("app/native/Cargo.toml", '[dependencies]\nhelper = { path = "../../shared/helper" }\n');
+  for (const name of ["core", "helper"]) place(`shared/${name}/Cargo.toml`, "[package]");
+  place("app/node_modules/plain/index.js", "1");
+  place("app/node_modules/@scope/one/index.js", "1");
+  const seen = [await key()];
+  for (const change of [
+    () => place("shared/core/src/lib.rs", "a"),
+    () => place("shared/helper/src/lib.rs", "a"),
+    () => {
+      rmSync(path.join(root, "node_modules/@scope/one"), { recursive: true });
+      place("app/node_modules/@scope/one/index.js", "2");
+    },
+    () => place("app/node_modules/.package-lock.json", "{}"),
+    () => place("app/.nsh/vendor/lib/x", "1"),
+    () => place("app/node_modules/plain/lib/deep.js", "1"),
+    () => place("app/node_modules/plain/index.js", "written over"),
+  ]) {
+    change();
+    seen.push(await key());
+  }
+  assert.equal(new Set(seen).size, 8);
+  assert.equal(await key(), seen[7]);
+});
+
+test("the fingerprint follows a package that is a link, and one installed for the whole repository, and not the projects that share it", async () => {
+  const apps = createLocalApp();
+  const root = path.join(box, "repo/apps/one");
+  const key = async () => (await apps.fingerprint(root)).key;
+  place("repo/.git/HEAD", "");
+  place("repo/apps/one/nsh.json", "{}");
+  place("repo/apps/two/App.tsx", "1");
+  place("repo/node_modules/shared/index.js", "1");
+  place("linked/index.js", "1");
+  mkdirSync(path.join(root, "node_modules"));
+  symlinkSync(path.join(box, "linked"), path.join(root, "node_modules/linked"));
+  symlinkSync("..", path.join(root, "node_modules/self"));
+  symlinkSync("../apps/two", path.join(box, "repo/node_modules/two"));
+  const first = await key();
+  for (const noise of ["repo/apps/one/.nsh/out/x.js", "repo/apps/one/dist/x.js", "repo/apps/one/target/x", "linked/target/x", "linked/.git/HEAD", "repo/apps/two/App.tsx"]) place(noise, "made since");
+  assert.equal(await key(), first);
+  place("linked/index.js", "written over");
+  const second = await key();
+  place("repo/node_modules/shared/index.js", "written over");
+  assert.equal(new Set([first, second, await key()]).size, 3);
+});
+
+test("more packages than can be looked at are said to be more, and one changed to its equal in size and date is seen", () => {
+  place("app/node_modules/one/index.js", "a");
+  const look = (given) => installedIn(path.join(box, "app"), ["node_modules", ".nsh/vendor"], given);
+  assert.deepEqual([look().whole, look({ most: 3 }).whole, look({ most: 2 }).whole], [true, true, false]);
+  const file = path.join(box, "app/node_modules/one/index.js");
+  const date = new Date(1_700_000_000_000);
+  utimesSync(file, date, date);
+  const { key } = look();
+  assert.equal(look().key, key);
+  // Another project that shares the store installs the same, and takes it out again.
+  linkSync(file, path.join(box, "theirs.js"));
+  assert.equal(look().key, key);
+  rmSync(path.join(box, "theirs.js"));
+  assert.equal(look().key, key);
+  chmodSync(file, 0o600);
+  const closed = look().key;
+  assert.notEqual(closed, key, "what may not be run any more");
+  chmodSync(file, 0o755);
+  assert.notEqual(look().key, closed);
+  writeFileSync(`${file}.new`, "b");
+  utimesSync(`${file}.new`, date, date);
+  renameSync(`${file}.new`, file);
+  assert.notEqual(look().key, key);
+});
+
+test("the fingerprint follows the repository's own packages that the app asks for, theirs as well, and no other project", async () => {
+  const apps = createLocalApp();
+  const root = path.join(box, "repo/apps/one");
+  const key = async () => (await apps.fingerprint(root)).key;
+  place("repo/.git/HEAD", "");
+  place("repo/apps/one/nsh.json", "{}");
+  place("repo/apps/one/package.json", '{ "dependencies": { "@own/ui": "workspace:*", "gone": "1", "real": "1" }, "devDependencies": null }');
+  place("repo/packages/ui/package.json", '{ "peerDependencies": { "words": "*" }, "dependencies": { "@own/ui": "*" } }');
+  place("repo/packages/ui/dist/index.js", "1");
+  place("repo/packages/words/index.js", "1");
+  place("repo/packages/other/index.js", "1");
+  place("repo/node_modules/real/index.js", "1");
+  mkdirSync(path.join(box, "repo/node_modules/@own"));
+  for (const [to, at] of [["../../packages/ui", "@own/ui"], ["../packages/words", "words"], ["../packages/other", "other"], ["../packages/nowhere", "gone"]]) symlinkSync(to, path.join(box, "repo/node_modules", at));
+  const keys = [await key()];
+  assert.equal(await key(), keys[0]);
+  for (const noise of ["repo/packages/other/index.js", "repo/packages/ui/target/x", "repo/packages/ui/.git/HEAD"]) place(noise, "made since");
+  assert.equal(await key(), keys[0]);
+  for (const file of ["repo/packages/ui/dist/index.js", "repo/packages/words/index.js"]) {
+    place(file, "written over");
+    keys.push(await key());
+  }
+  // Without a manifest of its own the repository's says what it asks for.
+  rmSync(path.join(root, "package.json"));
+  place("repo/package.json", '{ "dependencies": { "other": "*" } }');
+  keys.push(await key());
+  place("repo/packages/other/index.js", "written over");
+  keys.push(await key());
+  assert.equal(new Set(keys).size, 5);
+});
+
+test("code behind links is the app's as well: once, in a circle or not, and never the libraries beside it", async () => {
+  const root = path.join(box, "app");
+  place("app/nsh.json", "{}");
+  place("app/App.tsx", "");
+  place("app/src/ui/own.tsx", "");
+  place("shared/Home.tsx", "");
+  place("blocks/deep/Card.tsx", "");
+  place("library/package.json", "{}");
+  place("library/index.tsx", "");
+  mkdirSync(path.join(root, "src/screens"));
+  for (const [to, at] of [["../../../shared/Home.tsx", "src/screens/Home.tsx"], ["../../blocks", "src/blocks"], ["../ui/own.tsx", "src/screens/Again.tsx"], ["../..", "src/around"], ["nowhere", "src/lost.tsx"], ["../../library", "src/library"], ["../../app/src/ui", "src/more"]]) symlinkSync(to, path.join(root, at));
+  symlinkSync("..", path.join(box, "blocks/deep/up"));
+  assert.deepEqual((await createLocalApp().project(root)).files, ["App.tsx", "src/blocks/deep/Card.tsx", "src/screens/Home.tsx", "src/ui/own.tsx"]);
+});
+
+test("a folder nobody may open is no empty one", async (t) => {
+  if (process.getuid?.() === 0) return t.skip("root may open everything");
+  const root = path.join(box, "app");
+  place("app/nsh.json", "{}");
+  place("app/src/screens/a.tsx", "");
+  chmodSync(path.join(root, "src/screens"), 0o000);
+  try {
+    const { files, large } = await createLocalApp().project(root);
+    assert.deepEqual([files, large], [["src/screens"], ["src/screens"]]);
+  } finally {
+    chmodSync(path.join(root, "src/screens"), 0o700);
+  }
+});
+
+test("a link to more than anybody would read is said to be unread, and the app's own files are all there", async () => {
+  const root = path.join(box, "app");
+  place("app/nsh.json", "{}");
+  for (let i = 0; i < 6; i += 1) place(`app/src/own-${i}.tsx`, "");
+  for (let i = 0; i < 6; i += 1) place(`disk/other-${i}.tsx`, "");
+  symlinkSync("../../disk", path.join(root, "src/all"));
+  const { files, large } = await createLocalApp({ linked: 3 }).project(root);
+  assert.deepEqual([large, files.filter((name) => name.startsWith("src/own-")).length, files.includes("src/all")], [["src/all"], 6, true]);
+  assert.deepEqual((await createLocalApp({ linked: 6 }).project(root)).large, []);
+});
+
+test("a file has all of its text before it has its name, and what was made before it had to stop stays and is named", async () => {
+  const root = path.join(box, "app");
+  mkdirSync(root);
+  const seen = [];
+  const put = (draft, file) => {
+    seen.push(readFileSync(draft, "utf8"));
+    if (seen.length < 3) return renameSync(draft, file) ?? true;
+    // Whoever has the first one by now keeps it, whatever they made of it.
+    rmSync(path.join(root, "src/a.ts"));
+    symlinkSync("b.ts", path.join(root, "src/a.ts"));
+    return false;
+  };
+  const added = await createLocalApp({ put }).add(root, [["src/a.ts", "a"], ["src/b.ts", "b"], ["src/c.ts", "c"]]);
+  assert.deepEqual([added, seen], [{ ok: false, code: "exists", made: ["src/a.ts", "src/b.ts"] }, ["a", "b", "c"]]);
+  assert.deepEqual([readdirSync(path.join(root, "src")), readFileSync(path.join(root, "src/a.ts"), "utf8")], [["a.ts", "b.ts"], "b"]);
+});
+
+test("the places a repair may have been begun for: from here up, and not the home directory", () => {
+  mkdirSync(path.join(box, "app/src"), { recursive: true });
+  const places = createLocalApp().around(path.join(box, "app/src"));
+  // The box is the home directory here.
+  assert.deepEqual(places, ["app/src", "app"].map((name) => path.join(box, name)));
+  assert.deepEqual(createLocalApp().around(path.join(box, "nowhere")), []);
+});
+
+test("processes: this one runs and is recognised, a dead number is not", () => {
+  const processes = createSystemProcesses({ entry: "none", workDir: box });
+  const self = processes.self();
+  assert.deepEqual(processes.look(self.pid), { running: true, started: self.started });
+  assert.ok(self.started);
+  assert.equal(processes.look(2 ** 30).running, false);
+});
+
+test("the log keeps a week and never stops the work", () => {
+  const clock = createFakeClock();
+  const directory = path.join(box, "log");
+  mkdirSync(directory);
+  for (let day = 1; day <= 9; day += 1) writeFileSync(path.join(directory, `2026-03-0${day}.log`), "");
+  writeFileSync(path.join(directory, "notes.txt"), "mine");
+  const log = createFileLog({ directory, clock });
+  log.write("topic", "text");
+  assert.equal(log.path(), path.join(directory, "2026-03-10.log"));
+  assert.equal(readdirSync(directory).length, 8);
+  assert.ok(readdirSync(directory).includes("notes.txt"));
+  createFileLog({ directory: "/dev/null/x", clock }).write("topic", "text");
+});
+
+test("contract of adding files to an app: never over another, never outside, and what is there when it stops is said", async () => {
+  const world = createWorld();
+  const root = path.join(box, "app");
+  mkdirSync(root);
+  for (const [name, apps, at] of [["files", createLocalApp(), root], ["the fake", world.deps.apps, "/work/app-a"]]) {
+    assert.deepEqual(await apps.add(at, [["src/ui/a.ts", "a"], ["src/ui/b.ts", "Ễ"]]), { ok: true }, name);
+    assert.deepEqual(await apps.add(at, [["src/ui/c.ts", "c"], ["src/ui/a.ts", "other"], ["src/ui/d.ts", "d"]]), { ok: false, code: "exists", made: ["src/ui/c.ts"] }, name);
+    assert.deepEqual([...(await apps.read(at, ["a", "b", "c", "d"].map((file) => `src/ui/${file}.ts`))).values()], ["a", "Ễ", "c", null], name);
+  }
+  mkdirSync(path.join(box, "elsewhere"));
+  symlinkSync(path.join(box, "elsewhere"), path.join(root, "linked"));
+  const add = (name) => createLocalApp().add(root, [[name, "x"]]);
+  // Not even a folder is made on the other side.
+  symlinkSync(path.join(box, "elsewhere", "not made yet"), path.join(root, "nowhere"));
+  for (const outside of ["linked/a.ts", "linked/kit/deep/a.ts", "nowhere/kit/a.ts"]) {
+    assert.deepEqual([await add(outside), readdirSync(path.join(box, "elsewhere"))], [{ ok: false, code: "outside", made: [] }, []], outside);
+  }
+  mkdirSync(path.join(root, "locked"));
+  chmodSync(path.join(root, "locked"), 0o500);
+  assert.deepEqual([await add("locked/a.ts"), readdirSync(path.join(root, "locked"))], [{ ok: false, code: "denied", made: [] }, []]);
+});
+
+const LOCKED = {
+  version: 2,
+  packages: [
+    { name: "nsh-ui", version: "0.9.0", source: "crates.io", checksum: "x", module: "ui", dependencies: [] },
+    { name: "kit", version: null, source: "git+https://GitHub.com/Acme/Kit.git?rev=abc", commit: "c1" },
+    { name: "mine", version: "1.0.0", path: "../mine" },
+    { name: "odd" },
+  ],
+};
+
+test("two repositories on a host that tells names apart are two, and one address leads to one", () => {
+  for (const address of ["https://git.example.com/Acme/Lib", "https://git.example.com/acme/lib.git", `ssh://${"git"}@github.com/acme/lib`, "not an address", "https://github.com/acme/lib?x=1", "https://github.com/acme"]) assert.equal(repositoryAt(address), address);
+  for (const address of ["https://GitHub.com/Acme/Lib.git", "https://github.com:443/acme/lib", "https://github.com/acme/lib/"]) assert.equal(repositoryAt(address), "https://github.com/acme/lib");
+});
+
+test("a place on another drive is not below this one", () => {
+  for (const [place, below] of [["src/a.ts", true], ["..a/b", true], ["", true], ["..", false], ["../a", false], ["D:/a", false], ["d:a", false], ["//server/a", false], ["\\\\server\\a", false]]) assert.equal(staysBelow(place), below, place);
+});
+
+test("what an app is locked to: where each library comes from, at which commit, and whether it compiles anything", async () => {
+  const apps = createLocalApp();
+  const root = path.join(box, "app");
+  place("app/nsh.json", "{}");
+  assert.deepEqual(await apps.lock(root), { state: "none", packages: [] });
+  place("app/nsh.lock", JSON.stringify(LOCKED));
+  assert.deepEqual((await apps.lock(root)).packages, [
+    { name: "nsh-ui", version: "0.9.0", origin: "registry", commit: null, native: true },
+    { name: "kit", version: null, origin: "https://github.com/acme/kit", commit: "c1", native: false },
+    { name: "mine", version: "1.0.0", origin: "path:../mine", commit: null, native: false },
+    { name: "odd", version: null, origin: "unknown", commit: null, native: false },
+  ]);
+  for (const text of ["", "{", "null", "[]", '{"packages":{}}', '{"packages":[{"version":"1"}]}', "<<<<<<< HEAD\n{}"]) {
+    place("app/nsh.lock", text);
+    assert.deepEqual(await apps.lock(root), { state: "unreadable", packages: [] }, text);
+  }
+});
+
+test("the versions an app is made with are known by the files that say them, up to the edge of the repository", async () => {
+  const apps = createLocalApp();
+  place("repo/.git/HEAD", "");
+  place("repo/Cargo.lock", "a");
+  place("repo/apps/one/nsh.json", "{}");
+  place("repo/apps/one/App.tsx", "a");
+  place("Cargo.lock", "someone else's");
+  const root = path.join(box, "repo", "apps", "one");
+  const first = await apps.pins(root);
+  const changes = { "repo/apps/one/App.tsx": false, "Cargo.lock": false, "repo/nsh.json": false, "repo/Cargo.lock": true, "repo/apps/Cargo.toml": true, "repo/apps/one/nsh.json": true, "repo/apps/one/nsh.lock": true };
+  let before = first;
+  for (const [file, matters] of Object.entries(changes)) {
+    place(file, "changed");
+    const now = await apps.pins(root);
+    assert.equal(now !== before, matters, file);
+    before = now;
+  }
+  place("repo/apps/one/nsh.json", '{ "rust": "../../native" }');
+  place("repo/native/Cargo.toml", "[package]");
+  before = await apps.pins(root);
+  place("repo/native/Cargo.lock", "made for the crate");
+  assert.notEqual(await apps.pins(root), before, "a crate of its own that lies elsewhere is locked there");
+  place("outer/Cargo.toml", "a");
+  place("outer/repo/.git/HEAD", "");
+  place("outer/repo/app/nsh.json", "{}");
+  const inner = path.join(box, "outer", "repo", "app");
+  const now = await apps.pins(inner);
+  place("outer/Cargo.toml", "changed");
+  assert.equal(await apps.pins(inner), now, "what lies around the repository is another matter");
+  // Without a repository it ends below the home directory and does not go on for ever.
+  place("loose/app/nsh.json", "{}");
+  assert.equal(typeof (await apps.pins(path.join(box, "loose", "app"))), "string");
+  assert.equal(typeof (await apps.pins(box)), "string");
+});
+
+test("the manifest is changed in the one place that was meant, laid out as its owner has it", async () => {
+  const apps = createLocalApp();
+  const root = path.join(box, "app");
+  const text = '{\n\t"name": "a",   "nsh": "^0.10",\n\t"dependencies": {\n\t\t"kit": { "github": "acme/kit", "tag": "v1", "targets": ["macos"] },\n\t\t"far": { "git": "https://example.com/x" }, "ui": "^1"\n\t}\n}\n';
+  place("app/nsh.json", text);
+  const read = () => readFileSync(path.join(root, "nsh.json"), "utf8");
+  assert.deepEqual(await apps.sourced(root), [{ name: "kit", repository: "acme/kit" }]);
+  await apps.raise(root, "^0.11");
+  assert.equal(read(), text.replace('"^0.10"', '"^0.11"'));
+  await apps.pin(root, "kit", "c9");
+  assert.equal(read(), text.replace('"^0.10"', '"^0.11"').replace('"tag": "v1", "targets": ["macos"]', '"targets": [ "macos" ], "rev": "c9"'));
+  // An app that names no version is not given one.
+  place("app/nsh.json", '{ "name": "a" }');
+  await apps.raise(root, "^0.11");
+  assert.equal(read(), '{ "name": "a" }');
+  assert.deepEqual(await apps.sourced(root), []);
+});
+
+test("which manifests are apps and which offer something to others", () => {
+  const apps = createLocalApp();
+  assert.deepEqual(["nsh.json", "a/b/nsh.json", "a/nsh.json.bak", "tnsh.json", "nsh.json/x"].map(apps.isManifest), [true, true, false, false, false]);
+  assert.deepEqual(['{ "exports" : {} }', '{ "name": "exports" }', "", null].map(apps.isLibrary), [true, false, false, false]);
+});
+
+test("a library from a repository is the same one however its address is written", async () => {
+  const apps = createLocalApp();
+  const root = path.join(box, "app");
+  place("app/nsh.json", "{}");
+  const trusted = trustedBy({ published: [], originOf: createGithub().origin, chosen: [{ name: "Acme/Fixed", commit: "c1" }], records: [{ name: "Some/Checked", approved: { commit: "c5" } }] });
+  for (const [source, commit, known] of [
+    ["git+https://github.com/Acme/Fixed.git?rev=c1", "c1", true],
+    ["git+https://github.com/acme/fixed?rev=c1", "c1", true],
+    ["git+https://github.com/some/checked", "c5", true],
+    ["git+https://github.com/some/checked", "c6", false],
+    ["git+https://github.com/some/checked.git.git", "c5", false],
+    ["git+https://example.com/some/checked.git", "c5", false],
+    ["git+https://github.com:443/some/checked/", "c5", true],
+    ["git+https://github.com:8443/some/checked", "c5", false],
+    [`git+https://${"someone"}@github.com/some/checked`, "c5", false],
+    ["git+http://github.com/some/checked", "c5", false],
+    ["git+https://github.com/some/checked/tree", "c5", false],
+    ["git+https://github.com.evil.example/some/checked", "c5", false],
+  ]) {
+    place("app/nsh.lock", JSON.stringify({ version: 2, packages: [{ name: "ui", version: "1.0.0", source, commit }] }));
+    assert.equal(trusted((await apps.lock(root)).packages[0]), known, `${source} at ${commit}`);
+  }
+});

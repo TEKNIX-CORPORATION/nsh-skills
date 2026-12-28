@@ -1,0 +1,26 @@
+{
+  "about": "Where an app keeps its shared blocks and its screens, what a screen may take from the platform itself, and what to do about each finding.",
+  "ui": ["src/ui", "app/ui", "ui", "src/components/ui", "components/ui", "src/shared/ui", "src/components", "app/components", "components"],
+  "screens": ["src/screens", "app/screens", "screens", "src/pages", "app/pages", "pages", "src/views", "app/views", "views", "src/features", "app/features", "features"],
+  "platform": "nsh",
+  "basics": {
+    "nsh": { "only": ["Text"] },
+    "nsh/base": { "except": ["DockArea", "NavPage", "NavStack", "ResizablePanel", "ResizablePanelGroup", "SplitView", "createNavStack"] },
+    "nsh/mobile": { "only": ["Icon"] }
+  },
+  "surfaces": ["View", "Animated.View", "Scroll", "Text", "Animated.Text", "Image"],
+  "fixes": {
+    "library_in_screen": "Export the component from the shared folder and import it from there.",
+    "basic_in_screen": "Use the shared block for it; add one to the shared folder when there is none.",
+    "other_screen": "Move what both screens need into the shared folder, or into a file outside the screens when it is not a component.",
+    "component_outside_ui": "Move the component into the shared folder, or into the screen's own folder when only that screen uses it.",
+    "ui_knows_app": "Shared blocks take data and events as props. Pass in what this one reaches for.",
+    "raw_color": "Use a theme token, such as bg-card or text-muted-foreground. Define a missing one in the theme.",
+    "raw_text_style": "Use the shared text block for this role instead of a size, weight or font written here.",
+    "homemade_control": "Use the shared button, row or field. Add a variant when none fits.",
+    "repeated_block": "Make it one shared block and pass in what differs.",
+    "unreadable_class": "Write each class name out whole and pick between them, so that it can be checked.",
+    "exception_without_reason": "Write: nsh-app: allow <rule> because <reason>. Use a rule listed here and give a real reason.",
+    "unread_file": "The file has syntax that could not be read, or switches the reader off. Write it plainly; no exception covers this."
+  }
+}

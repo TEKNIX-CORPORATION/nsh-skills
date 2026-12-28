@@ -1,0 +1,92 @@
+{
+  "scanner": {
+    "version": "0.51.4",
+    "builds": {
+      "darwin-arm64": {
+        "package": "@ast-grep/cli-darwin-arm64",
+        "file": "ast-grep",
+        "integrity": "sha512-/klHzn3HzYzMj0bNNbSeeWpb9smLIrUnFY2BP6nZ3hxqIqYE49MxYmoGy4u7uB0DLQuT0Yx0pcf0spbVTGQMfg=="
+      },
+      "darwin-x64": {
+        "package": "@ast-grep/cli-darwin-x64",
+        "file": "ast-grep",
+        "integrity": "sha512-Yczr579jltRSIKEs0oyFdgYQH5bFARc+GXuYCmGcWEy9Se5Oze1PoLC7ala7YQSEdZryTXuN9NyA0YgNL6LG4w=="
+      },
+      "linux-x64-gnu": {
+        "package": "@ast-grep/cli-linux-x64-gnu",
+        "file": "ast-grep",
+        "integrity": "sha512-dWRpL4D0prxUsI8EeIl6UhycdooMkOybGPkOU2FjzSkWBWAJzUwM8zMM4j0HxaJSjsnjDQZpB5yhC2/s++eZZw=="
+      },
+      "linux-x64-musl": {
+        "package": "@ast-grep/cli-linux-x64-musl",
+        "file": "ast-grep",
+        "integrity": "sha512-OuXd7XRgRJO0D4UEjQehDvcINVDTufpzzcl31V8xuyFJIMSWDOom8wChSjKMhiJ1QhKVSGYSKdhIfbLmVC66sg=="
+      },
+      "linux-arm64-gnu": {
+        "package": "@ast-grep/cli-linux-arm64-gnu",
+        "file": "ast-grep",
+        "integrity": "sha512-uH7zbywaP/r9/LtDLvvEJHz1oxZcBroUbfVxF3+SNvBekDreaph8huPzabUCbwumzkc5DALOa9dEY7ojVDp61Q=="
+      },
+      "linux-arm64-musl": {
+        "package": "@ast-grep/cli-linux-arm64-musl",
+        "file": "ast-grep",
+        "integrity": "sha512-pqBQoFpwTx86l03pdX1Jv1QoiXrgNeDk7t260IpQc+oxipcCriBI61wmNdo0dXa/yZQEEbVeEFM2gtM5n1uZMQ=="
+      },
+      "win32-x64": {
+        "package": "@ast-grep/cli-win32-x64-msvc",
+        "file": "ast-grep.exe",
+        "integrity": "sha512-knC9sUiwNvWTRNCGuJUMN0Is4Yr2c8r5nysV7T+2epex6GQFI0Bmpm/7p8N05LbzIYmkfby/DP05QdzyqCkaYA=="
+      },
+      "win32-arm64": {
+        "package": "@ast-grep/cli-win32-arm64-msvc",
+        "file": "ast-grep.exe",
+        "integrity": "sha512-kLgkUItG7dnF224qaMfdQgYhv7Vb8EZbmVNNY/NzYm683ZlznQyrI9vPZRPiYNrzP4gt8rGYTxuOC+DZW2QNSA=="
+      }
+    }
+  },
+  "repeats": {
+    "version": "5.4.4",
+    "builds": {
+      "darwin-arm64": {
+        "package": "jscpd-darwin-arm64",
+        "file": "bin/jscpd",
+        "integrity": "sha512-RoMU+VZlAUx5edP1k4FPyrC7vEmFF577b2kcyCUAG+lr9ZY4VAezCdH+17H4Ct4m9nieCX2R5kcC39csdmEtrg=="
+      },
+      "darwin-x64": {
+        "package": "jscpd-darwin-x64",
+        "file": "bin/jscpd",
+        "integrity": "sha512-jOTs2AbWigMeqobAFGTv8WBG3lOWfc1OFVbC9rJBCdCIrya/FCURnXESWpSYLAqz2ubATi1MlATma3Jrya9aCg=="
+      },
+      "linux-x64-gnu": {
+        "package": "jscpd-linux-x64-gnu",
+        "file": "bin/jscpd",
+        "integrity": "sha512-xmjIL0RKYi4h0qcQ/A1naEsrQrdbZr1J1koUot9yPYi/HhHcq9P/mON/AmUV+vAS/AwYiLPR5p1PbpE6mHj1Ww=="
+      },
+      "linux-x64-musl": {
+        "package": "jscpd-linux-x64-musl",
+        "file": "bin/jscpd",
+        "integrity": "sha512-JImVFGgw5oPid7SWjbYSdMWdbETwDwd0exKBsn+0xR06GDjT1H8ubYvpAlsA+czs2Xxgsjp5+BMSvBrDa6dtUQ=="
+      },
+      "linux-arm64-gnu": {
+        "package": "jscpd-linux-arm64-gnu",
+        "file": "bin/jscpd",
+        "integrity": "sha512-KS2yv5NGBFD+WexnigQmQss0+OheEIlmx4Y1bud6k2dxi4VVSthn79OdQ9Slt9Geb35tLkPSwWktjO0r3O6TzA=="
+      },
+      "linux-arm64-musl": {
+        "package": "jscpd-linux-arm64-musl",
+        "file": "bin/jscpd",
+        "integrity": "sha512-GH0Wwp5FDFgYSpH+7azf+gUSo7jTBJphywzrQyjljntF/gVHm3VC1T+UU8HqYuWxqCU/qA8d+emMCbHQWsWFvg=="
+      },
+      "win32-x64": {
+        "package": "jscpd-windows-x64-msvc",
+        "file": "bin/jscpd.exe",
+        "integrity": "sha512-Xb+lZF0JNmSfhh0JPGsYJFG7pIkjc/h0APsIvo24Uq/uIczk2qpPe5xylaq537MY69QQ/mH/yG0/ftyLRsRbtg=="
+      },
+      "win32-arm64": {
+        "package": "jscpd-windows-arm64-msvc",
+        "file": "bin/jscpd.exe",
+        "integrity": "sha512-1TaLnuiVch+VZbZcJs3CjwaHaWvE0kz9AsvamALyPsyd5vWbyzIkdJnyZbguqUPfkEvxU3uaEL02mRznldcJRg=="
+      }
+    }
+  }
+}

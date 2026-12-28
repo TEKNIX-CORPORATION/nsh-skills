@@ -1,0 +1,8 @@
+{
+  "about": "Libraries chosen by hand. An entry is bound to the repository's number, so it ends if another repository takes the name. A TSX library is only used at the commit named here. 'published' are packages on crates.io that the toolchain or these libraries bring along.",
+  "published": ["nsh-extra", "nsh-ui", "nsh-icon", "nsh-icon-lucide"],
+  "libraries": [
+    { "id": 1473055222, "name": "native-shell/nsh-ui", "priority": 1, "native": true },
+    { "id": 1509976255, "name": "TyrayLabs/tyray-nsh-ui", "priority": 2, "commit": "bd85bb344e8b4412de63d3f5480d19038a8c7b96" }
+  ]
+}

@@ -1,0 +1,88 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { homedir, tmpdir } from "node:os";
+import path from "node:path";
+import { after, test } from "node:test";
+import { createLocalProbe } from "../../skills/nsh-app/scripts/adapters/local-probe/index.mjs";
+import { canConfine, confined } from "../../skills/nsh-app/scripts/lib/confine.mjs";
+
+/** With the real toolchain of this machine, in a home of its own. Skipped where there is none. */
+
+const box = realpathSync(mkdtempSync(path.join(tmpdir(), "nsh probe ")));
+after(() => rmSync(box, { recursive: true, force: true }));
+
+function toolchain() {
+  try {
+    const file = realpathSync(execFileSync("which", ["nsh"], { encoding: "utf8" }).trim());
+    return { path: file, root: path.dirname(path.dirname(file)) };
+  } catch {
+    return null;
+  }
+}
+const real = toolchain();
+const skip = !canConfine() ? "this machine cannot confine a command" : !real ? "no toolchain here" : false;
+
+test("a confined command has no network, writes nowhere else, and cannot read the home directory", { skip: !canConfine() }, async () => {
+  const inside = path.join(box, "in side");
+  mkdirSync(inside);
+  const server = createServer((_, response) => response.end("reached"));
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const run = (script) => {
+    const [command, args] = confined("/bin/sh", ["-c", script], { write: [inside] });
+    return spawnSync(command, args, { encoding: "utf8", cwd: inside });
+  };
+  try {
+    assert.equal(run("echo ok > here && cat here").stdout, "ok\n");
+    assert.notEqual(run(`echo no > "${box}/there"`).status, 0);
+    assert.ok(!existsSync(path.join(box, "there")));
+    assert.notEqual(run(`ln -s "${box}" out && echo no > out/there`).status, 0);
+    assert.ok(!existsSync(path.join(box, "there")));
+    assert.equal(run(`ls "${homedir()}"`).stdout, "");
+    assert.doesNotMatch(run(`/usr/bin/curl -s -m 3 http://127.0.0.1:${server.address().port}`).stdout, /reached/);
+  } finally {
+    server.close();
+  }
+});
+
+function library(name, files) {
+  const root = path.join(box, name);
+  mkdirSync(root, { recursive: true });
+  writeFileSync(path.join(root, "nsh.json"), JSON.stringify({ name: "lib", version: "0.1.0", exports: { lib: "index.ts" } }));
+  for (const [file, text] of Object.entries(files)) writeFileSync(path.join(root, file), text);
+  return root;
+}
+const good = 'import { View } from "nsh";\nexport function Good() { return <View class="p-4 bg-background" />; }\n';
+const CASES = {
+  good: [{ "index.ts": 'export * from "./good";\n' }, ["Good"], { checks: true, builds: true, failing: [], tokenFailing: [], unstyled: [] }],
+  "type error": [{ "index.ts": 'export * from "./good";\nexport * from "./bad";\n', "bad.tsx": 'import { View } from "nsh";\nexport function Bad() { return <View nothing={1} />; }\n' }, ["Good", "Bad"], { checks: false, failing: ["bad.tsx"], tokenFailing: [] }],
+  "own token": [{ "index.ts": 'export * from "./good";\nexport * from "./bad";\n', "bad.tsx": 'import { Text, type ColorToken } from "nsh";\nconst tone: ColorToken = "brand-of-its-own";\nexport function Bad() { return <Text>{tone}</Text>; }\n' }, ["Good", "Bad"], { checks: false, failing: ["bad.tsx"], tokenFailing: ["bad.tsx"] }],
+  "own class": [{ "index.ts": 'export * from "./good";\nexport * from "./bad";\n', "bad.tsx": 'import { View } from "nsh";\nexport function Bad() { return <View class="bg-brand-of-its-own" />; }\n' }, ["Good", "Bad"], { checks: true, builds: true, unstyled: ["bad.tsx"] }],
+  "missing name": [{ "index.ts": 'export * from "./good";\n' }, ["Good", "Gone"], { checks: false, failing: [] }],
+};
+
+const logged = [];
+const directory = path.join(tmpdir(), "nsh-skills-test-tools", "probe");
+const probe = createLocalProbe({ directory, log: { write: (topic, text) => logged.push(`${topic}: ${text}`) } });
+
+for (const [what, [files, names, expected]] of Object.entries(CASES)) {
+  test(`the real toolchain on a library with: ${what}`, { skip }, async () => {
+    const root = library(what, { "good.tsx": good, ...files });
+    const before = readdirSync(root).sort();
+    const components = names.map((name) => ({ name, specifier: "lib" }));
+    const tried = await probe.probe({ root, name: "lib", components, toolchain: real });
+    assert.ok(tried.ok, tried.code);
+    for (const [key, value] of Object.entries(expected)) assert.deepEqual(tried.value[key], value, `${key}: ${JSON.stringify(tried.value)} ${logged.at(-1)}`);
+    assert.deepEqual(readdirSync(root).sort(), before, "the library is only read");
+    assert.deepEqual(readdirSync(directory).filter((name) => name.startsWith("box-")), []);
+  });
+}
+
+test("a library does not run while it is tried out", { skip }, async () => {
+  const mark = path.join(box, "ran");
+  const root = library("runs", { "good.tsx": good, "index.ts": `export * from "./good";\n(globalThis as any).process?.exit?.(3);\nconsole.log(${JSON.stringify(mark)});\n` });
+  const tried = await probe.probe({ root, name: "lib", components: [{ name: "Good", specifier: "lib" }], toolchain: real });
+  assert.equal(tried.value.builds, true);
+  assert.ok(!existsSync(mark) && readFileSync(path.join(root, "good.tsx"), "utf8") === good);
+});

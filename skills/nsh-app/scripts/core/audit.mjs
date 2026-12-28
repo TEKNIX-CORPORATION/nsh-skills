@@ -1,0 +1,249 @@
+/**
+ * Whether screens are put together from shared blocks. It only reads: facts
+ * about the app's files go in, findings come out.
+ */
+import { held, lead, origin } from "./modules.mjs";
+
+const THEME_FILE = /(^|\/)(theme|themes|tokens|palette|colou?rs)(\/|[^/]*$)/i;
+const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+const HEX_IN_CLASS = /\[(?:[\w-]+:)?#[0-9a-f]{3,8}\]/i;
+const COLOR_CALL = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(\s*[\d.]/i;
+const COLOR_NAME = /^["'`](?:white|black|red|green|blue|yellow|orange|purple|pink|gr[ae]y|brown|cyan|magenta|teal|navy|gold|silver)["'`]/i;
+const COLOR_KEY = /^(?:color|[a-z]+Color)$/;
+const TEXT_KEY = /^(?:fontSize|fontWeight|fontFamily|lineHeight|letterSpacing)$/;
+const HUES = "slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose";
+const PAINTS = "bg|text|border(?:-[xytrblse])?|ring|ring-offset|fill|stroke|from|via|to|shadow|inset-shadow|outline|divide|accent|caret|decoration|placeholder";
+const PALETTE_CLASS = new RegExp(`^(?:${PAINTS})-(?:(?:${HUES})-\\d{2,3}|black|white)(?:/.+)?$`);
+const TEXT_CLASS = /^(?:text-(?:xs|sm|base|lg|\d*xl|\[(?:length:)?[\d.].*\])(?:\/.+)?|font-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black|sans|serif|mono|\[.+\]|\d{3})|leading-(?:none|tight|snug|normal|relaxed|loose|[\d.]+|[[(].+[\])])|tracking-(?:tighter|tight|normal|wide|wider|widest|[[(].+[\])]))$/;
+const NOTE = /\bnsh-app:\s*allow\b([\s\S]*)/;
+const REASON = /^\s*([\w\s,]+?)\s+because\s+(.+?)\s*(?:\*\/\s*\}?)?\s*$/s;
+const SHORTEST_REASON = 8;
+
+/** Fewer than this repeats in any two screens rightly put together from the same blocks. */
+const SMALLEST_REPEAT = { lines: 6, tokens: 60 };
+
+const within = (file, place) => file.startsWith(`${place}/`);
+const SOURCES = ["src", "app"];
+/** An app with more code of its own than this is not looked at rather than half looked at. */
+const MOST_FILES = 3_000;
+/** What is known of a file nobody can have written by hand. */
+const UNREAD = { complete: false, odd: false, long: true, links: [], exports: [], imported: {}, parts: [], look: { tags: [], pressed: [], texts: [], joined: [], pairs: [], notes: [], codeFrom: 1 } };
+
+/**
+ * Which of the usual places the app uses, and what a file is by where it lies.
+ * An app may keep some of its code beside its entry and some at the top, so
+ * each of these has a place for shared blocks of its own; screens may lie in
+ * several at once. The places beside the entry come first.
+ */
+export function layoutOf(names, { ui, screens }, entry) {
+  const top = entry.includes("/") ? entry.slice(0, entry.indexOf("/")) : "";
+  const headOf = (place) => [top, ...SOURCES].find((head) => head !== "" && within(place, head)) ?? "";
+  const used = (places, { several }) => {
+    // An entry in a folder of another name has the same places beside it.
+    const beside = top === "" || SOURCES.includes(top) ? [] : places.filter((place) => within(place, "app")).map((place) => `${top}${place.slice("app".length)}`);
+    const found = [];
+    for (const place of [...beside, ...places]) {
+      if (!several && found.some((other) => headOf(other) === headOf(place))) continue;
+      if (names.some((name) => within(name, place))) found.push(place);
+    }
+    return found.sort((a, b) => (headOf(b) === top) - (headOf(a) === top));
+  };
+  const shared = used(ui, { several: false });
+  const tops = used(screens, { several: true });
+  const kindOf = (file) => {
+    const block = shared.find((place) => within(file, place));
+    if (block) return { kind: "ui", name: block };
+    const home = tops.find((place) => within(file, place));
+    if (home) {
+      const [first, ...rest] = file.slice(home.length + 1).split("/");
+      // A file that only lists the screens belongs to none of them.
+      if (rest.length === 0 && /^(index|routes?|router)\.tsx?$/.test(first)) return { kind: "other" };
+      return { kind: "screen", name: `${home}/${rest.length === 0 ? first.replace(/\.tsx?$/, "") : first}` };
+    }
+    // Without a place for screens every file with an interface is held to a screen's rules.
+    return tops.length === 0 && file.endsWith(".tsx") ? { kind: "screen", name: "" } : { kind: "other" };
+  };
+  return { ui: shared[0] ?? null, screens: tops[0] ?? null, places: [...shared, ...tops], kindOf };
+}
+
+/**
+ * Reads the files that make up the app: those beside its entry or in one of its
+ * places, and whatever these import. Other code may lie in the same project,
+ * and what is wrong with that is none of the app's business.
+ */
+export async function readOwn({ project, rules, look }) {
+  const { files, entry, aliases } = project;
+  const { places } = layoutOf(files, rules, entry);
+  const beside = entry.slice(0, entry.lastIndexOf("/") + 1);
+  const names = { files: new Set(files), manifest: { exports: {} }, aliases };
+  const long = new Set(project.large);
+  const facts = new Map();
+  let next = files.filter((file) => file.startsWith(beside) || places.some((place) => within(file, place)));
+  while (next.length > 0) {
+    if (facts.size + next.length > MOST_FILES) return { ok: false, code: "too_large" };
+    const readable = next.filter((file) => !long.has(file));
+    const read = readable.length > 0 ? await look(readable) : { ok: true, value: new Map() };
+    if (!read.ok) return read;
+    for (const file of next) facts.set(file, read.value.get(file) ?? UNREAD);
+    const imported = next.flatMap((file) => facts.get(file).links.map((link) => lead(names, file, link.from).file));
+    next = [...new Set(imported)].filter((file) => file && !facts.has(file));
+  }
+  return { ok: true, value: facts };
+}
+
+const classWords = (text) => text.split(/\s+/).map((word) => word.replace(/^(?:[\w@/-]+(?:\[[^\]]*\])?:|\[[^\]]*\]:)*/, "").replace(/^[!-]/, "").replace(/!$/, ""));
+
+function styleFindings(facts, { file, kind }) {
+  const found = [];
+  const add = (rule, line, detail) => found.push({ rule, line, detail });
+  const themed = THEME_FILE.test(file);
+  const paints = !themed && (kind !== "other" || file.endsWith(".tsx"));
+  const { texts, pairs, joined, pressed } = facts.look;
+  for (const { text, line } of texts) {
+    if (paints && (HEX.test(text) || HEX_IN_CLASS.test(text) || COLOR_CALL.test(text))) add("raw_color", line, text.trim().slice(0, 60));
+    if (kind !== "screen" || themed) continue;
+    for (const word of classWords(text)) {
+      if (PALETTE_CLASS.test(word)) add("raw_color", line, word);
+      if (TEXT_CLASS.test(word)) add("raw_text_style", line, word);
+    }
+  }
+  for (const { key, value, line } of pairs) {
+    if (paints && COLOR_KEY.test(key) && COLOR_NAME.test(value)) add("raw_color", line, `${key}: ${value}`);
+    if (kind === "screen" && !themed && TEXT_KEY.test(key) && /^["'`\d]/.test(value)) add("raw_text_style", line, `${key}: ${value}`);
+  }
+  for (const { line } of joined) add("unreadable_class", line, "");
+  return { found, pressed };
+}
+
+/** What `local` in a file stands for, looked up through every file that passes it on, but not through shared blocks. */
+function sourceOf(app, file, imported, member) {
+  const to = lead(app, file, imported.from);
+  if (to.module !== undefined) return { module: to.module, name: imported.original === "*" ? (member ?? "*") : imported.original };
+  if (!to.file) return null;
+  const isShared = (name) => app.kindOf(name).kind === "ui";
+  const wanted = imported.original === "*" ? member : imported.original;
+  if (wanted === undefined) return { file: to.file };
+  return origin(app, to.file, wanted, { stop: isShared }) ?? { file: to.file };
+}
+
+const isPlatform = ({ platform }, module) => module === platform || (module ?? "").startsWith(`${platform}/`);
+
+function isBasic({ basics }, { module, name }) {
+  const rule = held(basics, module);
+  if (!rule) return false;
+  return rule.only ? rule.only.includes(name) : !rule.except.includes(name) && /^[A-Z]/.test(name);
+}
+
+/** Every import used in a file: what it is, where it comes from, and whether it is drawn as a component. */
+function usesOf(app, file, facts) {
+  const uses = [];
+  for (const [local, imported] of Object.entries(facts.imported)) {
+    const tags = facts.look.tags.filter(({ name }) => name === local || name.startsWith(`${local}.`));
+    const members = imported.original === "*" ? [...new Set(tags.map(({ name }) => name.split(".")[1]))] : [undefined];
+    for (const member of members.length > 0 ? members : [undefined]) {
+      const drawn = tags.filter(({ name }) => member === undefined || name === `${local}.${member}`);
+      const source = sourceOf(app, file, imported, member);
+      if (source) uses.push({ local: member ? `${local}.${member}` : local, lines: drawn.map(({ line }) => line), drawn: drawn.length > 0, source });
+    }
+  }
+  return uses;
+}
+
+function layerFindings(app, rules, file, uses, drawnModules) {
+  const { kind, name } = app.kindOf(file);
+  const found = [];
+  const add = (rule, lines, detail) => found.push(...(lines.length > 0 ? lines : [1]).map((line) => ({ rule, line, detail })));
+  if (kind === "ui") {
+    for (const link of app.files.get(file).links) {
+      const to = lead(app, file, link.from);
+      if (to.file && app.kindOf(to.file).kind !== "ui") add("ui_knows_app", [], to.file);
+    }
+  }
+  if (kind !== "screen") return found;
+  for (const { local, lines, drawn, source } of uses) {
+    if (source.module !== undefined) {
+      if (isPlatform(rules, source.module)) {
+        if (drawn && isBasic(rules, source)) add("basic_in_screen", lines, source.name);
+      } else if (drawn || drawnModules.has(source.module)) add("library_in_screen", lines, `${local} from ${source.module}`);
+      continue;
+    }
+    const home = source.file ? app.kindOf(source.file) : null;
+    if (home?.kind === "screen" && home.name !== name) add("other_screen", lines, `${local} from ${source.file}`);
+    if (home?.kind === "other" && drawn) add("component_outside_ui", lines, `${local} from ${source.file}`);
+  }
+  return found;
+}
+
+/** The exceptions written in a file, and those that are not valid. */
+function exceptionsOf(facts, known) {
+  const allowed = [];
+  const invalid = [];
+  for (const { text, line, lastLine } of facts.look.notes) {
+    const note = NOTE.exec(text);
+    if (!note) continue;
+    const read = REASON.exec(note[1]);
+    const rules = read?.[1].split(/[\s,]+/).filter(Boolean) ?? [];
+    const reason = read?.[2].replace(/\*\/\s*\}?$/, "").trim() ?? "";
+    const valid = rules.length > 0 && reason.length >= SHORTEST_REASON && rules.every((rule) => known.includes(rule) && rule !== "exception_without_reason");
+    if (valid) allowed.push({ rules, line, lastLine });
+    else invalid.push({ rule: "exception_without_reason", line, detail: "" });
+  }
+  // Several notes may stand above one line.
+  for (const item of [...allowed].reverse()) {
+    let until = item.lastLine + 1;
+    while (allowed.some((other) => other !== item && other.line === until)) until = allowed.find((other) => other.line === until).lastLine + 1;
+    item.until = until;
+  }
+  const covers = (rule, from, to = from) => allowed.some((item) => item.rules.includes(rule) && item.line <= to && item.until >= from);
+  return { covers, invalid };
+}
+
+function repeatFindings(app, repeats, exceptions) {
+  const found = [];
+  for (const { lines, tokens, places } of repeats) {
+    if (lines < SMALLEST_REPEAT.lines || tokens < SMALLEST_REPEAT.tokens) continue;
+    if (places.every(({ file }) => app.kindOf(file).kind === "ui")) continue;
+    if (places.some(({ file, from, to }) => exceptions.get(file)?.covers("repeated_block", from, to))) continue;
+    const [first, second] = [...places].sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.from - b.from));
+    found.push({ rule: "repeated_block", file: first.file, line: first.from, detail: `lines ${first.from}-${first.to}, again in ${second.file} lines ${second.from}-${second.to}`, key: second.file });
+  }
+  return found;
+}
+
+/** Where to look for repeats: what draws, from below its imports, which look alike in every file. */
+export function repeatable(facts) {
+  return [...facts].filter(([file, read]) => file.endsWith(".tsx") && !read.long).map(([file, { look }]) => ({ name: file, from: look.codeFrom }));
+}
+
+/**
+ * `project` is the app as listed, `facts` what was read in each file of its own, `repeats`
+ * the stretches found twice. A finding's `key` stays the same when lines move.
+ */
+export function audit({ project, facts, repeats, rules }) {
+  const layout = layoutOf(project.files, rules, project.entry);
+  const app = { manifest: { exports: {} }, aliases: project.aliases, files: facts, kindOf: layout.kindOf };
+  const uses = new Map([...facts].map(([file, read]) => [file, usesOf(app, file, read)]));
+  const drawnModules = new Set([...uses.values()].flat().filter((use) => use.drawn && use.source.module !== undefined).map((use) => use.source.module));
+  const known = Object.keys(rules.fixes);
+  const exceptions = new Map();
+  const findings = [];
+  for (const file of uses.keys()) {
+    const read = facts.get(file);
+    const { kind } = layout.kindOf(file);
+    const allowed = exceptionsOf(read, known);
+    exceptions.set(file, allowed);
+    const { found, pressed } = styleFindings(read, { file, kind });
+    if (kind === "screen") {
+      const plain = ({ name }) => rules.surfaces.includes(name) && uses.get(file).some((use) => use.local === name.split(".")[0] && isPlatform(rules, use.source.module));
+      for (const { name, line } of pressed.filter(plain)) found.push({ rule: "homemade_control", line, detail: name });
+    }
+    found.push(...layerFindings(app, rules, file, uses.get(file), drawnModules));
+    const kept = found.filter((item) => !allowed.covers(item.rule, item.line));
+    // No exception covers this one: nobody can vouch for what was not read.
+    if (!read.complete || read.odd) kept.push({ rule: "unread_file", line: 1, detail: "" });
+    findings.push(...[...kept, ...allowed.invalid].map((item) => ({ ...item, file, key: item.detail })));
+  }
+  findings.push(...repeatFindings(app, repeats, exceptions));
+  findings.sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.line - b.line));
+  return { layout: { ui: layout.ui, screens: layout.screens }, findings };
+}

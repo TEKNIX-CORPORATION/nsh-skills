@@ -1,0 +1,336 @@
+/**
+ * The one way an app is checked. Before the work it notes what is already
+ * wrong; after it, only what is new counts.
+ */
+import { audit, readOwn, repeatable } from "./audit.mjs";
+import { counted, lostTests, MOST_SHOWN, newOnes, shown, shownTests } from "./findings.mjs";
+import { FORGOTTEN_MS } from "./leases.mjs";
+import { reviewLock, trustedBy } from "./mend.mjs";
+import { readModules } from "./discovery.mjs";
+import { changeRecord, readRecord, toolchainFor } from "./record.mjs";
+import { appAt } from "./target.mjs";
+
+const WAIT_MS = 100_000;
+const POLL_MS = 300;
+const UPDATE_WAIT_MS = 10 * 60 * 1000;
+/** A job that was launched and has not taken its lock yet. */
+const BOOT_MS = 10_000;
+export const PHASES = ["before", "after"];
+export const STEPS = ["check", "test", "build", "audit"];
+
+async function auditStep({ apps, scanner, repeats, auditRules }, root) {
+  if (!scanner.capabilities().look) return { ran: false, code: "unsupported", findings: [] };
+  const project = await apps.project(root);
+  const read = await readOwn({ project, rules: auditRules, look: (names) => scanner.look(root, names) });
+  if (!read.ok) return { ran: false, code: read.code, findings: [] };
+  const found = repeats.capabilities().repeats ? await repeats.repeats(root, repeatable(read.value)) : { ok: false, code: "unsupported" };
+  const { findings } = audit({ project, facts: read.value, repeats: found.ok ? found.value : [], rules: auditRules });
+  const all = findings.map(({ rule, file, line, detail, key }) => ({ rule, severity: "error", file, line, text: detail, key }));
+  // Nobody knows what is wrong in a file that was not read, nor in those only it leads to.
+  if (all.some(({ rule }) => rule === "unread_file")) return { ran: false, code: "unread_file", findings: all };
+  // What it did find is said, and that part of it could not be looked for.
+  return found.ok ? { ran: true, code: null, findings: all } : { ran: false, code: `repeats_${found.code}`, findings: all };
+}
+
+/** Runs the steps on the app as it lies there. The audit goes beside the toolchain's own steps, which take turns. */
+async function runSteps(deps, { root, path, only, onChild, beat }) {
+  const wanted = (step) => only === null || only === step;
+  const outcome = {};
+  const guarded = async (step, work) => {
+    beat();
+    try {
+      return await work();
+    } catch (error) {
+      deps.log.write(step, String(error?.stack ?? error));
+      return { ran: false, code: "failed", findings: [] };
+    }
+  };
+  const toolchain = async () => {
+    for (const step of ["check", "test", "build"]) if (wanted(step)) outcome[step] = await guarded(step, () => deps.checks.run(path, root, step, { onChild }));
+  };
+  const reading = async () => {
+    if (wanted("audit")) outcome.audit = await guarded("audit", () => auditStep(deps, root));
+  };
+  await Promise.all([toolchain(), reading()]);
+  return outcome;
+}
+
+const passed = ({ ran, code }) => ran || code === "no_tests";
+
+function summary(deps, { outcome, findings, fresh, compared }) {
+  const steps = Object.fromEntries(Object.entries(outcome).map(([step, { ran, code }]) => [step, code ?? (ran ? "done" : "failed")]));
+  const groups = shown(fresh);
+  const rules = new Set(fresh.filter((finding) => finding.step === "audit").map((finding) => finding.rule));
+  return {
+    steps,
+    compared,
+    new: groups.slice(0, MOST_SHOWN),
+    more: Math.max(0, groups.length - MOST_SHOWN),
+    earlier: findings.length - fresh.length,
+    fixes: Object.fromEntries([...rules].map((rule) => [rule, deps.auditRules.fixes[rule]])),
+  };
+}
+
+/** Whether a repair of this app is under way: what is found now would be found in the middle of it. */
+function beingRepaired(deps, appKey) {
+  return Boolean(readRecord(deps.store, appKey)?.repair) || deps.lockFor(`repair-${appKey}`, { expires: false }).holder() !== null;
+}
+
+/** Libraries that came into the lock during the work and that nobody has looked at. */
+function uncheckedIn(deps, lock, before) {
+  const trusted = trustedBy({ ...deps, records: readModules(deps.store) });
+  return reviewLock({ before, after: lock, asked: [], trusted }).map((item) => item.name);
+}
+
+/**
+ * What was already wrong when a piece of work began. Each piece has a note of
+ * its own: what one session has put right must not count as an old mistake when
+ * another one makes it again.
+ */
+const noteName = (appKey, work) => `base-${appKey}-${work}`;
+
+function notesOf({ store, leases, edition }, appKey, build) {
+  const prefix = noteName(appKey, "");
+  const all = store.list(prefix).map((name) => ({ work: name.slice(prefix.length), note: store.read(name) }));
+  // Another toolchain, or another version of this skill, may look for other things.
+  return all.filter(({ note }) => note?.build === build && note.edition === edition).map((item) => ({ ...item, open: leases.open(appKey, item.work) }));
+}
+
+/** A note without what another one, that looked at the same steps, did not find. */
+function knownToBoth(note, other) {
+  const least = (key, count) => (other.steps.includes(JSON.parse(key)[0]) ? Math.min(count, other.findings[key] ?? 0) : count);
+  const findings = Object.entries(note.findings).map(([key, count]) => [key, least(key, count)]);
+  return { ...note, findings: Object.fromEntries(findings.filter(([, count]) => count > 0)) };
+}
+
+/**
+ * What a piece of work is held against whose own note may be any of these.
+ * Nothing is excused that one of them did not find, or could not look for, a
+ * test that any of them saw pass has to be there, and a library is an old one
+ * only if they all had it from where it is.
+ */
+function common(notes) {
+  if (notes.length === 0) return null;
+  const [oldest] = [...notes].sort((a, b) => a.at - b.at);
+  const steps = oldest.steps.filter((step) => notes.every((note) => note.steps.includes(step)));
+  const findings = Object.fromEntries(Object.entries(oldest.findings).filter(([key]) => steps.includes(JSON.parse(key)[0])));
+  const tests = new Map(notes.flatMap((note) => note.tests ?? []).map((item) => [`${item.file}\n${item.name}`, item]));
+  const packages = oldest.lock.packages.filter(({ name, origin }) => notes.every(({ lock }) => lock.packages.some((item) => item.name === name && item.origin === origin)));
+  return { ...notes.reduce(knownToBoth, { ...oldest, steps, findings }), tests: [...tests.values()], lock: { ...oldest.lock, packages } };
+}
+
+/**
+ * The note a piece of work is measured by: its own, or without one, as when its
+ * lease was not passed on, what is certain whichever of those there are is it.
+ */
+function noteFor(deps, appKey, work, build) {
+  const all = notesOf(deps, appKey, build);
+  return all.find((item) => item.work === work)?.note ?? common(all.map(({ note }) => note));
+}
+
+function remember({ store, leases, clock }, appKey, work, note) {
+  const prefix = noteName(appKey, "");
+  for (const name of store.list(prefix)) {
+    const old = clock.now() - (store.read(name)?.at ?? 0) > FORGOTTEN_MS;
+    if (old && !leases.open(appKey, name.slice(prefix.length))) store.remove(name);
+  }
+  store.write(noteName(appKey, work), note);
+}
+
+/** Two pieces of work with the same note can be told the same. */
+const measureOf = ({ keyOf }, note) => (note === null ? null : keyOf(JSON.stringify([note.findings, note.steps, note.tests, note.lock])));
+
+/** The background job: everything is run, compared and written down. */
+export async function runVerify(deps, { job, app: appKey }) {
+  const { store, clock, leases, log } = deps;
+  const lock = deps.lockFor(`verify-${appKey}`, { expires: false });
+  const asked = store.read(`verify-${appKey}`);
+  if (!asked || asked.job !== job) return { code: "superseded" };
+  if (!lock.acquire(job)) return { code: "joined" };
+  let seen = null;
+  const finish = (result, noted = null) => {
+    if (lock.owns(job)) store.write(`verify-${appKey}`, { ...asked, done: true, at: clock.now(), seen, noted, result });
+    return { code: result.code };
+  };
+  // The checks count for themselves, whatever becomes of the work they were asked for.
+  const checking = `check-${appKey}`;
+  // One step takes less time than either of the two allows; all of them together may take more.
+  const beat = () => {
+    // After a long sleep somebody else may have taken over, where nobody can tell a process that slept from a dead one.
+    if (!lock.owns(job)) throw new Error("the lock was lost");
+    lock.renew(job);
+    leases.hold(checking, job, asked.root);
+  };
+  try {
+    const { root, phase, path, build, only, note } = asked;
+    leases.hold(checking, job, root);
+    const until = clock.now() + UPDATE_WAIT_MS;
+    while (deps.updating()) {
+      if (clock.now() >= until) return finish({ status: "degraded", code: "update_running" });
+      await clock.sleep(POLL_MS);
+    }
+    // It was asked for before a repair began and must not judge an app that is half written.
+    if (beingRepaired(deps, appKey)) return finish({ status: "degraded", code: "repair_open" });
+    const toolchain = await toolchainFor(deps, appKey, (await deps.apps.inspect(root)).range);
+    if (toolchain?.build !== build) return finish({ status: "degraded", code: "toolchain_changed" });
+    const before = await deps.apps.fingerprint(root);
+    const lockBefore = await deps.apps.lock(root);
+    const outcome = await runSteps(deps, { root, path, only, onChild: (pid) => lock.attachChild(job, pid), beat });
+    const now = await deps.apps.fingerprint(root);
+    const moved = now.key !== before.key;
+    // Also when it changed meanwhile: what came in then would be old news to the next check.
+    if (now.whole) seen = now.key;
+    const findings = Object.entries(outcome).flatMap(([step, { findings: list }]) => list.map((finding) => ({ ...finding, step })));
+    const whole = Object.values(outcome).every(passed);
+    const lockNow = await deps.apps.lock(root);
+    // From here on nothing is waited for: what is written down is written by whoever holds the lock.
+    beat();
+
+    const noted = { at: clock.now(), build, edition: deps.edition, findings: counted(findings), steps: Object.keys(outcome).filter((step) => passed(outcome[step])), tests: outcome.test?.passed ?? [], lock: lockNow };
+    if (phase === "before") {
+      const facts = summary(deps, { outcome, findings, fresh: [], compared: false });
+      // Half of an edit must not be taken for what was there before it.
+      if (moved) return finish({ status: "degraded", code: "changed_meanwhile", ...facts, unchecked: uncheckedIn(deps, lockNow, lockBefore) });
+      return finish({ status: whole ? "ok" : "degraded", code: whole ? "noted" : "partly_noted", ...facts }, noted);
+    }
+
+    const fresh = newOnes(findings, note?.findings ?? {});
+    const blind = Object.keys(outcome).filter((step) => !note?.steps.includes(step));
+    const unchecked = uncheckedIn(deps, lockNow, note?.lock ?? lockBefore);
+    // Whether they were meant to go is for whoever took them out to say, and until then the app is not called clean.
+    const gone = outcome.test && passed(outcome.test) ? lostTests(note?.tests ?? [], outcome.test) : [];
+    const facts = { ...summary(deps, { outcome, findings, fresh, compared: note !== null }), uncompared: blind, unchecked, tests_gone: shownTests(gone) };
+    if (moved) return finish({ status: "degraded", code: "changed_meanwhile", ...facts });
+    const fine = fresh.length === 0;
+    // One step says nothing of the others.
+    const code = !fine ? "new_problems" : !whole ? "partly_checked" : only !== null ? "step_clean" : gone.length > 0 ? "tests_gone" : "clean";
+    if (code === "clean") {
+      const errors = findings.filter((finding) => finding.severity === "error" && finding.step !== "audit");
+      changeRecord(store, appKey, { clean: { build, version: asked.version, known: counted(errors), tests: noted.tests } });
+    }
+    return finish({ status: ["clean", "step_clean"].includes(code) ? "ok" : "degraded", code, ...facts }, noted);
+  } catch (error) {
+    log.write("verify", String(error?.stack ?? error));
+    return finish({ status: "failed", code: "internal_error" });
+  } finally {
+    leases.release(checking, job);
+    lock.release(job);
+  }
+}
+
+/** Answers after which the work on the app goes on. */
+const GOES_ON = ["noted", "partly_noted", "already_noted", "clean", "step_clean", "tests_gone", "new_problems", "partly_checked", "changed_meanwhile", "running"];
+
+/**
+ * What a session does: say that the app is in use, run the checks in the
+ * background, and wait a while. `lease` is what an earlier answer called this
+ * piece of work. The work ends when the whole app was found clean after it,
+ * and only for whoever hears that: others may still be at work on the same app.
+ */
+export async function verify(deps, { target, phase, only, lease = null, job }) {
+  if (!PHASES.includes(phase) || (only !== null && (phase === "before" || !STEPS.includes(only)))) return { status: "failed", code: "bad_request" };
+  const { apps, store, leases, keyOf } = deps;
+  const { app } = await appAt(apps, target);
+  if (app.kind === "none") return { status: "ok", code: "nothing_to_do" };
+  if (app.kind !== "app") return { status: "degraded", code: "fix_manifest" };
+  if (!store.writable()) return { status: "failed", code: "state_unwritable" };
+  const appKey = keyOf(app.root);
+  const work = lease ?? job;
+  const begun = lease !== null && leases.known(appKey, lease);
+  // Said first and looked at second: the update does the same the other way round, so one of the two always notices.
+  leases.hold(appKey, work, app.root);
+  let answer = { status: "failed", code: "internal_error" };
+  try {
+    answer = await answerFor(deps, { app, appKey, phase, only, work, begun, job });
+  } finally {
+    const done = answer.code === "clean";
+    if (done || (lease === null && !GOES_ON.includes(answer.code))) leases.release(appKey, work);
+    else answer = { ...answer, lease: work };
+  }
+  return answer;
+}
+
+async function answerFor(deps, { app, appKey, phase, only, work, begun, job }) {
+  const { apps, store, clock, processes, updating, leases, edition, whenTold } = deps;
+  if (beingRepaired(deps, appKey)) return { status: "degraded", code: "repair_open" };
+  const until = clock.now() + WAIT_MS;
+  while (updating()) {
+    if (clock.now() >= until) return { status: "degraded", code: "update_running" };
+    await clock.sleep(POLL_MS);
+  }
+  const toolchain = await toolchainFor(deps, appKey, app.range);
+  if (!toolchain) return { status: "degraded", code: "no_toolchain" };
+  const { path, build, version } = toolchain;
+
+  const name = `verify-${appKey}`;
+  const lock = deps.lockFor(name, { expires: false });
+  const others = () => notesOf(deps, appKey, build).filter((item) => item.work !== work);
+  // Noted again in the middle of the work, the work's own mistakes would pass for old ones.
+  if (phase === "before" && begun && notesOf(deps, appKey, build).some((item) => item.work === work)) return { status: "ok", code: "already_noted", toolchain: { path } };
+  const note = phase === "after" ? noteFor(deps, appKey, work, build) : null;
+  if (note) remember(deps, appKey, work, note);
+  const measure = measureOf(deps, note);
+
+  // One session after the other looks and begins: two that begin at once would each undo what the other has asked for.
+  const gate = deps.lockFor(`ask-${name}`);
+  const same = (record) => record !== null && record.phase === phase && record.only === only && record.build === build && record.edition === edition && record.measure === measure;
+  const answerOf = (record) => {
+    // Somebody who forgot the lease begins like a newcomer: what the others did not find when they began is told to either.
+    if (record.noted && phase === "before") remember(deps, appKey, work, others().filter((item) => item.open).map((item) => item.note).reduce(knownToBoth, record.noted));
+    whenTold(() => {
+      // Somebody may have asked for something else by now, and that must not be written over.
+      if (gate.acquire(job)) {
+        if (store.read(name)?.job === record.job) store.write(name, { ...record, taken: true });
+        gate.release(job);
+      }
+      // From here on this is what was there before; of tests that are gone it has been said by now.
+      if (record.noted && ["clean", "tests_gone"].includes(record.result.code)) remember(deps, appKey, work, record.noted);
+    });
+    return { ...record.result, toolchain: { path: record.path } };
+  };
+  // An answer that came after everyone stopped waiting still holds while the app is as it was.
+  const last = store.read(name);
+  if (last?.done && !last.taken && same(last) && last.seen && last.seen === (await apps.fingerprint(app.root)).key) return answerOf(last);
+
+  let mine = null;
+  let worker = null;
+  let lost = 0;
+  const underWay = (record) => {
+    if (lock.holder() !== null) return true;
+    if (!record || record.done) return false;
+    if (record.job === job && worker) return worker.running();
+    const age = clock.now() - record.at;
+    return age >= 0 && age < BOOT_MS;
+  };
+  /** Begins unless somebody has in the meantime; an answer when it cannot be done. */
+  const begin = () => {
+    const record = store.read(name);
+    if (underWay(record) || (record?.done && record.job === mine)) return null;
+    if (record && !record.done) {
+      if (record.job === job) lost += 1;
+      if (lost === 2) return { status: "failed", code: "worker_lost" };
+      // One that died has not said that it is over.
+      leases.release(`check-${appKey}`, record.job);
+    }
+    mine = job;
+    store.write(name, { job, root: app.root, phase, path, build, version, edition, only, note, measure, at: clock.now(), done: false });
+    worker = processes.launch("verify", { job, force: false, app: appKey });
+    return null;
+  };
+  while (clock.now() < until) {
+    const record = store.read(name);
+    if (mine !== null && record?.job === mine && record.done) return answerOf(record);
+    // Another session asked the same of the same app: its answer serves both.
+    if (underWay(record)) mine = same(record) && !record.done ? record.job : mine;
+    else if (gate.acquire(job)) {
+      try {
+        const refused = begin();
+        if (refused) return refused;
+      } finally {
+        gate.release(job);
+      }
+    }
+    await clock.sleep(POLL_MS);
+  }
+  return { status: "degraded", code: "running" };
+}

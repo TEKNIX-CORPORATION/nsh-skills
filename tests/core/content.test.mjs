@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const SKILL = path.join(ROOT, "skills", "nsh-app");
+const read = (...parts) => readFileSync(path.join(...parts), "utf8");
+const files = (directory) =>
+  readdirSync(path.join(ROOT, directory), { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.join(entry.parentPath ?? entry.path, entry.name));
+const own = [...["skills", "tests", "tools", "evals", "plans"].filter((name) => existsSync(path.join(ROOT, name))).flatMap(files), ...["README.md", "LICENSE", "context.md", "package.json"].map((name) => path.join(ROOT, name)).filter(existsSync)];
+const scripts = (...names) => names.map((name) => read(SKILL, "scripts", name)).join("\n");
+const documents = ["SKILL.md", ...readdirSync(path.join(SKILL, "references")).map((name) => `references/${name}`)].map((name) => [name, read(SKILL, name)]);
+const said = (text) => new Set([...text.matchAll(/`([a-z_]+)`/g)].map((match) => match[1]));
+
+test("nothing here says whose machine it was written on", () => {
+  // The words are put together so that this file does not find itself.
+  const home = new RegExp(`(?<![\\w.])/(?:${["Users", "home"].join("|")})/(?!runner/|you/)[\\w.-]+/`, "g");
+  const mail = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
+  for (const file of own) {
+    const text = readFileSync(file, "utf8");
+    assert.deepEqual(text.match(home) ?? [], [], file);
+    assert.deepEqual((text.match(mail) ?? []).filter((found) => !/@example\.com$|^noreply@|@users\.noreply\.github\.com$/.test(found)), [], file);
+  }
+});
+
+test("what is shipped is written in English", () => {
+  const letters = /[\u00c0-\u024f\u1ea0-\u1ef9]/;
+  for (const file of own.filter((name) => name.startsWith(path.join(ROOT, "skills")) || name.endsWith("README.md") && path.dirname(name) + path.sep === ROOT)) {
+    const line = readFileSync(file, "utf8").split("\n").find((text) => letters.test(text));
+    assert.equal(line, undefined, file);
+  }
+});
+
+test("the skill's own page is short, and is found by what people ask for", () => {
+  const text = read(SKILL, "SKILL.md");
+  const [, head] = /^---\n([\s\S]*?)\n---\n/.exec(text);
+  const description = /^description: '([^']*)'$/m.exec(head)?.[1];
+  assert.match(head, /^name: nsh-app$/m);
+  assert.ok(description.length <= 1024, `${description.length} characters`);
+  assert.match(description, /before every edit/);
+  assert.ok(text.split("\n").length < 200);
+  // A command put into the page itself would keep the whole skill from loading where it is refused.
+  for (const [name, document] of documents) assert.doesNotMatch(document, /!`|^```!/m, name);
+});
+
+test("every file a document sends to is there, and every option it names is one the command takes", () => {
+  const entry = scripts("nsh-app.mjs");
+  const taken = new Set([...entry.matchAll(/\["(?:force|target)", [^\]]*\]/g)].flatMap(([list]) => JSON.parse(list)));
+  for (const [name, text] of documents) {
+    for (const [, target] of text.matchAll(/`(?:<skill>\/)?((?:references|data|assets|scripts)\/[\w./-]+)`/g)) assert.ok(existsSync(path.join(SKILL, target)), `${name}: ${target}`);
+    for (const line of text.split("\n").filter((item) => /nsh-app\.mjs|`(start|verify|catalog|kit|repair)\b[^`]*--/.test(item))) {
+      for (const [, option] of line.matchAll(/--([a-z-]+)/g)) assert.ok(taken.has(option), `${name}: --${option}`);
+    }
+  }
+});
+
+test("every step that start can ask for is explained, and no other", () => {
+  const named = new Set([...scripts("core/decide.mjs").matchAll(/"((?:[a-z]+_[a-z_]+)|repair|proceed)"/g)].map((match) => match[1]));
+  const table = /\| Step \| Do \|\n[\s\S]*?\n\n/.exec(read(SKILL, "SKILL.md"))[0];
+  const rows = new Set([...table.matchAll(/^\| `([a-z_]+)`/gm)].map((match) => match[1]));
+  assert.deepEqual([...rows].sort(), [...named].sort());
+});
+
+/** Every code that is written down somewhere in these scripts. */
+const codesIn = (text) =>
+  new Set(
+    [...text.matchAll(/(?:code|reason): (?:[^"\n,;}]*\? )?"([a-z_]+)"(?: : "([a-z_]+)")?|(?:degraded|against|Refused|moved)\((?:[^"\n(]*\? )?"([a-z_]+)"(?: : "([a-z_]+)")?|rule: "([a-z_]+)"|const code = ([^;\n]+);/g)]
+      .flatMap(([, ...found]) => [...found.slice(0, 5), ...(found[5]?.match(/"[a-z_]+"/g) ?? []).map((word) => word.slice(1, -1))])
+      .filter(Boolean),
+  );
+/** Told from one job to another, and never to whoever asked. */
+const INNER = ["superseded", "joined"];
+
+test("every answer of a command has a line that says what to do", () => {
+  const TOLD = {
+    // The core looks at the lock and at the state of single files for itself, so some never leave it.
+    "references/repair.md": [["core/repair.mjs", "core/ask.mjs", "core/mend.mjs", "adapters/local-workspace/index.mjs", "lib/run.mjs"], ["moved", "no_tests", "failed", "unknown", "origin_changed", "compiles_now"]],
+    // Why a single step did not run is said in `steps`, for whatever reason that is.
+    "SKILL.md": [["core/verify.mjs"], ["failed", "unsupported"]],
+    "references/catalog.md": [["core/kit.mjs", "core/catalog.mjs"], []],
+  };
+  for (const [document, [names, inner]] of Object.entries(TOLD)) {
+    const page = said(read(SKILL, document));
+    const codes = [...codesIn(scripts(...names))].filter((code) => !INNER.includes(code) && !inner.includes(code));
+    assert.ok(codes.length >= 5, `${document}: ${codes}`);
+    assert.deepEqual(codes.filter((code) => !page.has(code)), [], `${document} says nothing about these`);
+  }
+  // What an answer is called by the script's entry, or by the adapter that adds files.
+  for (const code of ["node_too_old", "bad_request", "internal_error"]) assert.ok(said(read(SKILL, "SKILL.md")).has(code), code);
+  for (const code of ["exists", "outside", "denied", "failed"]) assert.ok(said(read(SKILL, "references/catalog.md")).has(code), code);
+});
+
+test("what the script answers before a command has begun is explained where that command is", () => {
+  const wrong = [["references/catalog.md", ["catalog", "--needs", "x".repeat(42)]], ["references/catalog.md", ["catalog", "--prefer", "no-owner"]], ["references/repair.md", ["repair", "--undo", "--settled"]], ["SKILL.md", ["verify", "--phase", "after", "--lease", "NOT ONE"]]];
+  for (const [document, words] of wrong) {
+    const { code } = JSON.parse(execFileSync(process.execPath, [path.join(SKILL, "scripts", "nsh-app.mjs"), ...words], { encoding: "utf8" }));
+    assert.equal(code, "bad_request", words.join(" "));
+    assert.ok(said(read(SKILL, document)).has(code), document);
+  }
+});
+
+test("every verify after an edit that a document shows says which piece of work it belongs to", () => {
+  for (const [name, text] of documents) {
+    for (const [command] of text.matchAll(/`verify [^`]*--phase after[^`]*`/g)) assert.match(command, /--lease <lease>/, `${name}: ${command}`);
+  }
+});
+
+test("no commit carries a private address once the repository has somewhere to go", (t) => {
+  const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim();
+  let remotes = "";
+  try {
+    remotes = git("remote");
+  } catch {
+    return t.skip("not a repository");
+  }
+  if (remotes === "") return t.skip("nothing is published from here");
+  const addresses = new Set(git("log", "--all", "--format=%ae%n%ce").split("\n"));
+  assert.deepEqual([...addresses].filter((address) => !/@users\.noreply\.github\.com$|^noreply@/.test(address)), []);
+});

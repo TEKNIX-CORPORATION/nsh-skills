@@ -1,0 +1,30 @@
+{
+  "about": "Names that different libraries give to the same thing.",
+  "groups": [
+    ["Dialog", "Modal"],
+    ["AlertDialog", "ConfirmDialog"],
+    ["Toast", "Toaster", "Snackbar", "Sonner", "Notification"],
+    ["DropdownMenu", "Dropdown", "Menu"],
+    ["Select", "Picker", "ExposedDropdown"],
+    ["Switch", "Toggle"],
+    ["Checkbox", "CheckBox"],
+    ["Input", "TextField", "TextInput"],
+    ["Textarea", "TextArea", "MultilineInput"],
+    ["Tooltip", "HelpTip"],
+    ["Drawer", "Sheet", "BottomSheet", "SideSheet"],
+    ["Tabs", "TabBar", "SegmentedControl"],
+    ["Badge", "Tag", "Chip"],
+    ["Divider", "Separator"],
+    ["Skeleton", "Placeholder"],
+    ["Spinner", "LoadingIndicator", "ActivityIndicator"],
+    ["Progress", "ProgressBar", "LinearProgress"],
+    ["DataTable", "DataGrid", "Table"],
+    ["Command", "CommandPalette"],
+    ["Combobox", "Autocomplete", "AutocompleteField"],
+    ["DatePicker", "DateField"],
+    ["Empty", "EmptyState"],
+    ["Collapsible", "Disclosure"],
+    ["Kbd", "Shortcut", "KeyHint"],
+    ["Sidebar", "NavigationDrawer", "SideNav"]
+  ]
+}

@@ -1,0 +1,158 @@
+/**
+ * What the core asks of the outside world. An adapter reports facts and does
+ * one task; every rule (when, in what order, whether it counts) is the core's.
+ *
+ * @typedef {{ install: boolean, upgrade: boolean, components: boolean, keep: boolean }} ToolchainCapabilities
+ *
+ * @typedef {object} ToolchainInfo
+ * @property {string} path       the executable to call
+ * @property {string} root       the directory of the whole installation
+ * @property {string} version    such as "0.11.1"
+ * @property {string} build      identifies this exact build
+ * @property {string} channel    "stable" or "nightly"
+ * @property {string} manager    what installed it, as a short fixed code
+ * @property {string[]} components optional runtimes installed beside it
+ *
+ * @typedef {{ ok: true } | { ok: false, code: FailureCode }} Outcome
+ * @typedef {"offline" | "denied" | "timeout" | "interrupted" | "unsupported" | "failed"} FailureCode
+ *
+ * @typedef {object} Toolchain
+ * @property {string} id
+ * @property {() => ToolchainCapabilities} capabilities
+ * @property {() => Promise<ToolchainInfo | null>} locate  null when this kind of installation is not on the machine
+ * @property {(options?: { onChild?: (pid: number) => void }) => Promise<Outcome>} install
+ * @property {(options: { channel: string, onChild: (pid: number) => void }) => Promise<Outcome>} upgrade
+ * @property {(names: string[], options?: { onChild?: (pid: number) => void }) => Promise<Outcome>} restoreComponents
+ * @property {(info: ToolchainInfo, name: string) => Promise<Outcome & { path?: string }>} keep  a runnable copy of the whole installation
+ * @property {(name: string) => Promise<void>} discard  drops a kept copy
+ * @property {(path: string) => Promise<boolean>} runs   whether this executable starts
+ *
+ * @typedef {object} AppInfo
+ * @property {"app" | "none" | "broken"} kind
+ * @property {string | null} root
+ * @property {string | null} range     the toolchain versions it declares
+ * @property {boolean} rangeInvalid   declared as something other than text
+ *
+ * @typedef {object} AppProject
+ * @property {(target: string) => Promise<AppInfo>} inspect  reads only
+ * @property {(target: string) => Promise<string[]>} below   the apps in the folders of a repository; none where there is too much to look at
+ * @property {(target: string) => string[]} around          the directory and those around it, the nearest first
+ * @property {(root: string) => Promise<{ key: string, whole: boolean }>} fingerprint  `whole` unless there was too much to look at; `key` changes when anything the app is built from does, also in the directories it takes libraries from
+ * @property {(root: string) => Promise<string>} pins        changes when the versions it asks for or is locked to do
+ * @property {(root: string) => Promise<AppLock>} lock                    `origin` is "registry", "path:…" or a repository's address
+ * @property {(name: string) => boolean} isManifest
+ * @property {(name: string) => boolean} asks             whether a file of this name says what an app is built from, or is locked to
+ * @property {(text: string | null) => boolean} isLibrary
+ * @property {(root: string, range: string) => Promise<void>} raise        the toolchain versions it declares
+ * @property {(root: string) => Promise<{ name: string, repository: string }[]>} sourced  libraries taken from a repository
+ * @property {(root: string, name: string, commit: string) => Promise<void>} pin          one of them at an exact commit
+ * @property {(root: string) => Promise<Project>} project
+ * @property {(root: string, names: string[]) => Promise<Map<string, string | null>>} read
+ * @property {(root: string, files: [string, string][]) => Promise<{ ok: true } | { ok: false, code: string, made: string[] }>} add  one after the other, never over a file; `made` are those that were there before it had to stop, and they stay
+ *
+ * @typedef {object} Project
+ * @property {string[]} files      the app's own code, by name
+ * @property {string[]} large      those of them that are too long to be read, and folders nobody may open
+ * @property {string} entry
+ * @property {object[]} aliases
+ *
+ * @typedef {{ state: "none" | "unreadable" | "read", packages: { name: string, version: string | null, origin: string, commit: string | null, native: boolean }[] }} AppLock
+ *
+ * @typedef {object} StateStore
+ * @property {() => boolean} writable
+ * @property {(name: string) => any | null} read       null when missing or unreadable
+ * @property {(name: string, value: any) => void} write replaces it whole, never half
+ * @property {(name: string, value: any) => boolean} create false when it already exists
+ * @property {(prefix: string) => string[]} list
+ * @property {(name: string) => void} remove
+ *
+ * @typedef {object} Processes
+ * @property {() => { pid: number, started: string | null }} self
+ * @property {(pid: number) => { running: boolean, started: string | null }} look
+ * @property {(kind: string, options: { job: string, force: boolean, app: string | null }) => { running: () => boolean }} launch
+ *
+ * @typedef {object} Clock
+ * @property {() => number} now
+ * @property {() => string} day   the user's calendar day, YYYY-MM-DD
+ * @property {(ms: number) => Promise<void>} sleep
+ *
+ * @typedef {{ write: (topic: string, text: string) => void, path: () => string | null }} Log
+ *
+ * @typedef {(work: () => void) => void} WhenTold  does this once the answer of this command has reached whoever asked, and not at all when it does not
+ *
+ * Every port below answers `{ ok: true, value }` or `{ ok: false, code }`, unless said otherwise.
+ *
+ * @typedef {object} RepoIndex                    public repositories
+ * @property {(words: string) => Promise<Result<Row[]>>} search
+ * @property {(name: string) => Promise<Result<Row>>} repository
+ * @property {(name: string) => Promise<Result<string>>} head          the newest commit
+ * @property {(name: string, commit: string | null) => Promise<Result<object>>} manifest
+ * @property {(name: string, commit: string) => Promise<Result<unknown>>} snapshot  what `Boxes.open` takes
+ * @property {(name: string) => string} address
+ * @property {(name: string) => string} origin   the same one as a lock's `origin` has it
+ * @typedef {{ id: number, name: string, fork: boolean, archived: boolean, stars: number, createdAt: number, pushedAt: number }} Row
+ *
+ * @typedef {object} Boxes                        unknown sources, laid out for reading
+ * @property {(snapshot: unknown) => Promise<Result<{ root: string, names: string[], digest: (name: string) => string, close: () => void }>>} open
+ *
+ * @typedef {object} SourceScan
+ * @property {() => { scan: boolean, look: boolean }} capabilities
+ * @property {(root: string, names: string[]) => Promise<Result<Map<string, FileFacts>>>} scan  of unknown code, confined
+ * @property {(root: string, names: string[]) => Promise<Result<Map<string, FileFacts & { look: Look }>>>} look  of the user's own app
+ * @typedef {{ complete: boolean, odd: boolean, links: object[], exports: object[], imported: Record<string, { from: string, original: string }>, parts: object[] }} FileFacts
+ * @typedef {{ tags: Spot[], pressed: Spot[], texts: object[], joined: object[], pairs: object[], notes: object[], codeFrom: number }} Look
+ * @typedef {{ name: string, line: number }} Spot
+ *
+ * @typedef {object} DuplicateScan
+ * @property {() => { repeats: boolean }} capabilities
+ * @property {(root: string, files: { name: string, from: number }[]) => Promise<Result<{ lines: number, tokens: number, places: { file: string, from: number, to: number }[] }[]>>} repeats
+ *
+ * @typedef {object} ModuleProbe                  compiles an unknown library, confined, and never runs it
+ * @property {() => { probe: boolean }} capabilities
+ * @property {() => string} host
+ * @property {(request: { root: string, name: string, components: object[], toolchain: ToolchainInfo }) => Promise<Result<{ checks: boolean, builds: boolean, failing: string[], tokenFailing: string[], unstyled: string[] }>>} probe
+ *
+ * @typedef {object} AppChecks                    the toolchain's own commands on the user's app
+ * @property {() => string[]} steps
+ * @property {(toolchain: string, root: string, step: string, options: { onChild?: (pid: number) => void }) => Promise<{ ran: boolean, code: string | null, findings: Finding[] }>} run
+ * @property {(toolchain: string, root: string, options: { protect?: string }) => Promise<Outcome & { said?: string }>} relock  resolves the app's libraries anew; runs none of their code
+ *
+ * `run` takes `protect` as well: a directory nothing may be written below, where the machine can see to it.
+ * For "test" it also names what passed: `passed: { file, name }[]`.
+ *
+ * @typedef {{ rule: string, severity: "error" | "warning", file: string | null, line: number | null, text: string, test?: string }} Finding  `test` is the name of the one that failed
+ *
+ * @typedef {{ hash: string, mode: number | "link" | "other" }} Entry  what lies at a place; null where there is nothing
+ * @typedef {Record<string, Entry>} Entries
+ * @typedef {{ name: string, before: Entry | null, after: Entry | null }} Change
+ * @typedef {{ id: string, top: string, tree: string, app: string, inTop: string }} Copy
+ *
+ * @typedef {object} Workspace                    copies of the user's repository, and the way back into it
+ * @property {(root: string) => Promise<Result<Copy>>} stage
+ * @property {(id: string) => Promise<Result<Copy>>} clone
+ * @property {(id: string) => Entries} original                          as it was when it was copied
+ * @property {(id: string) => Promise<Entries>} entries                  the copy as it is now
+ * @property {(id: string) => Promise<Entries | null>} live              the repository itself as it is now
+ * @property {(id: string) => Promise<boolean>} installed              whether what tools installed for the app, which is no part of the repository, is still what was copied
+ * @property {(id: string, names: string[]) => Promise<Map<string, string | null>>} texts
+ * @property {(id: string, names: string[]) => Promise<{ name: string, place: string | null }[]>} references  directories these files name as libraries; null for one outside the repository, or written so that it may lead there
+ * @property {(id: string, names: string[]) => Promise<{ name: string, package: string, from: string }[]>} fetched  packages these files have fetched and compiled; `from` is empty for the usual registry
+ * @property {(from: string, to: string) => Promise<Result<Entries>>} mirror  makes the files of one copy those of another; the answer is what was taken over, links told of and not made
+ * @property {(from: string, to: string, names: string[], over?: Entries) => Promise<string[]>} carry  with `over`, only where that is still what is there; the answer is the names that were not brought
+ * @property {(id: string, name: string, text: string) => Promise<string>} note
+ * @property {(request: { original: string, work: string, changes: Change[] }) => Promise<Result<string>>} bundle  both sides of every change, on the disk
+ * @property {(bundle: string, change: Change) => Promise<"before" | "after" | "taken" | "other">} stateOf
+ * @property {(bundle: string, change: Change) => Promise<{ ok: true } | { ok: false, code: string, aside?: string }>} put  never over what somebody else wrote
+ * @property {(bundle: string, change: Change) => Promise<{ ok: true } | { ok: false, code: string }>} settle  leaves one that was cut short at one of its two sides
+ * @property {(bundle: string, change: Change) => { before: string | null, after: string | null, aside: string | null }} kept
+ * @property {() => { id: string, at: number }[]} list
+ * @property {(id: string) => Promise<void>} remove
+ *
+ * @typedef {object} UpgradeNotes                 what each release changed, newest first
+ * @property {() => Promise<Result<{ version: string, text: string }[]>>} releases
+ *
+ * @template T
+ * @typedef {{ ok: true, value: T } | { ok: false, code: string }} Result
+ */
+
+export {};

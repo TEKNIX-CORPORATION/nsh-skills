@@ -1,0 +1,120 @@
+#!/usr/bin/env node
+/**
+ * The skill's one entry point. It prints exactly one JSON object, whatever
+ * happens, and exits 0: the answer is in "status" and "code".
+ */
+const VERSION = 1;
+const OLDEST_NODE = 18;
+
+let answered = false;
+/** What is ticked off once the answer is out, and not when this ends before that: then it is said again. */
+const told = [];
+
+function answer(result) {
+  if (answered) return;
+  answered = true;
+  process.stdout.write(`${JSON.stringify({ v: VERSION, ...result })}\n`, (error) => {
+    if (!error) for (const { work, log } of told) attempt(work, log);
+  });
+}
+
+function attempt(work, log) {
+  try {
+    work();
+  } catch (error) {
+    log.write("told", String(error?.stack ?? error));
+  }
+}
+
+function options(words) {
+  const named = {};
+  for (let i = 0; i < words.length; i += 1) {
+    if (!words[i].startsWith("--")) return null;
+    const name = words[i].slice(2);
+    if (["force", "no-update", "give-up", "undo", "settled"].includes(name)) named[name] = true;
+    else if (["target", "intent", "kind", "job", "app", "needs", "prefer", "phase", "only", "turn", "lease"].includes(name) && i + 1 < words.length) named[name] = words[(i += 1)];
+    else return null;
+  }
+  return named;
+}
+
+async function main() {
+  if (Number(process.versions.node.split(".")[0]) < OLDEST_NODE) {
+    answer({ status: "failed", code: "node_too_old" });
+    return;
+  }
+  const [command, ...words] = process.argv.slice(2);
+  const given = options(words);
+  if (!given) {
+    answer({ status: "failed", code: "bad_request" });
+    return;
+  }
+  const { compose } = await import("./composition.mjs");
+  const composed = compose();
+  const deps = { ...composed, whenTold: (work) => told.push({ work, log: composed.log }) };
+  try {
+    if (command === "start") {
+      if (given["no-update"] && (given.force || given.intent === "update")) {
+        answer({ status: "failed", code: "bad_request" });
+        return;
+      }
+      const { start } = await import("./core/start.mjs");
+      const request = { target: given.target ?? process.cwd(), intent: given.intent, force: given.force ?? false, still: given["no-update"] ?? false, job: deps.newJob() };
+      const result = await start({ ...deps, discovery: deps.discovery() }, request);
+      answer({ ...result, log: deps.log.path() });
+    } else if (command === "catalog") {
+      const needs = (given.needs ?? "").split(",").map((need) => need.trim()).filter(Boolean);
+      const wrong = needs.length > 60 || needs.some((need) => !/^[A-Za-z][A-Za-z0-9 _-]{0,40}$/.test(need));
+      if (wrong || (given.prefer !== undefined && !/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(given.prefer))) {
+        answer({ status: "failed", code: "bad_request" });
+        return;
+      }
+      const { catalog } = await import("./core/catalog.mjs");
+      const request = { target: given.target ?? process.cwd(), needs, prefer: given.prefer ?? null, job: deps.newJob() };
+      answer({ ...(await catalog({ ...deps, ...deps.discovery() }, request)), log: deps.log.path() });
+    } else if (command === "kit") {
+      const { addKit } = await import("./core/kit.mjs");
+      answer({ ...(await addKit({ ...deps, ...deps.discovery() }, { target: given.target ?? process.cwd() })), log: deps.log.path() });
+    } else if (command === "verify") {
+      const { verify } = await import("./core/verify.mjs");
+      if (given.lease !== undefined && !/^[a-z0-9-]{1,64}$/.test(given.lease)) {
+        answer({ status: "failed", code: "bad_request" });
+        return;
+      }
+      const request = { target: given.target ?? process.cwd(), phase: given.phase, only: given.only ?? null, lease: given.lease ?? null, job: deps.newJob() };
+      answer({ ...(await verify({ ...deps, ...deps.checking() }, request)), log: deps.log.path() });
+    } else if (command === "repair") {
+      const asked = ["give-up", "undo", "settled"].filter((name) => given[name]);
+      if (asked.length > 1 || (given.turn !== undefined && !/^[a-z0-9-]{1,64}$/.test(given.turn))) {
+        answer({ status: "failed", code: "bad_request" });
+        return;
+      }
+      const { repair } = await import("./core/ask.mjs");
+      const request = { target: given.target ?? process.cwd(), action: (asked[0] ?? "work").replace("-", "_"), turn: given.turn ?? null, force: given.force ?? false, job: deps.newJob() };
+      answer({ ...(await repair(deps, request)), log: deps.log.path() });
+    } else if (command === "worker" && given.kind === "repair" && given.job && given.app) {
+      const { runRepair } = await import("./core/repair.mjs");
+      answer({ status: "ok", ...(await runRepair({ ...deps, ...deps.repairing() }, { job: given.job, app: given.app })) });
+    } else if (command === "worker" && given.kind === "verify" && given.job && given.app) {
+      const { runVerify } = await import("./core/verify.mjs");
+      answer({ status: "ok", ...(await runVerify({ ...deps, ...deps.checking() }, { job: given.job, app: given.app })) });
+    } else if (command === "worker" && given.kind === "discovery" && given.job) {
+      const { runDiscovery } = await import("./core/discovery.mjs");
+      const result = await runDiscovery({ ...deps, ...deps.discovery() }, { job: given.job, force: given.force ?? false });
+      answer({ status: "ok", ...result });
+    } else if (command === "worker" && given.kind === "update" && given.job) {
+      const { runUpdate } = await import("./core/update.mjs");
+      const result = await runUpdate(deps, { job: given.job, force: given.force ?? false });
+      answer({ status: "ok", ...result });
+    } else {
+      answer({ status: "failed", code: "bad_request" });
+    }
+  } catch (error) {
+    deps.log.write(String(command), String(error?.stack ?? error));
+    // This answer says nothing of it.
+    told.length = 0;
+    answer({ status: "failed", code: "internal_error", log: deps.log.path() });
+  }
+}
+
+main().catch(() => answer({ status: "failed", code: "internal_error" }));

@@ -1,0 +1,10 @@
+{
+  "name": "kit-nsh-ui",
+  "id": "com.example.kit.nshui",
+  "version": "1.0.0",
+  "build": 1,
+  "nsh": ">=0.11, <0.12",
+  "dependencies": {
+    "nsh-ui": "^0.2.0"
+  }
+}
