@@ -4,6 +4,7 @@
  * must never work under the same turn.
  */
 import { readRecord } from "./record.mjs";
+import { passOver } from "./reminders.mjs";
 import { heardLate, TURN_MS } from "./repair.mjs";
 import { appAt } from "./target.mjs";
 
@@ -12,6 +13,8 @@ const POLL_MS = 300;
 /** A job that was launched and has not said anything yet. */
 const BOOT_MS = 10_000;
 export const ACTIONS = ["work", "give_up", "undo", "settled"];
+/** After these the app is as the machine has made it: checked, or put back. Where nothing was to be done it has written nothing. */
+const SEEN_TO = ["repaired", "undone"];
 
 export async function repair(deps, { target, action, turn, force, job }) {
   if (!ACTIONS.includes(action)) return { status: "failed", code: "bad_request" };
@@ -35,6 +38,8 @@ export async function repair(deps, { target, action, turn, force, job }) {
   if (!store.writable()) return { status: "failed", code: "state_unwritable" };
 
   const appKey = keyOf(app.root);
+  // Told to whoever hears the answer, which may be a later command than this one.
+  const written = await apps.written(app.root).catch(() => null);
   const name = `repair-${appKey}`;
   const lock = lockFor(name, { expires: false });
   const gate = lockFor(`ask-${appKey}`);
@@ -44,10 +49,11 @@ export async function repair(deps, { target, action, turn, force, job }) {
     const seen = processes.look(other.pid);
     return seen.running && (seen.started === null || other.started === null || seen.started === other.started);
   };
-  const answerTo = (request) => {
+  const answered = (request) => {
     const answer = store.read(`answer-${appKey}`);
-    return request && answer?.job === request.job ? answer.result : null;
+    return request && answer?.job === request.job ? answer : null;
   };
+  const answerTo = (request) => answered(request)?.result ?? null;
   let mine = null;
   let child = null;
   let launches = 0;
@@ -80,7 +86,7 @@ export async function repair(deps, { target, action, turn, force, job }) {
     }
     // Given up on only once nobody can be at it any more.
     mine = job;
-    launch({ job, root: app.root, asked: { action, turn, force }, asker: self, told: false, taken: false });
+    launch({ job, root: app.root, written, asked: { action, turn, force }, asker: self, told: false, taken: false });
     return null;
   };
 
@@ -97,13 +103,14 @@ export async function repair(deps, { target, action, turn, force, job }) {
     } else {
       const request = store.read(name);
       if (request?.job !== mine) return { status: "degraded", code: "busy_elsewhere" };
-      const result = answerTo(request);
+      const { result = null, written: became = null } = answered(request) ?? {};
       if (result) {
         whenTold(() => {
           // Somebody may have asked for something else by now, and that must not be written over.
           if (store.read(name)?.job === request.job) store.write(name, { ...request, taken: true });
           heardLate(store, appKey, result.saved_later ?? []);
         });
+        if (request.written && became && SEEN_TO.includes(result.code)) await passOver(deps, app.root, request.written, became);
         return result;
       }
       // It may have ended between the two looks, with its answer written.

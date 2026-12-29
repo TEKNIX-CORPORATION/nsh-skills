@@ -45,7 +45,8 @@ exit 0
   chmodSync(executable, 0o755);
   linkInto(path.join(box, "bin"), executable);
   app = path.join(box, "home", "work", "app");
-  put(app, { "nsh.json": MANIFEST, "App.tsx": APP, "src/a.ts": "export {};\n" });
+  // The hook is there already, so that nobody has to be asked about it.
+  put(app, { "nsh.json": MANIFEST, "App.tsx": APP, "src/a.ts": "export {};\n", ".agents/hooks/nsh-app.mjs": "" });
   state = path.join(box, "home", ".local", "state", "nsh-skills");
   const now = new Date();
   const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;

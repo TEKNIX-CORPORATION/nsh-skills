@@ -36,13 +36,15 @@ export function decide(facts) {
   if (update.state === "running") steps.push("update_continues");
   if (app.kind === "broken" || app.rangeInvalid) return { steps: [...steps, "fix_manifest", "proceed"], path };
 
+  // A question for the end, and only where nothing else has to be settled first.
+  const work = facts.offer ? ["proceed", "offer_reminders"] : ["proceed"];
   if (app.kind === "app") {
-    if (facts.usable && holds(record?.fallback, facts)) return { steps: [...steps, "use_fallback", "proceed"], path: record.fallback.path };
-    if (holds(record?.unfit, facts)) return { steps: [...steps, "report_unfit", "proceed"], path };
+    if (facts.usable && holds(record?.fallback, facts)) return { steps: [...steps, "use_fallback", ...work], path: record.fallback.path };
+    if (holds(record?.unfit, facts)) return { steps: [...steps, "report_unfit", ...work], path };
     const fits = app.range === null ? true : satisfies(app.range, toolchain.version);
     // Also where a repair has put its files into the app and nobody could look at the result.
     const unseen = record?.clean ? record.clean.unchecked === true || record.clean.build !== buildId(toolchain) : false;
-    if (!fits || unseen || record?.fallback || record?.unfit) steps.push("repair");
+    if (!fits || unseen || record?.fallback || record?.unfit) return { steps: [...steps, "repair", "proceed"], path };
   }
-  return { steps: [...steps, "proceed"], path };
+  return { steps: [...steps, ...work], path };
 }

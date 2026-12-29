@@ -3,9 +3,15 @@ import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createAntigravity } from "./adapters/antigravity/index.mjs";
 import { createAstGrep } from "./adapters/ast-grep/index.mjs";
+import { createClaudeCode } from "./adapters/claude-code/index.mjs";
+import { createCodex } from "./adapters/codex/index.mjs";
+import { createCursor } from "./adapters/cursor/index.mjs";
 import { createFileLog } from "./adapters/file-log/index.mjs";
+import { createGeminiCli } from "./adapters/gemini-cli/index.mjs";
 import { createGithub } from "./adapters/github/index.mjs";
+import { createGrokBuild } from "./adapters/grok-build/index.mjs";
 import { createHomebrew } from "./adapters/homebrew/index.mjs";
 import { createLocalApp } from "./adapters/local-app/index.mjs";
 import { createJscpd } from "./adapters/jscpd/index.mjs";
@@ -24,9 +30,15 @@ import { createLeases } from "./core/leases.mjs";
 import { createLock } from "./core/lock.mjs";
 import { createArchive } from "./lib/distribution.mjs";
 
+/** The place the person has set. One that is not the same from every folder and drive is none, as assets/hook/nsh-app.mjs and lib/agent-hooks.mjs have it, too. */
+function ownPlace() {
+  const at = process.env.NSH_SKILLS_STATE;
+  return at && path.isAbsolute(at) && (process.platform !== "win32" || path.parse(at).root.length > 1) ? at : null;
+}
+
 function stateDirectory() {
-  // Seen from here once and for all: whatever this process starts stands somewhere else.
-  if (process.env.NSH_SKILLS_STATE) return (process.env.NSH_SKILLS_STATE = path.resolve(process.env.NSH_SKILLS_STATE));
+  const own = ownPlace();
+  if (own) return own;
   if (process.platform === "win32") {
     return path.join(process.env.LOCALAPPDATA ?? path.join(homedir(), "AppData", "Local"), "nsh-skills");
   }
@@ -36,7 +48,7 @@ function stateDirectory() {
 
 /** What the person's apps have written themselves is no state that may be thrown away. */
 function dataDirectory() {
-  if (process.env.NSH_SKILLS_STATE) return stateDirectory();
+  if (ownPlace()) return stateDirectory();
   if (process.platform === "win32") return path.join(process.env.APPDATA ?? path.join(homedir(), "AppData", "Roaming"), "nsh-skills");
   const base = process.env.XDG_DATA_HOME;
   return path.join(base && path.isAbsolute(base) ? base : path.join(homedir(), ".local", "share"), "nsh-skills");
@@ -59,7 +71,23 @@ function editionOf() {
   return hash.digest("hex").slice(0, 16);
 }
 
-/** The only place that names adapters. */
+const keyOf = (text) => createHash("sha256").update(text).digest("hex").slice(0, 16);
+
+/** The programs that read this skill, and what is asked of them. */
+const listening = () => ({
+  agents: [createClaudeCode(), createCodex(), createAntigravity(), createGeminiCli(), createGrokBuild(), createCursor()],
+  environment: process.env,
+  entry: fileURLToPath(new URL("./hook.mjs", import.meta.url)),
+});
+
+/** The little that a hook needs, which runs whenever an agent stops. */
+export function composeHook() {
+  const root = stateDirectory();
+  const clock = createSystemClock();
+  return { clock, log: createFileLog({ directory: path.join(root, "log"), clock }), store: createStateFiles(path.join(root, "state")), apps: createLocalApp({ aside: root }), keyOf, ...listening() };
+}
+
+/** Adapters are named in this file and nowhere else. */
 export function compose() {
   const root = stateDirectory();
   const workDir = path.join(root, "work");
@@ -84,7 +112,7 @@ export function compose() {
     log,
     store,
     processes,
-    apps: createLocalApp(),
+    apps: createLocalApp({ aside: root }),
     toolchains: [
       createOfficialInstall({ archive, log, workDir }),
       createHomebrew({ archive, log, workDir }),
@@ -131,7 +159,9 @@ export function compose() {
     },
     kit: { ...data("kit"), text: (name) => readFileSync(new URL(name, ASSETS), "utf8") },
     places: data("audit"),
-    keyOf: (text) => createHash("sha256").update(text).digest("hex").slice(0, 16),
+    keyOf,
+    ...listening(),
+    reminding: { ...data("reminders"), shimText: readFileSync(new URL("../assets/hook/nsh-app.mjs", import.meta.url), "utf8") },
     newJob: () => randomUUID(),
   };
 }

@@ -22,6 +22,9 @@ beforeEach(() => {
   mkdirSync(path.join(app, "ext", "native"), { recursive: true });
   writeFileSync(path.join(app, "nsh.json"), '{"nsh":">=0.10, <0.11","rust":["ext/native"]}');
   writeFileSync(path.join(app, "ext", "native", "Cargo.toml"), "[package]\n");
+  // Nobody has to be asked whether it may be put there.
+  mkdirSync(path.join(app, ".agents", "hooks"), { recursive: true });
+  writeFileSync(path.join(app, ".agents", "hooks", "nsh-app.mjs"), "");
   // These tests are about this machine; nothing here may ask the network.
   settings = path.join(box, "home", ".local", "state", "nsh-skills", "state", "settings.json");
   mkdirSync(path.dirname(settings), { recursive: true });
@@ -200,14 +203,12 @@ test("verify notes what is wrong, then tells only what is new, and leaves nothin
   }
 });
 
-test("a state folder named from where the command was run is one folder for everything it starts", async () => {
+test("a state folder that is another one in every folder is not used", async () => {
   mkdirSync(path.join(box, "notes", "state"), { recursive: true });
-  writeFileSync(path.join(box, "notes", "state", "settings.json"), '{"discovery":false,"guides":false}');
-  const { status, code, lease } = await call(["verify", "--target", app, "--phase", "before"], { cwd: box, env: { NSH_SKILLS_STATE: "notes" } });
-  assert.ok(lease && ["noted", "partly_noted"].includes(code), `${status} ${code}`);
-  const [record] = readdirSync(path.join(box, "notes", "state")).filter((name) => name.startsWith("verify-"));
-  assert.equal(JSON.parse(readFileSync(path.join(box, "notes", "state", record), "utf8")).done, true, "the worker wrote its result there");
-  assert.deepEqual(readdirSync(box, { recursive: true }).filter((name) => path.basename(name) === "notes"), ["notes"]);
+  const { lease } = await call(["verify", "--target", app, "--phase", "before"], { cwd: box, env: { NSH_SKILLS_STATE: "notes" } });
+  const { code } = await call(["verify", "--target", app, "--phase", "after", "--lease", lease], { cwd: app, env: { NSH_SKILLS_STATE: "notes" } });
+  assert.ok(lease && ["clean", "partly_checked"].includes(code), code);
+  assert.deepEqual([readdirSync(path.join(box, "notes"), { recursive: true }), existsSync(path.join(app, "notes"))], [["state"], false]);
 });
 
 test("several sessions check the same app at the same moment: each gets its answer and a lease of its own", async () => {

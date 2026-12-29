@@ -122,6 +122,34 @@ test("when the machine is what failed, nobody edits code: the old build serves, 
   }
 });
 
+test("the answer says how the machine left the app, and not what was saved after its last look", async () => {
+  for (const moment of ["never", "as it is written down", "while it clears away"]) {
+    const world = createRepairWorld();
+    world.judge = ({ step }) => world.fine[step];
+    const whole = () => JSON.stringify([...world.space.files]);
+    const { remove } = world.deps.space;
+    const { write } = world.store;
+    let left = null;
+    const meanwhile = (now) => {
+      left ??= whole();
+      if (now === moment) world.space.write(world.space.within("notes.ts"), "saved meanwhile");
+    };
+    world.store.write = (name, value) => {
+      const done = write.call(world.store, name, value);
+      if (name === "app-workappa" && value.clean) meanwhile("as it is written down");
+      return done;
+    };
+    world.deps.space.remove = async (id) => {
+      // It also clears away before it begins, and that is not meant.
+      if (left !== null) meanwhile("while it clears away");
+      return remove(id);
+    };
+    assert.equal((await world.repair()).code, "repaired");
+    assert.equal(whole() === left, moment === "never", moment);
+    assert.equal(world.store.read("answer-workappa").written, left, moment);
+  }
+});
+
 test("an old build that starts but cannot build the app is no way out, and that is said", async () => {
   const world = createRepairWorld();
   world.judge = ({ step, isNew }) => (step === "build" && !isNew ? { ran: true, code: null, findings: [world.error("build_failed", null)] } : isNew && step === "test" ? { ran: false, code: "offline", findings: [] } : world.fine[step]);

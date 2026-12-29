@@ -10,6 +10,7 @@ import { FORGOTTEN_MS } from "./leases.mjs";
 import { reviewLock, trustedBy } from "./mend.mjs";
 import { readModules } from "./discovery.mjs";
 import { changeRecord, readRecord, toolchainFor } from "./record.mjs";
+import { settle, watch } from "./reminders.mjs";
 import { appAt } from "./target.mjs";
 
 const WAIT_MS = 100_000;
@@ -30,7 +31,7 @@ async function knownFor(deps, app, note) {
   return { sources, keys: sourceKeys(all), mine: all.own.filter((item) => item.owner === owner), packages: all.packages, owner, kit, groups, kinds, foundations, keeps: !switchedOffOwn(store) };
 }
 
-async function auditStep(deps, root, { phase, note }) {
+export async function auditStep(deps, root, { phase, note }) {
   const { apps, scanner, repeats, auditRules } = deps;
   if (!scanner.capabilities().look) return { ran: false, code: "unsupported", findings: [] };
   const app = await apps.inspect(root);
@@ -51,10 +52,12 @@ async function auditStep(deps, root, { phase, note }) {
   const shared = Object.fromEntries(items.map(({ key }) => [key, bundles.get(key)?.content ?? null]));
   const reused = { app, items, texts, bundles, instead, sources: known.keys, keeps: known.keeps, owner: known.owner, written: { all: written, shared } };
   const all = findings.map(({ rule, file, line, detail, key }) => ({ rule, severity: "error", file, line, text: detail, key }));
+  // Interface that nothing in the app leads to: nobody has looked at it.
+  const apart = project.files.filter((file) => file.endsWith(".tsx") && !read.value.has(file));
   // Nobody knows what is wrong in a file that was not read, nor in those only it leads to.
-  if (all.some(({ rule }) => rule === "unread_file")) return { ran: false, code: "unread_file", findings: all };
+  if (all.some(({ rule }) => rule === "unread_file")) return { ran: false, code: "unread_file", findings: all, apart };
   // What it did find is said, and that part of it could not be looked for.
-  return found.ok ? { ran: true, code: null, findings: all, reused } : { ran: false, code: `repeats_${found.code}`, findings: all, reused };
+  return { ran: found.ok, code: found.ok ? null : `repeats_${found.code}`, findings: all, reused, apart };
 }
 
 /** Runs the steps on the app as it lies there. The audit goes beside the toolchain's own steps, which take turns. */
@@ -97,7 +100,7 @@ function summary(deps, { outcome, findings, fresh, compared }) {
 }
 
 /** Whether a repair of this app is under way: what is found now would be found in the middle of it. */
-function beingRepaired(deps, appKey) {
+export function beingRepaired(deps, appKey) {
   return Boolean(readRecord(deps.store, appKey)?.repair) || deps.lockFor(`repair-${appKey}`, { expires: false }).holder() !== null;
 }
 
@@ -194,8 +197,9 @@ export async function runVerify(deps, { job, app: appKey }) {
   if (!asked || asked.job !== job) return { code: "superseded" };
   if (!lock.acquire(job)) return { code: "joined" };
   let seen = null;
+  let written = null;
   const finish = (result, noted = null) => {
-    if (lock.owns(job)) store.write(`verify-${appKey}`, { ...asked, done: true, at: clock.now(), seen, noted, result });
+    if (lock.owns(job)) store.write(`verify-${appKey}`, { ...asked, done: true, at: clock.now(), seen, written, noted, result });
     return { code: result.code };
   };
   // The checks count for themselves, whatever becomes of the work they were asked for.
@@ -223,6 +227,7 @@ export async function runVerify(deps, { job, app: appKey }) {
     const lockBefore = await deps.apps.lock(root);
     const outcome = await runSteps(deps, { root, path, only, phase, note, onChild: (pid) => lock.attachChild(job, pid), beat });
     const reused = outcome.audit?.reused ?? null;
+    written = await deps.apps.written(root);
     const now = await deps.apps.fingerprint(root);
     const texts = await deps.apps.read(root, [...(reused?.texts.keys() ?? [])]);
     // Size and time of a file may be what they were although it says something else.
@@ -298,7 +303,10 @@ export async function verify(deps, { target, phase, only, lease = null, job }) {
   } finally {
     const done = answer.code === "clean";
     if (done || (lease === null && !GOES_ON.includes(answer.code))) leases.release(appKey, work);
-    else answer = { ...answer, lease: work };
+    else {
+      answer = { ...answer, lease: work };
+      if (phase === "before") await watch(deps, app.root, { lease: work });
+    }
   }
   return answer;
 }
@@ -338,6 +346,7 @@ async function answerFor(deps, { app, appKey, phase, only, work, begun, job }) {
       }
       // From here on this is what was there before; of tests that are gone it has been said by now.
       if (record.noted && ["clean", "tests_gone"].includes(record.result.code)) remember(deps, appKey, work, record.noted);
+      if (record.result.code === "clean") return settle(deps, app.root, record.written);
     });
     return { ...record.result, toolchain: { path: record.path } };
   };

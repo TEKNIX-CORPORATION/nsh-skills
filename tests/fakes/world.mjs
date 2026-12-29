@@ -228,6 +228,23 @@ function createFakeMaker(clock) {
   });
 }
 
+/** An agent that says in ONE_SESSION which conversation a command belongs to; `named` and `traces` are for those that say less. */
+export function createFakeAgent(id, { named = true, traces = true } = {}) {
+  const name = `${id.toUpperCase()}_SESSION`;
+  return {
+    id,
+    sessionIn: (environment) => (!traces ? undefined : !environment[name] ? null : { session: named ? environment[name] : null }),
+    heard: (input) => (input?.event === "stop" && !input.busy ? { session: typeof input.session === "string" ? input.session : null, held: input.held === true } : null),
+    said: (text) => JSON.stringify({ goOn: text }),
+    wiring: {
+      file: `.${id}/settings`,
+      add: (text) => (text?.startsWith("broken") ? null : text?.includes(`hook ${id}\n`) ? text : `${text ?? ""}hook ${id}\n`),
+      take: (text) => (text.startsWith("broken") ? null : text.replace(`hook ${id}\n`, "")),
+      trust: id === "one" ? "trust it" : null,
+    },
+  };
+}
+
 /** The app's files, as text by name. */
 const filesOf = (world) => ({
   read: async (_root, names) => new Map(names.map((name) => [name, world.files.get(name) ?? null])),
@@ -242,12 +259,22 @@ const filesOf = (world) => ({
     }
     return { ok: true };
   },
+  revise: async (_root, name, { from, to }) => {
+    await world.onRevise?.(name);
+    if (world.refuses?.[name]) return { ok: false, code: world.refuses[name] };
+    if ((world.files.get(name) ?? null) !== from) return { ok: false, code: "changed_meanwhile" };
+    if (to === null) world.files.delete(name);
+    else world.files.set(name, to);
+    return { ok: true };
+  },
 });
 
 export function createWorld(options = {}) {
   const world = { jobs: [], logged: [], kinds: {} };
   world.clock = createFakeClock(options.now);
   world.store = createFakeStore();
+  // The person was asked about this app before, so that a first step says nothing else than what it is asked.
+  if (!options.unasked) world.store.write("offered-workappa", { at: 0 });
   world.toolchain = createFakeToolchain(world.clock, options.toolchain);
   world.index = createFakeIndex(world.clock);
   world.shop = createFakeWorkshop();
@@ -262,6 +289,10 @@ export function createWorld(options = {}) {
   world.app = { kind: "app", root: "/work/app-a", range: ">=0.10", rangeInvalid: false, dependencies: [], native: false, id: null, name: "app-a" };
   world.fingerprint = "f1";
   world.whole = true;
+  /** The programs that read this skill, and the environment a command of theirs has. */
+  world.agents = [createFakeAgent("one"), createFakeAgent("two"), createFakeAgent("unnamed", { named: false }), createFakeAgent("traceless", { traces: false })];
+  world.environment = {};
+  let jobs = 0;
   world.edition = "e1";
   world.pins = "p1";
   world.lock = { state: "none", packages: [] };
@@ -289,7 +320,7 @@ export function createWorld(options = {}) {
       clock,
       processes,
       toolchains: [world.toolchain],
-      apps: { inspect: async (target) => ({ ...(world.at?.[target] ?? world.app) }), below: async () => world.below ?? [], around: (target) => [target], fingerprint: async () => ({ key: world.fingerprint, whole: world.whole }), pins: async () => world.pins, lock: async () => world.lock, project: async () => world.project, ...filesOf(world) },
+      apps: { inspect: async (target) => ({ ...(world.at?.[target] ?? world.app) }), below: async () => world.below ?? [], around: (target) => [target], fingerprint: async () => ({ key: world.fingerprint, whole: world.whole }), written: async (root) => world.writtenAt?.[root] ?? world.fingerprint, pins: async () => world.pins, lock: async () => world.lock, project: async () => world.project, ...filesOf(world) },
       lock: updates,
       updating: () => updates.holder() !== null,
       lockFor: (name, given) => createLock({ store, processes, clock }, name, given),
@@ -305,6 +336,11 @@ export function createWorld(options = {}) {
       leases: createLeases({ store, clock }),
       keyOf: (text) => (text.startsWith("/") ? text.replace(/[^a-z]/g, "") : createHash("sha256").update(text).digest("hex")),
       whenTold: (work) => work(),
+      agents: world.agents,
+      environment: world.environment,
+      entry: "/skill/scripts/hook.mjs",
+      reminding: { shim: ".agents/hooks/ask.mjs", shimText: "// Ours. 2\n", shimMark: "// Ours.", note: "Use the skill `the-skill`.", noteMark: "<!-- the-skill -->", skill: "the-skill", made: "AGENTS.md", others: ["ONE.md", "TWO.md"] },
+      newJob: () => `job-${(jobs += 1)}`,
       log: { write: (topic, text) => world.logged.push([topic, text]), path: () => null },
     };
   };

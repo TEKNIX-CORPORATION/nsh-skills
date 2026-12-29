@@ -279,6 +279,101 @@ test("the fingerprint follows sources, manifest and lock, not build output", asy
   assert.equal(seen.size, 5);
 });
 
+test("what agents keep in an app is no part of it", async () => {
+  const apps = createLocalApp();
+  const root = path.join(box, "app");
+  place("app/nsh.json", '{ "entry": "src/App.tsx" }');
+  place("app/src/App.tsx", "a");
+  place("app/.cargo/config.toml", "a");
+  const first = (await apps.fingerprint(root)).key;
+  // The skill installed for one project, a link to it for another agent, settings with hooks, and a folder of an agent further down.
+  place("app/.agents/skills/nsh-app/assets/ui/text.tsx", "export const Title = 1;");
+  mkdirSync(path.join(root, ".claude/skills"), { recursive: true });
+  symlinkSync("../../.agents/skills/nsh-app", path.join(root, ".claude/skills/nsh-app"));
+  for (const noise of [".codex/hooks.json", ".gemini/settings.json", ".grok/hooks/nsh-app.json", ".cursor/hooks.json", "src/.cursor/rules/a.ts"]) place(`app/${noise}`, "{}");
+  assert.equal((await apps.fingerprint(root)).key, first);
+  assert.deepEqual((await apps.project(root)).files, ["src/App.tsx"]);
+  // Names that only begin like one of them, and other hidden folders, are the app's.
+  place("app/.agents-ui/a.tsx", "a");
+  assert.deepEqual((await apps.project(root)).files, [".agents-ui/a.tsx", "src/App.tsx"]);
+  const then = (await apps.fingerprint(root)).key;
+  assert.notEqual(then, first);
+  place("app/.cargo/config.toml", "ab");
+  assert.notEqual((await apps.fingerprint(root)).key, then);
+});
+
+test("the mark of what was written follows what the files say, and not what tools, pictures and notes do", async () => {
+  const apps = createLocalApp();
+  const root = path.join(box, "work/app");
+  place("work/app/nsh.json", '{ "dependencies": { "engine": { "path": "../engine" } } }');
+  place("work/app/src/App.tsx", "one");
+  place("work/engine/nsh.json", "{}");
+  place("work/engine/src/lib.rs", "one");
+  place("work/app/src/icon.svg", "<svg/>");
+  place("work/app/words.txt", "one");
+  const first = await apps.written(root);
+  for (const beside of ["shots/light.png", "ui-map.md", "nsh.lock", "node_modules/a/index.js", ".nsh/x.js", "dist/a.js", "check.log", ".codex/hooks.json", "Photo.JPEG"]) place(`work/app/${beside}`, "x");
+  assert.equal(await apps.written(root), first);
+  // Touched, or changed and changed back.
+  const file = path.join(root, "src/App.tsx");
+  utimesSync(file, new Date(), new Date(Date.now() + 5000));
+  assert.equal(await apps.written(root), first);
+  const kept = fs.statSync(file).mtime;
+  place("work/app/src/App.tsx", "two");
+  utimesSync(file, kept, kept);
+  assert.notEqual(await apps.written(root), first, "the same size and the same date");
+  place("work/app/src/App.tsx", "one");
+  assert.equal(await apps.written(root), first);
+  for (const [name, text, back] of [["work/app/src/icon.svg", "<svg></svg>", "<svg/>"], ["work/app/words.txt", "two", "one"], ["work/engine/src/lib.rs", "two", "one"]]) {
+    place(name, text);
+    assert.notEqual(await apps.written(root), first, name);
+    place(name, back);
+  }
+  assert.equal(await apps.written(root), first);
+  // The lock written anew, in another order of fields, names the same; another commit is another library.
+  const locked = (item) => place("work/app/nsh.lock", item);
+  locked('{"packages":[{"name":"ui","version":"1.0.0","source":"git+https://github.com/o/ui","commit":"aaa"}]}');
+  const withOne = await apps.written(root);
+  assert.notEqual(withOne, first);
+  locked('{\n "made": "now",\n "packages": [ { "commit": "aaa", "source": "git+https://github.com/o/ui", "version": "1.0.0", "name": "ui" } ] }');
+  assert.equal(await apps.written(root), withOne);
+  locked('{"packages":[{"name":"ui","version":"1.0.0","source":"git+https://github.com/o/ui","commit":"bbb"}]}');
+  assert.notEqual(await apps.written(root), withOne);
+  rmSync(path.join(root, "nsh.lock"));
+  place("work/app/src/new.ts", "");
+  assert.notEqual(await apps.written(root), first, "one that is empty is there all the same");
+});
+
+test("the mark follows what is written behind a linked folder, once, and out of a circle again", async () => {
+  const apps = createLocalApp({ most: 50 });
+  const root = path.join(box, "work/app");
+  place("work/app/nsh.json", "{}");
+  place("work/app/src/a.ts", "a");
+  place("work/shared/b.ts", "b");
+  symlinkSync("../../shared", path.join(root, "src/shared"));
+  symlinkSync("..", path.join(root, "src/up"));
+  symlinkSync("../app", path.join(box, "work/shared/back"));
+  const first = await apps.written(root);
+  assert.equal(await apps.written(root), first);
+  place("work/shared/b.ts", "c");
+  assert.notEqual(await apps.written(root), first);
+  place("work/shared/b.ts", "b");
+  assert.equal(await apps.written(root), first);
+  // One that leads to all of a disk is not followed to its end.
+  for (let at = 0; at < 120; at += 1) place(`work/shared/many/${at}.ts`, "x");
+  assert.match(await apps.written(root), /^[0-9a-f]{64}$/);
+});
+
+test("a file that is closed or gone while it is read does not stop the mark", async () => {
+  const apps = createLocalApp();
+  place("app/nsh.json", "{}");
+  place("app/closed.ts", "x");
+  symlinkSync("nowhere", path.join(box, "app/lost.ts"));
+  chmodSync(path.join(box, "app/closed.ts"), 0);
+  assert.match(await apps.written(path.join(box, "app")), /^[0-9a-f]{64}$/);
+  assert.match(await apps.written(path.join(box, "nothing")), /^[0-9a-f]{64}$/);
+});
+
 test("the fingerprint follows what was installed for the app, and the app's own crates wherever they lie", async () => {
   const apps = createLocalApp();
   const root = path.join(box, "app");
@@ -718,4 +813,83 @@ test("a library from a repository is the same one however its address is written
     place("app/nsh.lock", JSON.stringify({ version: 2, packages: [{ name: "ui", version: "1.0.0", source, commit }] }));
     assert.equal(trusted((await apps.lock(root)).packages[0]), known, `${source} at ${commit}`);
   }
+});
+
+for (const [name, create] of [
+  ["files", () => ({ apps: createLocalApp(), root: box, put: (file, text) => place(file, text) })],
+  ["the fake", () => {
+    const world = createWorld();
+    return { apps: world.deps.apps, root: "/work/app-a", put: (file, text) => void world.files.set(file, text) };
+  }],
+]) {
+  test(`contract of changing one file: ${name}`, async () => {
+    const { apps, root, put } = create();
+    const now = async (file) => (await apps.read(root, [file])).get(file);
+    assert.deepEqual(await apps.revise(root, "a/b.txt", { from: null, to: "one\n" }), { ok: true });
+    assert.equal(await now("a/b.txt"), "one\n");
+    assert.deepEqual(await apps.revise(root, "a/b.txt", { from: null, to: "two\n" }), { ok: false, code: "changed_meanwhile" }, "somebody was first");
+    assert.deepEqual(await apps.revise(root, "a/b.txt", { from: "zero\n", to: "two\n" }), { ok: false, code: "changed_meanwhile" });
+    assert.equal(await now("a/b.txt"), "one\n");
+    assert.deepEqual(await apps.revise(root, "a/b.txt", { from: "one\n", to: "ö\r\n" }), { ok: true });
+    assert.equal(await now("a/b.txt"), "ö\r\n");
+    assert.deepEqual(await apps.revise(root, "a/b.txt", { from: "one\n", to: null }), { ok: false, code: "changed_meanwhile" });
+    put("kept.txt", "k");
+    assert.deepEqual(await apps.revise(root, "a/b.txt", { from: "ö\r\n", to: null }), { ok: true });
+    assert.deepEqual([await now("a/b.txt"), await now("kept.txt")], [null, "k"]);
+    assert.deepEqual(await apps.revise(root, "a/b.txt", { from: "ö\r\n", to: "x" }), { ok: false, code: "changed_meanwhile" }, "it is gone");
+    assert.equal(await now("a/b.txt"), null);
+  });
+}
+
+test("a changed file keeps its rights and its link, and folders go only when they are empty", async () => {
+  const apps = createLocalApp();
+  place("app/real/notes.md", "one");
+  chmodSync(path.join(box, "app/real/notes.md"), 0o640);
+  symlinkSync("real/notes.md", path.join(box, "app/NOTES.md"));
+  const root = path.join(box, "app");
+  assert.deepEqual(await apps.revise(root, "NOTES.md", { from: "one", to: "two" }), { ok: true });
+  assert.equal(fs.lstatSync(path.join(root, "NOTES.md")).isSymbolicLink(), true);
+  assert.deepEqual([readFileSync(path.join(root, "real/notes.md"), "utf8"), fs.statSync(path.join(root, "real/notes.md")).mode & 0o777], ["two", 0o640]);
+  assert.deepEqual(readdirSync(path.join(root, "real")), ["notes.md"], "no draft is left");
+  assert.deepEqual(await apps.revise(root, "NOTES.md", { from: "two", to: null }), { ok: true });
+  assert.equal(readFileSync(path.join(root, "NOTES.md"), "utf8"), "", "the link still leads somewhere");
+  place("app/.x/mine", "m");
+  await apps.revise(root, ".x/hooks/a", { from: null, to: "a" });
+  await apps.revise(root, ".x/hooks/a", { from: "a", to: null });
+  assert.deepEqual(readdirSync(path.join(root, ".x")), ["mine"]);
+  await apps.revise(root, "only/this", { from: null, to: "a" });
+  await apps.revise(root, "only/this", { from: "a", to: null });
+  assert.equal(fs.existsSync(path.join(root, "only")), false);
+});
+
+test("nothing is written through a link that leads out of the app, or nowhere", async () => {
+  const apps = createLocalApp();
+  const root = path.join(box, "app");
+  place("app/nsh.json", "{}");
+  place("outside/a", "a");
+  symlinkSync(path.join(box, "outside"), path.join(root, "folder"));
+  symlinkSync(path.join(box, "outside/a"), path.join(root, "file"));
+  symlinkSync(path.join(box, "nowhere"), path.join(root, "lost"));
+  for (const [name, from] of [["folder/a", "a"], ["folder/new", null], ["file", "a"], ["lost", null], ["lost/new", null], ["../outside/a", "a"], ["../outside/new", null]]) {
+    for (const to of ["b", null]) assert.deepEqual(await apps.revise(root, name, { from, to }), { ok: false, code: "outside" }, `${name} to ${to}`);
+  }
+  assert.deepEqual([readdirSync(path.join(box, "outside")), readFileSync(path.join(box, "outside/a"), "utf8"), readdirSync(box).sort()], [["a"], "a", ["app", "outside"]]);
+});
+
+test("a file that is saved while its successor is written is left as it was saved", async () => {
+  const apps = createLocalApp();
+  place("a.txt", "one");
+  const real = fs.chmodSync;
+  fs.chmodSync = (...given) => {
+    real(...given);
+    place("a.txt", "theirs");
+  };
+  syncBuiltinESMExports();
+  try {
+    assert.deepEqual(await apps.revise(box, "a.txt", { from: "one", to: "two" }), { ok: false, code: "changed_meanwhile" });
+  } finally {
+    fs.chmodSync = real;
+    syncBuiltinESMExports();
+  }
+  assert.deepEqual([readFileSync(path.join(box, "a.txt"), "utf8"), readdirSync(box)], ["theirs", ["a.txt"]]);
 });

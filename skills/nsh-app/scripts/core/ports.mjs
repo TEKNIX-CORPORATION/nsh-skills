@@ -40,6 +40,7 @@
  * @property {(target: string) => Promise<string[]>} below   the apps in the folders of a repository; none where there is too much to look at
  * @property {(target: string) => string[]} around          the directory and those around it, the nearest first
  * @property {(root: string) => Promise<{ key: string, whole: boolean }>} fingerprint  `whole` unless there was too much to look at; `key` changes when anything the app is built from does, also in the directories it takes libraries from
+ * @property {(root: string) => Promise<string>} written     changes when what a file says does that whoever works on the app writes, also in the directories it takes libraries from; not with pictures and notes, nor with what tools write or install; of the lock only which libraries it names
  * @property {(root: string) => Promise<string>} pins        changes when the versions it asks for or is locked to do
  * @property {(root: string) => Promise<AppLock>} lock                    `origin` is "registry", "path:…" or a repository's address
  * @property {(name: string) => boolean} isManifest
@@ -51,6 +52,7 @@
  * @property {(root: string) => Promise<Project>} project
  * @property {(root: string, names: string[]) => Promise<Map<string, string | null>>} read
  * @property {(root: string, files: [string, string][], options?: { within?: string }) => Promise<{ ok: true } | { ok: false, code: string, made: string[] }>} add  one after the other, never over a file, and never through a link that leads out of the folder `within`; `made` are those that were there before it had to stop, and they stay
+ * @property {(root: string, name: string, change: { from: string | null, to: string | null }) => Promise<{ ok: true } | { ok: false, code: "outside" | "changed_meanwhile" | "denied" | "failed" }>} revise  one file, and only while it still says `from`; null is no file. A link is followed inside the app, and never out of it
  *
  * @typedef {object} Project
  * @property {string[]} files      the app's own code, by name
@@ -61,6 +63,19 @@
  * @property {{ name: string, place: string, value: any }[]} tokens  the names it has added to its theme, for colours, sizes and fonts
  *
  * @typedef {{ state: "none" | "unreadable" | "read", packages: { name: string, version: string | null, origin: string, commit: string | null, native: boolean }[] }} AppLock
+ *
+ * @typedef {object} Agent                      a program that reads this skill, runs its commands and can be asked to go on when it is about to stop
+ * @property {string} id
+ * @property {(environment: Record<string, string | undefined>) => { session: string | null } | null | undefined} sessionIn  the conversation that a command with this environment is run in, its session null where the agent does not say which; null when it is not this agent that runs it, and always undefined for one that leaves no trace in its commands
+ * @property {(input: unknown) => { session: string | null, held: boolean } | null} heard  what a hook was given; null unless the agent has ended its turn by itself and nothing under way will wake it. What an agent does not tell counts as not being so. `held` when it went on in this turn only because a hook had asked for it
+ * @property {(text: string) => string} said   what a hook prints for the agent to go on with this text
+ * @property {Wiring | null} wiring             null where the hook comes with the skill
+ *
+ * @typedef {object} Wiring                     how a hook is put into an app for one agent
+ * @property {string} file                      the agent's settings in the app
+ * @property {(text: string | null) => string | null} add   the settings with the hook in them, everything else as it was; null for settings that nobody can add to
+ * @property {(text: string) => string | null} take          the settings without it; "" when nothing else is left, null as above
+ * @property {string | null} trust              what the person has to do before the agent runs it
  *
  * @typedef {object} StateStore
  * @property {() => boolean} writable

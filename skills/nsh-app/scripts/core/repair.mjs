@@ -80,6 +80,8 @@ function readBefore(ctx) {
  */
 async function close(ctx, change, { agents = [], own = [] } = {}) {
   await lookForLate(ctx, readBefore(ctx));
+  // Before the app is looked at for the last time: whatever is saved after that is not the machine's.
+  ctx.left = await ctx.deps.apps.written(ctx.root).catch(() => null);
   const last = await change();
   save(ctx, { repair: null, ...retired(ctx, ...agents), ...last });
   ctx.deps.store.remove(facts(ctx));
@@ -862,10 +864,10 @@ export async function runRepair(deps, { job, app: appKey }) {
     checks.renew(job);
     leases.hold(lease, "turn", request.root);
   };
-  const ctx = { deps, job, appKey, root: request.root, turn: request.asked.turn, inTop: "", still, beat, info: null };
+  const ctx = { deps, job, appKey, root: request.root, turn: request.asked.turn, inTop: "", still, beat, info: null, left: null };
   const finish = (result) => {
     const late = lateIn(store, appKey);
-    if (lock.owns(job)) store.write(`answer-${appKey}`, { job, result: { ...result, ...(late.length > 0 && { saved_later: late }) } });
+    if (lock.owns(job)) store.write(`answer-${appKey}`, { job, written: ctx.left, result: { ...result, ...(late.length > 0 && { saved_later: late }) } });
     return { code: result.code };
   };
   try {

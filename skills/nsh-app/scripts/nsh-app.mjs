@@ -31,8 +31,8 @@ function options(words) {
   for (let i = 0; i < words.length; i += 1) {
     if (!words[i].startsWith("--")) return null;
     const name = words[i].slice(2);
-    if (["force", "no-update", "give-up", "undo", "settled"].includes(name)) named[name] = true;
-    else if (["target", "intent", "kind", "job", "app", "needs", "take", "forget", "look", "prefer", "phase", "only", "turn", "lease"].includes(name) && i + 1 < words.length) named[name] = words[(i += 1)];
+    if (["force", "no-update", "give-up", "undo", "settled", "remove"].includes(name)) named[name] = true;
+    else if (["target", "intent", "kind", "job", "app", "needs", "take", "forget", "look", "prefer", "phase", "only", "turn", "lease", "rule"].includes(name) && i + 1 < words.length) named[name] = words[(i += 1)];
     else return null;
   }
   return named;
@@ -83,6 +83,12 @@ async function main() {
     } else if (command === "kit") {
       const { addKit } = await import("./core/kit.mjs");
       answer({ ...(await addKit({ ...deps, ...deps.discovery() }, { target: given.target ?? process.cwd() })), log: deps.log.path() });
+    } else if (command === "audit") {
+      const { look } = await import("./core/look.mjs");
+      answer({ ...(await look({ ...deps, ...deps.checking() }, { target: given.target ?? process.cwd(), rule: given.rule ?? null })), log: deps.log.path() });
+    } else if (command === "reminders") {
+      const { reminders } = await import("./core/wiring.mjs");
+      answer({ ...(await reminders(deps, { target: given.target ?? process.cwd(), remove: given.remove ?? false, job: deps.newJob() })), log: deps.log.path() });
     } else if (command === "verify") {
       const { verify } = await import("./core/verify.mjs");
       if (given.lease !== undefined && !/^[a-z0-9-]{1,64}$/.test(given.lease)) {

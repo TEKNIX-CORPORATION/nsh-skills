@@ -11,7 +11,7 @@ Một skill mã nguồn mở, ai cũng cài được bằng `npx skills add <own
 3. **Nhiều màn, một bộ component.** Phần lặp lại thành khối dùng chung trong app.
 4. **Gãy thì tự sửa.** App hỏng sau khi nâng version, hay khuyết điểm bước khác để lại, đều được sửa trước khi làm tiếp.
 
-**Ngoài phạm vi:** hook hay cấu hình trên máy người dùng; trình quản lý nhiều version; viết lại NSH hay thư viện của người khác; telemetry.
+**Ngoài phạm vi:** cấu hình trên máy người dùng (hook nhắc kiểm nằm trong app: [plans/reminders](../reminders/README.md)); trình quản lý nhiều version; viết lại NSH hay thư viện của người khác; telemetry.
 
 **Độc lập hoàn toàn:** không nhắc tên người, công ty, project hay đường dẫn riêng; không đọc file ngoài app đang làm và thư mục trạng thái của skill.
 
@@ -32,7 +32,7 @@ Một skill mã nguồn mở, ai cũng cài được bằng `npx skills add <own
 | Mức tự động | Mọi thứ tự động |
 | Nền component | `nsh-ui` + `tyray-nsh-ui` + kit của skill |
 | Repo UI mới | Tìm mỗi ngày lúc cập nhật NSH, ổn thì dùng luôn |
-| mise, hook | Không dùng |
+| mise | Không dùng |
 | NSH lên minor mới | Lên luôn. App gãy thì phần tự sửa lo |
 | Khuyết điểm phát sinh | Bù bằng phần tự sửa trong cùng skill |
 
@@ -660,6 +660,6 @@ Không nhận, kèm lý do:
 - Lần nâng NSH theo yêu cầu mà câu trả lời chưa ra ngoài thì lần sau được kể lại, không nâng lần nữa. Người nghe muộn không kéo số thứ tự lùi lại.
 - Lệnh lỗi sau khi đã nâng NSH thì câu báo lỗi không tính là đã kể việc nâng.
 - NSH ghi lại `nsh.lock` ngay trong lần kiểm mà chưa ai nghe: lần sau nói lại trước, rồi mới kiểm lại. Trước đây thư viện mới vào bị coi là cũ.
-- `NSH_SKILLS_STATE` ghi tương đối được đổi ra tuyệt đối một lần, nên lệnh và việc nền dùng chung một thư mục.
+- `NSH_SKILLS_STATE` phải là đường dẫn đầy đủ, không thì dùng nơi mặc định (đổi 29/12/2026: ghi tương đối thì mỗi thư mục ra một nơi khác, repo tải về có thể tự đặt sẵn một nơi).
 
 Review riêng bốn bản sửa này: 6 mục, không có P1. Nhận 2 (nhắc lại cả khi lúc bắt đầu chưa đọc hết được app; một test chưa chờ việc nền ghi xong). Không nhận 4: đặt thư mục trạng thái ngay trong app bằng một biến không có trong tài liệu; hai người nghe cách nhau vài phần nghìn giây; một phiên khác chạy lần kiểm khác chen giữa hai lần gọi; một câu đã nghe có thể được nói lại thêm một lần.

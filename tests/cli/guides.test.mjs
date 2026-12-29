@@ -25,6 +25,9 @@ beforeEach(() => {
   writeFileSync(path.join(root, "next.txt"), "nsh 0.11.1 (bbb2222)\n");
   mkdirSync(app, { recursive: true });
   writeFileSync(path.join(app, "nsh.json"), "{}");
+  // Nobody has to be asked whether it may be put there.
+  mkdirSync(path.join(app, ".agents", "hooks"), { recursive: true });
+  writeFileSync(path.join(app, ".agents", "hooks", "nsh-app.mjs"), "");
   mkdirSync(path.join(state, "state"), { recursive: true });
   writeFileSync(path.join(state, "state", "settings.json"), '{"discovery":false}');
 });

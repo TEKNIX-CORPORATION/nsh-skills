@@ -128,7 +128,7 @@ test("trouble with one build does not hold up another, nor does a clock that was
 test("reading fetches nothing, and names what is there", async () => {
   const world = setUp();
   assert.deepEqual(said(await world.ask("read", { force: true })), ["missing", "not_fetched", null, []]);
-  assert.deepEqual([world.maker.calls, world.shelf.sets.size, world.store.files.size], [[], 0, 0]);
+  assert.deepEqual([world.maker.calls, world.shelf.sets.size, [...world.store.files.keys()]], [[], 0, ["offered-workappa"]]);
   await world.ask();
   assert.deepEqual(said(await world.ask("read")), ["ready", null, "0.11.1", files("0.11.1-bbbbbbb")]);
 });

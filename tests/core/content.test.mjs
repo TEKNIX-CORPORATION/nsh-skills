@@ -48,12 +48,30 @@ test("the skill's own page is short, and is found by what people ask for", () =>
   for (const [name, document] of documents) assert.doesNotMatch(document, /!`|^```!/m, name);
 });
 
+test("the hook that comes with the skill calls what is there, for the agent that reads it", () => {
+  const [, head] = /^---\n([\s\S]*?)\n---\n/.exec(read(SKILL, "SKILL.md"));
+  const [, file, id] = /^ +command: 'node "\$\{CLAUDE_PLUGIN_ROOT\}\/([\w./-]+)" ([a-z-]+)'$/m.exec(head);
+  assert.ok(existsSync(path.join(SKILL, file)), file);
+  assert.ok(scripts(`adapters/${id}/index.mjs`).includes(`id: "${id}"`));
+  // The agent gives up later than the hook does by itself.
+  assert.ok(Number(/^ +timeout: (\d+)$/m.exec(head)[1]) * 1000 > Number(/TOGETHER_MS = ([\d_]+)/.exec(scripts("hook.mjs"))[1].replace("_", "")));
+});
+
+test("the page about reminders names every file that is written, and no other", () => {
+  const { shim, made, others } = JSON.parse(read(SKILL, "data/reminders.json"));
+  const agents = readdirSync(path.join(SKILL, "scripts", "adapters")).map((name) => scripts(`adapters/${name}/index.mjs`));
+  const files = agents.flatMap((text) => [...text.matchAll(/(?:file: |FILE = )"([^"]+)"/g)].map((match) => match[1]));
+  const table = /\| File \| For \|\n[\s\S]*?\n\n/.exec(read(SKILL, "references/reminders.md"))[0];
+  assert.deepEqual([...table.matchAll(/^\| `([^`]+)`/gm)].map((match) => match[1]).sort(), [shim, made, ...files].sort());
+  assert.ok(files.length === 5 && others.every((name) => table.includes(name)));
+});
+
 test("every file a document sends to is there, and every option it names is one the command takes", () => {
   const entry = scripts("nsh-app.mjs");
   const taken = new Set([...entry.matchAll(/\["(?:force|target)", [^\]]*\]/g)].flatMap(([list]) => JSON.parse(list)));
   for (const [name, text] of documents) {
     for (const [, target] of text.matchAll(/`(?:<skill>\/)?((?:references|data|assets|scripts)\/[\w./-]+)`/g)) assert.ok(existsSync(path.join(SKILL, target)), `${name}: ${target}`);
-    for (const line of text.split("\n").filter((item) => /nsh-app\.mjs|`(start|verify|catalog|kit|repair)\b[^`]*--/.test(item))) {
+    for (const line of text.split("\n").filter((item) => /nsh-app\.mjs|`(start|verify|catalog|kit|repair|reminders|audit)\b[^`]*--/.test(item))) {
       for (const [, option] of line.matchAll(/--([a-z-]+)/g)) assert.ok(taken.has(option), `${name}: --${option}`);
     }
   }
@@ -75,7 +93,7 @@ test("every state the official skills can be in is explained, and no other", () 
 
 test("turning one switch leaves the other as the person set it", () => {
   const [line] = read(SKILL, "SKILL.md").split("\n").filter((text) => text.includes("settings.json"));
-  for (const words of ['"discovery": false', '"guides": false', '"components": false', "leave what else is in that file as it is"]) assert.ok(line.includes(words), words);
+  for (const words of ['"discovery": false', '"guides": false', '"components": false', '"reminders": false', "leave what else is in that file as it is"]) assert.ok(line.includes(words), words);
   assert.ok(!line.includes('{"discovery"'), "a whole object would be written over what is there");
 });
 
@@ -94,7 +112,8 @@ test("every answer of a command has a line that says what to do", () => {
     // The core looks at the lock and at the state of single files for itself, so some never leave it.
     "references/repair.md": [["core/repair.mjs", "core/ask.mjs", "core/mend.mjs", "adapters/local-workspace/index.mjs", "lib/run.mjs"], ["moved", "no_tests", "failed", "unknown", "origin_changed", "compiles_now"]],
     // Why a single step did not run is said in `steps`, for whatever reason that is.
-    "SKILL.md": [["core/verify.mjs"], ["failed", "unsupported"]],
+    "SKILL.md": [["core/verify.mjs", "core/look.mjs"], ["failed", "unsupported"]],
+    "references/reminders.md": [["core/wiring.mjs"], []],
     "references/catalog.md": [["core/kit.mjs", "core/catalog.mjs", "core/components.mjs", "core/take.mjs"], []],
   };
   for (const [document, [names, inner]] of Object.entries(TOLD)) {
@@ -126,6 +145,12 @@ test("the ways to pass a ready-made component by are shown as the audit reads th
   assert.deepEqual([...rules].sort(), Object.keys(fixes).sort());
   assert.match(/^\| `same_look` \|.*$/m.exec(page)[0], /ask again with `--needs` by its name and the same `--look`/, "what is listed there may not fit the app");
   for (const rule of ["catalog_has_it", "not_reusable"]) assert.ok(said(page).has(rule), rule);
+  for (const code of ["found", "nothing_found", "partly_looked"]) assert.ok(said(read(SKILL, "SKILL.md")).has(code) && scripts("core/look.mjs").includes(`"${code}"`), code);
+  // What became of the whole, and of a single file.
+  for (const code of ["added", "removed", "nothing_to_do", "partly", "not_ours", "unreadable", "still_used", "outside", "changed_meanwhile", "denied", "failed"]) {
+    assert.ok(said(read(SKILL, "references/reminders.md")).has(code), code);
+    if (code !== "failed") assert.ok(scripts("core/wiring.mjs", "adapters/local-app/index.mjs").includes(`"${code}"`), code);
+  }
   for (const field of ["saved", "not_saved", "written_instead"]) assert.ok(said(read(SKILL, "SKILL.md")).has(field), field);
 });
 

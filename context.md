@@ -14,11 +14,11 @@ Một skill mã nguồn mở giúp agent dựng app Native Shell: luôn ở bả
 - Nạp skill thì cập nhật NSH một lần mỗi ngày, kèm tìm repo UI mới; repo ổn thì dùng luôn.
 - Người dùng cài một lệnh, một skill. Nạp skill thì NSH và skill chính thức `nsh`, `nsh-design-guides` được đưa về đúng bản đang cài trước khi vào việc; hai skill đó nằm trong thư mục trạng thái, không ghi vào thư mục skill của agent.
 - Component phải lấy từ catalog. Chỉ viết riêng khi catalog không có, người dùng chê cái có sẵn, hoặc họ cần giao diện riêng (thường do skill khác quyết kiểu dáng). Viết riêng thì thành component dùng chung và được cất vào catalog của máy cho app sau.
-- Không dùng mise, không thêm hook vào cấu hình của người dùng.
+- Không dùng mise. Không đụng cấu hình agent của máy người dùng; hook nhắc kiểm chỉ nằm trong skill và trong thư mục của app (app mới tự thêm, app có sẵn hỏi một lần).
 - Chỉ là một skill, không làm MCP server. Bản thử qua MCP cất ở tag `archive/skills-over-mcp`.
 - NSH lên minor mới thì lên luôn. App gãy và mọi khuyết điểm khác do phần tự sửa trong cùng skill xử lý.
 
-Chi tiết: [plans/nsh-skills/README.md](plans/nsh-skills/README.md), [plans/official-guides/README.md](plans/official-guides/README.md), [plans/own-catalog/README.md](plans/own-catalog/README.md).
+Chi tiết: [plans/nsh-skills/README.md](plans/nsh-skills/README.md), [plans/official-guides/README.md](plans/official-guides/README.md), [plans/own-catalog/README.md](plans/own-catalog/README.md), [plans/reminders/README.md](plans/reminders/README.md).
 
 ## Câu hỏi mở
 
@@ -41,3 +41,4 @@ Chi tiết: [plans/nsh-skills/README.md](plans/nsh-skills/README.md), [plans/off
 - **28/12/2026:** Dừng bản chạy qua MCP, chỉ giữ skill. Bốn bản sửa lỗi của chính skill tìm ra trong lúc đó được mang sang: lần nâng NSH chưa ai nghe được kể lại, câu báo lỗi không đánh dấu điều nó không nói tới, thư viện vào giữa lần kiểm được nhắc lại, thư mục trạng thái ghi tương đối vẫn là một thư mục.
 - **28/12/2026:** Gộp hai lệnh cài thành một: `start` tự mang skill chính thức về, đúng bản NSH đang cài, kiểm từng file theo mã băm của GitHub. Review code lượt 1 ra 15 mục, nhận 14; năm mục cùng gốc ở chỗ cất nên thiết kế lại: mỗi bộ là một thư mục không bao giờ bị sửa hay dời, 30 ngày không dùng thì bỏ. Lượt 2 còn 6 mục nhỏ, sửa hết.
 - **29/12/2026:** Catalog thành bắt buộc và tự lớn theo app của người dùng. `audit` báo khi app viết lại thứ catalog đã có; chỉ hai ngoại lệ là bị chê hoặc cần giao diện riêng. Component viết riêng được cất khi app sạch, app sau hỏi là thấy. Chạy thật năm lượt với agent `claude-sonnet-5-6` trên các app mẫu, agent tự hỏi catalog và lấy lại đúng component app trước viết. Review code bảy lượt, lượt cuối không còn P1. Lỗi nặng lặp lại ở khoá hết hạn theo giờ nên bỏ hẳn kiểu hết hạn đó cho catalog.
+- **29/12/2026:** Nhắc agent kiểm xong mới dừng. Claude Code có sẵn trong skill; Codex, Antigravity, Gemini CLI, Grok Build, Cursor qua file trong app (`reminders`), app mới tự thêm, app có sẵn hỏi một lần. Thêm `audit` để xem hay lint cả app mà không sửa gì. Chạy thật với Claude Code, Codex, Antigravity; ba agent còn lại mới theo tài liệu. Review code sáu lượt. Lệnh nối của Codex ra lỗi nặng hai lượt liền nên thiết kế lại: không chạy file nào trong repo, chỉ chạy bản skill mà máy này đã dùng cho app đó.

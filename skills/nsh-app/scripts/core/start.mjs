@@ -3,8 +3,10 @@ import { decide, INTENTS, mayUpdate } from "./decide.mjs";
 import { buildAt, ensureGuides } from "./guides.mjs";
 import { isRange, satisfies } from "./version.mjs";
 import { readRecord, toolchainFor } from "./record.mjs";
+import { watch } from "./reminders.mjs";
 import { appAt } from "./target.mjs";
 import { ensureUpdated, locateToolchain } from "./update.mjs";
+import { markOffered, mayOffer } from "./wiring.mjs";
 
 /** Whoever runs this is told to give it two minutes. By then nothing more is asked of the network, so that there is time left to look once more and to answer. */
 const NETWORK_MS = 90_000;
@@ -45,7 +47,8 @@ export async function start(deps, { target, intent, force, still = false, job })
       pins = await apps.pins(app.root);
       usable = (await toolchainFor(deps, appKey, app.rangeInvalid ? null : app.range, record))?.fallback ?? false;
     }
-    const { steps, path } = decide({ intent, app, several, record, toolchain, update, pins, usable, day: clock.day() });
+    const offer = intent === "change" && app.kind === "app" && (await mayOffer(deps, app.root));
+    const { steps, path } = decide({ intent, app, several, record, toolchain, update, pins, usable, offer, day: clock.day() });
     return { app, several, toolchain, steps, path, used: buildAt(deps, { path, toolchain, record }) };
   };
   const guidesFor = async ({ steps, used }, fetching) => {
@@ -64,6 +67,11 @@ export async function start(deps, { target, intent, force, still = false, job })
   const guides = given.answer;
   const skipped = { state: "skipped", code: null, news: [] };
   const libraries = daily && toolchain ? ensureDiscovery({ ...deps, ...deps.discovery }, { job, force: asked }) : skipped;
+
+  // Last of all: whatever is written into the app from here on is this session's to check.
+  if (["change", "create"].includes(intent) && app.kind === "app" && !NO_WORK.includes(steps[0])) await watch(deps, app.root, { asked: true });
+
+  if (steps.includes("offer_reminders")) deps.whenTold(() => markOffered(deps, app.root));
 
   const waiting = update.state === "postponed" && update.code === "in_use";
   const settled = ["done", "current", "running", "skipped"].includes(update.state) || waiting;

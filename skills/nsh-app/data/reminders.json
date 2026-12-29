@@ -1,0 +1,9 @@
+{
+  "shim": ".agents/hooks/nsh-app.mjs",
+  "shimMark": "// Put here by the nsh-app skill.",
+  "note": "This is a Native Shell (NSH) app. Before you create, change, check or update anything in it, use the `nsh-app` skill if you have it: it says what to do first, where components come from and how the result is checked.",
+  "noteMark": "<!-- nsh-app -->",
+  "skill": "nsh-app",
+  "made": "AGENTS.md",
+  "others": ["CLAUDE.md", "GEMINI.md"]
+}

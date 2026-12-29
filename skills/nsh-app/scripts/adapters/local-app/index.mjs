@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -14,10 +14,16 @@ const REGISTRY = "crates.io";
 /** Another project lies below a folder with one of these. */
 const PROJECTS = [MANIFEST, "package.json"];
 const NOT_SOURCES = new Set([".git", ".nsh", "node_modules", "target"]);
+/** Here agents keep their settings and skills, which bring code of their own. */
+const OF_AGENTS = new Set([".agents", ".claude", ".codex", ".cursor", ".gemini", ".grok"]);
 /** Made by tools at the top of a project. Further down a folder of this name is the app's own. */
 const OUTPUT = new Set(["dist", "build"]);
 /** A file longer than this was made by a program. */
 const LONGEST_CODE = 1024 * 1024;
+/** Pictures taken of the app and notes made about it. */
+const BESIDE = /\.(png|jpe?g|gif|webp|mp4|pdf|log|md)$/i;
+/** The toolchain writes this one anew whenever it runs. */
+const LOCK = "nsh.lock";
 /** Beyond this many files links are not followed any more: one may lead to all of a disk. */
 const MOST_FOLLOWED = 20_000;
 const MOST_LINKED = 5000;
@@ -27,7 +33,7 @@ const NOT_APP_CODE = /(\.d\.ts|\.(test|spec|stories)\.tsx?)$/;
 /** Where packages are installed, for the app and for all of its repository. */
 const INSTALLED = ["node_modules", ".nsh/vendor"];
 /** The files that say which versions an app is made for and with. */
-const PINS = [MANIFEST, "nsh.lock", "Cargo.toml", "Cargo.lock"];
+const PINS = [MANIFEST, LOCK, "Cargo.toml", "Cargo.lock"];
 /** An app is looked for below a folder as deep as repositories keep theirs, and not on all of a disk. */
 const DEEPEST = 3;
 const MOST_FOLDERS = 2000;
@@ -52,8 +58,9 @@ function rootOf(start) {
   return null;
 }
 
-/** The files below a directory, without what tools made, and links as such where `linked` asks for them. `closed` is told of directories nobody may read. */
-async function* sources(root, { own = null, linked = false, closed = () => {} } = {}) {
+/** The files below a directory, without what tools made, and links as such where `linked` asks for them. `closed` is told of directories nobody may read, and `aside` is one that is none of the app's though it may lie in it. */
+async function* sources(root, { own = null, linked = false, closed = () => {}, aside = null } = {}) {
+  const left = aside && resolved(aside);
   const waiting = [root];
   while (waiting.length > 0) {
     const dir = waiting.pop();
@@ -65,8 +72,9 @@ async function* sources(root, { own = null, linked = false, closed = () => {} } 
     const project = entries.some((entry) => PROJECTS.includes(entry.name));
     if (project && own && !own.startsWith(`${dir}${path.sep}`)) continue;
     for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
-      if (NOT_SOURCES.has(entry.name) || ((project || dir === root) && OUTPUT.has(entry.name) && entry.isDirectory())) continue;
+      if (NOT_SOURCES.has(entry.name) || OF_AGENTS.has(entry.name) || ((project || dir === root) && OUTPUT.has(entry.name) && entry.isDirectory())) continue;
       const file = path.join(dir, entry.name);
+      if (left !== null && (file === left || (entry.isSymbolicLink() && inside(left, resolved(file) ?? file)))) continue;
       if (entry.isDirectory()) waiting.push(file);
       else if (entry.isFile() || (linked && entry.isSymbolicLink())) yield file;
     }
@@ -78,14 +86,14 @@ async function* sources(root, { own = null, linked = false, closed = () => {} } 
  * leads to one like any other: the toolchain follows it, so whoever looks at
  * the app has to. What is there twice, once by its own name, counts once.
  */
-async function written(root, own, { closed, most }) {
+async function written(root, own, { closed, most, aside }) {
   const files = [];
   const links = [];
   const seen = new Set([resolved(root)]);
   for (const waiting = [root]; waiting.length > 0; ) {
     const at = waiting.shift();
     let count = 0;
-    for await (const file of sources(at, { own, linked: true, closed })) {
+    for await (const file of sources(at, { own, linked: true, closed, aside })) {
       // A link may lead to all of a disk. What was not looked at is said, like a folder that is closed.
       if (at !== root && (count += 1) > most) {
         closed(at);
@@ -240,26 +248,40 @@ function whereabouts(directory) {
 /** A manifest that offers something to other apps instead of being one. */
 const isLibrary = (text) => /"exports"\s*:/.test(text ?? "");
 
-export function createLocalApp({ most = MOST_FOLLOWED, linked = MOST_LINKED, put = placeNew } = {}) {
+function lockedIn(root) {
+  const file = path.join(root, LOCK);
+  if (!existsSync(file)) return { state: "none", packages: [] };
+  try {
+    const { packages } = JSON.parse(readFileSync(file, "utf8"));
+    const text = (value) => (typeof value === "string" ? value : null);
+    const read = packages.map((item) => ({ name: item.name, version: text(item.version), origin: originOf(item), commit: text(item.commit), native: item.module !== undefined }));
+    if (read.some((item) => typeof item.name !== "string")) throw new Error("no name");
+    return { state: "read", packages: read };
+  } catch {
+    return { state: "unreadable", packages: [] };
+  }
+}
+
+/** What went wrong with a file, in the words of the core. */
+const codeOf = (error) => (["EACCES", "EPERM", "EROFS"].includes(error.code) ? "denied" : "failed");
+
+/** Takes away the folders that have nothing in them any more, from here up to the app's own. */
+function clearAway(directory, root) {
+  try {
+    for (let at = directory; at !== root && inside(root, at); at = path.dirname(at)) rmdirSync(at);
+  } catch {
+    // There is something in this one.
+  }
+}
+
+export function createLocalApp({ most = MOST_FOLLOWED, linked = MOST_LINKED, put = placeNew, aside = null } = {}) {
   return {
     isManifest: (name) => path.posix.basename(name) === MANIFEST,
     asks: (name) => ASKING.test(name),
     isLibrary,
 
     /** Every library the app is locked to, also those it did not ask for itself. */
-    async lock(root) {
-      const file = path.join(root, "nsh.lock");
-      if (!existsSync(file)) return { state: "none", packages: [] };
-      try {
-        const { packages } = JSON.parse(readFileSync(file, "utf8"));
-        const text = (value) => (typeof value === "string" ? value : null);
-        const read = packages.map((item) => ({ name: item.name, version: text(item.version), origin: originOf(item), commit: text(item.commit), native: item.module !== undefined }));
-        if (read.some((item) => typeof item.name !== "string")) throw new Error("no name");
-        return { state: "read", packages: read };
-      } catch {
-        return { state: "unreadable", packages: [] };
-      }
-    },
+    lock: async (root) => lockedIn(root),
 
     /** Changes when the versions the app asks for or is locked to do, also in the Cargo workspace around it and in crates of its own elsewhere. */
     async pins(root) {
@@ -303,7 +325,7 @@ export function createLocalApp({ most = MOST_FOLLOWED, linked = MOST_LINKED, put
       const outside = [];
       const home = resolved(root);
       const closed = [];
-      for (const file of await written(root, path.join(root, entry), { most: linked, closed: (dir) => closed.push(relativeTo(root, dir)) })) {
+      for (const file of await written(root, path.join(root, entry), { most: linked, aside, closed: (dir) => closed.push(relativeTo(root, dir)) })) {
         if (!CODE.test(file) || NOT_APP_CODE.test(file)) continue;
         const facts = await stat(file).catch(() => null);
         if (!facts) continue;
@@ -411,8 +433,71 @@ export function createLocalApp({ most = MOST_FOLLOWED, linked = MOST_LINKED, put
         }
         return { ok: true };
       } catch (error) {
-        return stopped(["EACCES", "EPERM", "EROFS"].includes(error.code) ? "denied" : "failed");
+        return stopped(codeOf(error));
       }
+    },
+
+    /**
+     * Changes one file from exactly what somebody has read in it to something
+     * else, where null is no file. It is looked at once more right before it
+     * changes hands; an editor that saves within that moment cannot be kept out.
+     * What a link leads to is emptied and not taken away.
+     */
+    async revise(root, name, { from, to }) {
+      const home = resolved(root);
+      const named = path.join(root, ...name.split("/"));
+      const stopped = (code) => ({ ok: false, code });
+      const still = (file) => (from === null ? !lstatSync(file, { throwIfNoEntry: false }) : existsSync(file) && readFileSync(file).equals(Buffer.from(from)));
+      let draft = null;
+      try {
+        // A link inside the app is followed. One that leads out of it, or nowhere, is not.
+        const there = lstatSync(named, { throwIfNoEntry: false });
+        const file = there ? resolved(named) : path.join(whereabouts(path.dirname(named)) ?? "", path.basename(named));
+        if (home === null || file === null || !inside(home, file) || file === home) return stopped("outside");
+        if (!still(file)) return stopped("changed_meanwhile");
+        // A link to nothing would be left of one whose file is gone.
+        if (to === null && !there.isSymbolicLink()) {
+          rmSync(file);
+          clearAway(path.dirname(file), home);
+          return { ok: true };
+        }
+        mkdirSync(path.dirname(file), { recursive: true });
+        const next = path.join(path.dirname(file), `.${path.basename(file)}.${randomUUID().slice(0, 8)}.new`);
+        writeFileSync((draft = next), to ?? "", { flag: "wx" });
+        if (from === null) return put(draft, file) ? { ok: true } : stopped("changed_meanwhile");
+        chmodSync(draft, statSync(file).mode & 0o7777);
+        if (!still(file)) return stopped("changed_meanwhile");
+        renameSync(draft, file);
+        return { ok: true };
+      } catch (error) {
+        return stopped(codeOf(error));
+      } finally {
+        if (draft !== null) rmSync(draft, { force: true });
+      }
+    },
+
+    async written(root) {
+      const hash = createHash("sha256").update(JSON.stringify(lockedIn(root).packages));
+      const directories = builtFrom(root);
+      let count = 0;
+      for (const directory of directories) {
+        for await (const file of sources(directory, { linked: true, aside })) {
+          if (BESIDE.test(file) || path.basename(file) === LOCK) continue;
+          if ((count += 1) > most) break;
+          hash.update(`${path.relative(root, file)}\0`);
+          try {
+            if (lstatSync(file).isSymbolicLink()) hash.update(`${readlinkSync(file)}\0`);
+            const facts = statSync(file);
+            // By what it says, so that one that was only touched, or changed and changed back, is the same.
+            if (facts.isFile()) hash.update(facts.size > LONGEST_CODE ? `${facts.size}\0${facts.mtimeMs}` : readFileSync(file)).update("\0");
+            // The app is built from what a link leads to, unless that is read anyway.
+            else if (!directories.some((known) => inside(known, resolved(file)))) directories.push(resolved(file));
+          } catch {
+            // Gone or closed since it was listed: its name says that it was there.
+          }
+        }
+      }
+      return hash.digest("hex");
     },
 
     async fingerprint(root) {
@@ -434,7 +519,7 @@ export function createLocalApp({ most = MOST_FOLLOWED, linked = MOST_LINKED, put
         else if (!directories.includes(resolved(file))) directories.push(resolved(file));
       };
       for (const [at, directory] of directories.entries()) {
-        for await (const file of sources(directory, { linked: true })) {
+        for await (const file of sources(directory, { linked: true, aside })) {
           if (at >= own && count >= most) {
             whole = false;
             break;

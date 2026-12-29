@@ -217,6 +217,7 @@ export function createRepairWorld({ inTop = "", files = {}, kept = [OLD], lock }
     lock: async (root) => lockOf(root),
     pins: async (root) => JSON.stringify([reader(root)("nsh.json"), reader(root)("nsh.lock")]),
     fingerprint: async () => ({ key: JSON.stringify([...space.files]), whole: true }),
+    written: async () => JSON.stringify([...space.files]),
     raise: async (root, range) => change(root, (value) => (value.nsh = range)),
     sourced: async (root) => Object.entries(manifest(root).dependencies ?? {}).filter(([, from]) => from.github).map(([name, from]) => ({ name, repository: from.github })),
     pin: async (root, name, commit) => change(root, (value) => (value.dependencies[name].rev = commit)),

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const SCRIPTS = fileURLToPath(new URL("../../skills/nsh-app/scripts", import.meta.url));
 /** Names the core must not know: vendors, tools, libraries, and the commands of the toolchain. */
-const VENDORS = /\b(nsh-ui|tyray|shadcn|nacre|material|homebrew|brew|scoop|mise|github|crates|npm|npx|ast-grep|jscpd|cargo|longbridge|native-shell)\b/i;
+const VENDORS = /\b(nsh-ui|tyray|shadcn|nacre|material|homebrew|brew|scoop|mise|github|crates|npm|npx|ast-grep|jscpd|cargo|longbridge|native-shell|claude|codex|antigravity|agy|gemini|grok|cursor)\b/i;
 
 function files(directory) {
   return readdirSync(directory).flatMap((name) => {
@@ -56,6 +56,7 @@ test("each rule notices its own violation", () => {
       ["core/bad.mjs", 'import x from "../adapters/homebrew/index.mjs";', "core imports"],
       ["core/bad.mjs", 'const x = await import("../lib/run.mjs");', "core imports ../lib/run.mjs"],
       ["core/bad.mjs", 'if (id === "homebrew") skip();', "core names homebrew"],
+      ["core/bad.mjs", 'if (agent.id === "codex") skip();', "core names codex"],
       ["core/bad.mjs", "const now = Date.now();", "core reaches outside"],
       ["lib/bad.mjs", 'import x from "../adapters/homebrew/index.mjs";', "lib imports"],
       ["adapters/bad/index.mjs", 'import x from "../homebrew/index.mjs";', "adapter imports ../homebrew"],

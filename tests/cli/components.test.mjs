@@ -123,3 +123,17 @@ test("the kept components lie where the person's data goes, and beside the state
   }
   assert.equal(readdirSync(box).includes("relative"), false);
 });
+
+test("a look at an app as it is changes nothing in it and holds nothing", async (t) => {
+  put(path.join(app("cinema"), "src/screens/home/Home.tsx"), 'import { Text } from "nsh";\nexport const Home = () => <Text class="text-xs font-bold">Hi</Text>;\n');
+  put(path.join(app("cinema"), "App.tsx"), 'import { mount } from "nsh";\nimport { Home } from "./src/screens/home/Home";\nmount(Home);\n');
+  const state = path.join(home, ".local", "state", "nsh-skills", "state");
+  const held = (at) => readdirSync(at, { recursive: true }).sort().map((name) => [name, statSync(path.join(at, name)).isFile() ? readFileSync(path.join(at, name), "utf8") : null]);
+  const before = [held(app("cinema")), held(state)];
+  const seen = await call(["audit", "--target", app("cinema")]);
+  if (seen.audit === "unsupported") return t.skip("no build of the reader for this machine");
+  assert.deepEqual([seen.status, seen.code, Object.keys(seen.rules).sort(), seen.places], ["ok", "found", ["basic_in_screen", "raw_text_style"], 1]);
+  assert.deepEqual([held(app("cinema")), held(state)], before);
+  assert.equal((await call(["audit", "--target", app("cinema"), "--rule", "raw_color"])).code, "nothing_found");
+  assert.equal((await call(["audit", "--target", app("cinema"), "--rule", "no_such"])).code, "bad_request");
+});
