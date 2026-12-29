@@ -9,6 +9,7 @@ Only what is different there; the rest is in `references/design.md`. In the guid
 | 412x915 | 100 % | a common phone |
 | 360x640 | 100 % | a small phone with three buttons below |
 | 412x915 | 200 % | the largest text the system offers |
+| 320x569 | 100 % | that small phone with the largest display size; Android allows none narrower |
 | 360x640 | 130 % | a small phone with large text |
 | 915x412 | 100 % | a phone on its side |
 | 800x1280 | 100 % | a tablet |

@@ -134,6 +134,24 @@ test("the answer names the kinds of devices an app is made for, as its manifest 
   assert.deepEqual((await ask(world, "change")).app.platforms, []);
 });
 
+test("the answer gives the pages to read about its screens: the common one, and only those of its own devices", async () => {
+  const world = createWorld();
+  const page = (name) => `/skill/references/${name}.md`;
+  const pages = async (app, intent = "read") => {
+    world.app = app;
+    return (await ask(world, intent)).app.pages;
+  };
+  const made = (platforms, window = null) => ({ ...OLD, design: { platforms, window } });
+  assert.deepEqual(await pages(made(["phone"])), [page("design"), page("platforms/phone")]);
+  assert.deepEqual(await pages(made([], {}), "change"), [page("design"), page("platforms/desk")]);
+  assert.deepEqual(await pages(made(["phone", "desk"])), [page("design"), page("platforms/desk"), page("platforms/phone")]);
+  // The common page says how to tell where the app does not.
+  assert.deepEqual(await pages(made([])), [page("design")]);
+  assert.deepEqual(await pages({ kind: "broken", root: "/work/app-a", range: null, rangeInvalid: false }, "change"), [page("design")]);
+  assert.deepEqual(await pages(NO_APP, "create"), [page("design")]);
+  assert.deepEqual([await pages(NO_APP, "change"), await pages(NO_APP)], [[], []], "no app, nothing to read");
+});
+
 test("an app that declares no range fits", async () => {
   const world = createWorld();
   world.app = { ...OLD, range: null };

@@ -351,6 +351,7 @@ export function createWorld(options = {}) {
       components: { ...world.kept, lock: createLock({ store: world.kept.store, processes, clock }, "components", { expires: "never" }) },
       ...world.checks.ports,
       edition: world.edition,
+      pageOf: (name) => `/skill/references/${name}.md`,
       leases: createLeases({ store, clock }),
       keyOf: (text) => (text.startsWith("/") ? text.replace(/[^a-z]/g, "") : createHash("sha256").update(text).digest("hex")),
       whenTold: (work) => work(),

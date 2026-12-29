@@ -163,6 +163,7 @@ export function compose() {
     kit: { ...data("kit"), text: (name) => readFileSync(new URL(name, ASSETS), "utf8") },
     places: data("audit"),
     sizing: data("platforms"),
+    pageOf: (name) => fileURLToPath(new URL(`../references/${name}.md`, import.meta.url)),
     keyOf,
     ...listening(),
     reminding: { ...data("reminders"), shimText: readFileSync(new URL("../assets/hook/nsh-app.mjs", import.meta.url), "utf8") },

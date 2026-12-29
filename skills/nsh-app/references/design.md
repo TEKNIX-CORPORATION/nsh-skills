@@ -4,7 +4,7 @@ Read this before you design, change or judge a screen, together with the page of
 
 ## What the app is made for
 
-`start` names it in `app.platforms`. Read the page of each of these, and none of the others:
+`start` names it in `app.platforms`, and gives the page of each in `app.pages`. Read those, and none of the others:
 
 | `app.platforms` | Page |
 |---|---|
@@ -13,7 +13,7 @@ Read this before you design, change or judge a screen, together with the page of
 | `android` | `references/platforms/android.md` |
 | `web` | `references/platforms/web.md` |
 
-It comes from `nsh.json`: a `window` with nothing else means the desktops, and otherwise the keys `macos`, `windows`, `linux`, `ios`, `android` and `web` count. When the list is empty, go by what the person asked for and by the `platform` its tests open it with, and ask once when neither says. When the work changes the app, write the key into `nsh.json` then; an empty one will do (`"ios": {}`). When you only look, leave the file as it is and say that it does not tell.
+It comes from `nsh.json`: a `window` with nothing else means the desktops, and otherwise the keys `macos`, `windows`, `linux`, `ios`, `android` and `web` count. When the list is empty, as it is before a new app has its `nsh.json`, go by what the person asked for and by the `platform` its tests open it with, and ask once when neither says. When the work changes the app, write the key into `nsh.json` then; an empty one will do (`"ios": {}`). When you only look, leave the file as it is and say that it does not tell.
 
 ## Before the code
 
@@ -72,7 +72,7 @@ Each finding names the part, by its `testID` or its words, the size, by how much
 - **Only what a test opens is measured.** A new screen gets a test that opens it with a list long enough and names as long as they come. Tests find things by role, label or `testID`, not by where they are, so that they get through at every size.
 - **What was in view before the work and now lies wholly outside** at the usual size is told as `out_of_window`. A drawer that waits outside is no mistake as long as a test opens it.
 - **A test that resizes the window itself** (`setViewport`) is measured at that size as well.
-- **An app for several desktops** is measured at every size on the first of them, and at the usual and the smallest one on the others (`1280x800 on windows`), as each may have parts of its own.
+- **An app for several desktops** is measured at every size on the first of them, and at the usual one, the smallest one and with text at 150 % on the others (`1280x800 on windows`), as each may have parts of its own.
 - **The real network is never used**, not even where a test asks for it (`network: "live"`): it is the app without a connection that is measured then.
 - **It sees frames, not pictures.** Colours, things on top of each other, what lies under a notch or behind a keyboard, and whether it looks right are for the screenshot.
 

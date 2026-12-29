@@ -64,7 +64,7 @@ The answer names the app's folder in `app.root`: use that as the target of every
 | `missing` | They could not be had; `code` says why. Use the installed `nsh` skill when there is one, and otherwise the pages listed at https://nsh.dev/llms.txt, which are about the newest release. Go on with the work, and mention it only when something could not be found out |
 | `off` | The person keeps these skills themselves: use the installed ones |
 
-**Before you design, change or judge a screen**, also read `references/design.md`, and of `references/platforms/` the page of each platform that `app.platforms` names, and no other. They say what is checked about light and dark, waiting and failing, motion, narrow windows and large text.
+**Before you design, change or judge a screen**, also read each file in `app.pages`. `start` has picked them for what the app is made for, which `app.platforms` names: `references/design.md`, and the page of each platform. Read no other page of `references/platforms/`, unless one of these sends you there. When `app.platforms` is empty, as for a new app, `references/design.md` says how to tell and which page to add. They say what is checked about light and dark, waiting and failing, motion, narrow windows and large text.
 
 For a skill that `guides.skills` does not name, do as for `missing`. Where they say how to run `check`, `test` or `build`, or to upgrade NSH, this file comes first.
 

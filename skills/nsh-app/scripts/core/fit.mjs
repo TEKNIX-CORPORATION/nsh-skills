@@ -21,8 +21,8 @@ const MOST_NAMED = 3;
 /** So many runs of a test file take a few minutes; an app with more files is measured at fewer sizes. */
 const MOST_RUNS = 240;
 const FEWEST_SIZES = 3;
-/** The usual size and the smallest are enough to see what an app has for one more system only. */
-const SIZES_BESIDE = 2;
+/** The usual size, the smallest and large text are enough to see what an app has for one more system only. The first is often a Mac, which has no setting for large text; the others do. */
+const SIZES_BESIDE = 3;
 const MOST_READ = 3_000;
 /** A small phone, for an app that does not say what it is made for. */
 const NARROWEST = 360;

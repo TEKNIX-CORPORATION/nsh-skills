@@ -11,6 +11,8 @@ Only what is different there; the rest is in `references/design.md`. In a browse
 | 1280x720 | 200 % | text at 200 % |
 | 640x360 | 100 % | the page zoomed to 200 % |
 | 853x480 | 100 % | the page zoomed to 150 % |
+| 1024x576 | 100 % | the page zoomed to 125 %, where `lg:` has the least room |
+| 1067x600 | 100 % | the page zoomed to 120 % |
 
 ## Width and zoom
 

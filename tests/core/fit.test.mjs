@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { chosen, copiesOf, familiesOf, fitStep, judged, leaving, sizesFor } from "../../skills/nsh-app/scripts/core/fit.mjs";
+import { chosen, copiesOf, familiesOf, fitStep, judged, leaving, roomOf, sizesFor } from "../../skills/nsh-app/scripts/core/fit.mjs";
 import { createWorld } from "../fakes/world.mjs";
 
 const { families } = JSON.parse(readFileSync(new URL("../../skills/nsh-app/data/platforms.json", import.meta.url), "utf8"));
@@ -166,6 +166,16 @@ test("sizes follow the app's own window, are never smaller than it can be, and a
   }
 });
 
+test("a page zoomed to 120, 125 and 150 % is measured, and a phone as narrow as its system can make it", () => {
+  const widths = (family) => sizesFor({ family, as: family }, { window: null }, families).map(({ width }) => width);
+  const [page, ...others] = widths("web");
+  for (const zoom of [1.2, 1.25, 1.5, 2, 4]) assert.ok(others.includes(Math.round(page / zoom)), `${zoom}`);
+  // From 1024 on `lg:` holds, so this is where the widest layout has the least room.
+  assert.ok(others.includes(1024));
+  for (const family of ["ios", "android"]) assert.equal(Math.min(...widths(family)), 320, family);
+  assert.equal(roomOf({ platforms: ["ios"], window: null }, families), 320 - 32, "a fixed width that only the narrowest phone has no room for is told");
+});
+
 test("an app with many tests is measured at the most telling sizes, of every kind of device", () => {
   const all = [["d1", "d2", "d3", "d4"], ["i1", "i2", "i3", "i4"]];
   assert.deepEqual(chosen(all, 5).left, []);
@@ -173,10 +183,12 @@ test("an app with many tests is measured at the most telling sizes, of every kin
   assert.equal(chosen(all, 4000).sizes.length, 6);
 });
 
-test("a second system with the same sizes is measured at the usual and at the smallest one, however many tests there are", () => {
+test("a second system with the same sizes is measured at the usual one, the smallest one and with large text, however many tests there are", () => {
   const perSystem = familiesOf({ platforms: ["macos", "windows"], window: null }, [], families).map((family) => sizesFor(family, { window: null }, families));
-  assert.deepEqual(perSystem[1].map(({ name, as, usual }) => [name, as, usual]), [["1280x800 on windows", "windows", true], ["480x360 on windows", "windows", false]]);
+  assert.deepEqual(perSystem[1].map(({ name, as, usual }) => [name, as, usual]), [["1280x800 on windows", "windows", true], ["480x360 on windows", "windows", false], ["1280x800, text 150 % on windows", "windows", false]]);
   assert.deepEqual([perSystem[0].length, chosen(perSystem, 1).left], [8, []]);
+  // Large text is a setting there and not on a Mac: it comes before what is measured on the first one only for being a little narrower.
+  assert.ok(chosen(perSystem, 30).sizes.some(({ name }) => name === "1280x800, text 150 % on windows"));
   assert.deepEqual(chosen(perSystem, 4000).sizes.map(({ name }) => name), ["1280x800", "480x360", "1280x800, text 150 %", "1280x800 on windows"]);
 });
 
@@ -285,5 +297,5 @@ test("a test that is written for one system is only run for that one", async () 
   const world = app({ design: { platforms: ["desk", "bench"], window: null } });
   world.checks.ports.sizing.families.desk.names = ["desk", "bench", "stool"];
   await step(world);
-  assert.deepEqual(world.checks.fits[0].sizes.map(({ name, as, names }) => [name, as, names]), [["1000x800", "desk", ["desk", "stool"]], ["400x300", "desk", ["desk", "stool"]], ["1000x800, text 150 %", "desk", ["desk", "stool"]], ["1000x800 on bench", "bench", ["bench", "stool"]], ["400x300 on bench", "bench", ["bench", "stool"]]]);
+  assert.deepEqual(world.checks.fits[0].sizes.map(({ name, as, names }) => [name, as, names]), [["1000x800", "desk", ["desk", "stool"]], ["400x300", "desk", ["desk", "stool"]], ["1000x800, text 150 %", "desk", ["desk", "stool"]], ["1000x800 on bench", "bench", ["bench", "stool"]], ["400x300 on bench", "bench", ["bench", "stool"]], ["1000x800, text 150 % on bench", "bench", ["bench", "stool"]]]);
 });

@@ -9,6 +9,7 @@ Only what is different there; the rest is in `references/design.md`. In the guid
 | 393x852 | 100 % | an iPhone of today |
 | 375x667 | 100 % | the smallest iPhone still sold or kept |
 | 393x852 | 200 % | text at a size for weak eyes |
+| 320x568 | 100 % | that small iPhone with Display Zoom on; it leaves most others 320 wide, too |
 | 375x667 | 135 % | a small phone with the largest usual text |
 | 852x393 | 100 % | a phone on its side |
 | 820x1180 | 100 % | an iPad |

@@ -74,6 +74,7 @@ export async function start(deps, { target, intent, force, still = false, job })
 
   if (steps.includes("offer_reminders")) deps.whenTold(() => markOffered(deps, app.root));
 
+  const platforms = app.design ? [...new Set(familiesOf(app.design, [], deps.sizing.families).map(({ family }) => family))] : [];
   const waiting = update.state === "postponed" && update.code === "in_use";
   const settled = ["done", "current", "running", "skipped"].includes(update.state) || waiting;
   const troubled = !settled || (!toolchain && !["read_only", "nothing_to_do", "which_app"].includes(steps[0]));
@@ -91,8 +92,9 @@ export async function start(deps, { target, intent, force, still = false, job })
       root: app.root,
       range: app.rangeInvalid ? null : app.range,
       fits: toolchain && app.range !== null && !app.rangeInvalid ? satisfies(app.range, toolchain.version) : null,
-      // Each has a page of its own on what is different there.
-      platforms: app.design ? [...new Set(familiesOf(app.design, [], deps.sizing.families).map(({ family }) => family))] : [],
+      platforms,
+      // What to read about its screens: the common page, and for each kind of device the one on what is different there.
+      pages: app.root !== null || intent === "create" ? ["design", ...platforms.map((family) => `platforms/${family}`)].map(deps.pageOf) : [],
     },
   };
 }

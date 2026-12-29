@@ -109,6 +109,19 @@ test("every command takes the top of the repository for the one app below it", a
   assert.deepEqual((await call(["start", "--target", top, "--intent", "change"])).apps, [app, path.join(top, "second")]);
 });
 
+test("start leads to the pages of the devices an app is made for, and they are there to be read", async () => {
+  const pagesOf = async (manifest) => {
+    writeFileSync(path.join(app, "nsh.json"), JSON.stringify(manifest));
+    const { pages } = (await start("read")).app;
+    assert.ok(pages.every((page) => path.isAbsolute(page) && existsSync(page)), pages.join("\n"));
+    return pages.map((page) => path.basename(page, ".md"));
+  };
+  assert.deepEqual(await pagesOf({ macos: {}, windows: {}, window: {} }), ["design", "desktop"]);
+  for (const only of ["ios", "android", "web"]) assert.deepEqual(await pagesOf({ [only]: {} }), ["design", only]);
+  assert.deepEqual(await pagesOf({ ios: {}, android: {} }), ["design", "ios", "android"]);
+  assert.deepEqual(await pagesOf({}), ["design"]);
+});
+
 test("reading writes nothing anywhere", async () => {
   const before = snapshot(box);
   assert.deepEqual((await start("read")).steps, ["read_only"]);
