@@ -1,6 +1,6 @@
 # PerformancePanel: hướng dẫn agent làm bảng giả lập hiệu năng trong app
 
-Trạng thái: đang làm, 29/12/2026.
+Trạng thái: đã gộp vào `main`, 29/12/2026.
 
 ## 1. Mục tiêu
 
@@ -155,4 +155,34 @@ Một phần:
 
 Một phần: panel không có `onCancel` nên phím Escape vẫn thuộc về app (đúng theo tài liệu NSH), chỉ nhận phần chiều cao. Không nhận: đổi giữa hai mức chậm thì bỏ nốt thời gian chờ (vô hại); `type` và `clone()` của câu trả lời dựng lại khác bản gốc (nhỏ, không app nào trong catalog dùng).
 
-30 cách phá đoạn code, test bắt được cả 30.
+
+**Lượt 2 (29/12, `gpt-6.2-sol`, cả nhánh): 0 P1, 9 P2, 1 P3.** Nhận 9, một phần 1:
+
+- Thư viện giữ `fetch` từ lúc app khởi động vẫn đi theo panel sau khi tải lại nóng: chỉ có một lớp bọc, trỏ tới code mới nhất.
+- Mất mạng hoặc huỷ có hiệu lực ngay cả khi app đang không đọc; phần đã nhận sẵn bị bỏ.
+- Luồng `event-stream` mở bằng POST mà mất mạng trước khi có câu trả lời thì cũng bị cắt.
+- Phần thân đọc được vào bộ nhớ của app (`byob`), như phần thân gốc của NSH.
+- `method`, `body`, `headers` lấy từ object của một class vẫn giữ nguyên.
+- `dropped` của NSH tính trên 120 khung cuối, dù cũ tới đâu: đo ra vẫn 1,8% sau ba giây đứng yên. Tắt rồi bật lại bộ đo thì số cũ mất ngay, số mới có sau 1 giây.
+- Tiến trình để giới hạn từ terminal phải là của đúng lượt chạy đó, không lấy theo tên.
+- Tự chạy trên nền tảng của app, không cố định macOS; chờ tối đa nửa phút vì luồng luôn mở không bao giờ về 0.
+- Test cần Node 22.13: một phần, ghi vào README, không viết bộ bỏ kiểu riêng cho Node cũ.
+
+40 cách phá đoạn code, test bắt được cả 40. Không còn P1 nên không mở thêm lượt.
+
+## 8. Agent thật làm theo (29/12/2026)
+
+`claude-sonnet-5-6`, đề: một app Mac nhỏ cho quầy bưu kiện, lấy danh sách từ máy chủ thử. Đề **không nhắc** tới panel hay hiệu năng.
+
+- Agent đọc trang này ngay sau khi app `clean`, mở một việc riêng với `lease` mới, hỏi catalog, rồi mới viết. Bật được từ dòng cuối của Cài đặt; bản phát hành không có. `verify` sạch, panel được cất vào catalog.
+- Số đo trên mạng thật: Bình thường 28 ms, Slow 4G 654 ms, Slow 3G 2135 ms, Mất mạng 1 lỗi.
+- **Panel tìm ra một lỗi thật của app:** đổi tab lúc mất mạng thì mất danh sách. Agent tự sửa và thêm test.
+
+Bốn chỗ hụt, đã sửa trong trang:
+
+| Agent làm | Trang nay nói |
+|---|---|
+| Viết số liệu thành một câu dài, khó so | Mỗi số một dòng, cạnh số lúc bình thường; mỗi trường hợp chỉ hiện số cần xem |
+| Lượt Bình thường thứ hai ghi đè lượt đầu | Danh sách theo thứ tự đo, không theo tên |
+| Không có prop `slow` vì app không có Rust, nên app sau có Rust không dùng lại được | Prop luôn có |
+| Bỏ qua máy yếu và bộ nhớ | Đi đủ mọi dòng của bảng; có sẵn lệnh giới hạn từ terminal cho app không có Rust (đo: tốc độ còn 28–36%, thả ra về 100%) |

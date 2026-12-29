@@ -25,7 +25,7 @@ Ask first with `catalog --target <app> --needs "PerformancePanel"`. Written once
 | `ext/<name>/src/lib.rs` | `Machine.slow`, only where the app has Rust of its own |
 | A file that the entry imports before all others | `startPerformance()`: a library that takes hold of `fetch` while it loads is too early otherwise |
 | Settings | `<PerformanceRow />` as the last row, with no heading of the app's above it: in what people get there is nothing below that |
-| The root | `<PerformancePanel slow={Machine.slow} />`, always there, last inside `AppRoot`, in the main window only. Without Rust of the app's own there is no `slow` |
+| The root | `<PerformancePanel slow={Machine.slow} />`, always there, last inside `AppRoot`, in the main window only. Without Rust of the app's own `slow` is not handed over; the panel knows the prop all the same, for it is kept for the next app |
 
 - `startPerformance()` calls `emulateNetwork()` and reads from `Storage` whether the panel was on.
 - `PerformanceRow` is a row with a switch, which changes that and stores it.
@@ -46,7 +46,6 @@ const LINKS = {
   "slow-3g": { latency: 2000, down: 50_000, up: 50_000 },
 };
 export type Link = "normal" | keyof typeof LINKS | "offline";
-type Stop = AbortSignal | null | undefined;
 
 const fresh = () => ({ sent: 0, waiting: 0, failed: 0, slowest: 0 });
 // Plain variables and no signals: a resource that sends a request would load again whenever one changes.
@@ -68,17 +67,18 @@ export function setLink(to: Link) {
   if (to === "offline") for (const request of [...open]) request.abort(lost());
 }
 
+const offline = () => link === "offline";
 const slow = () => (LINKS as Record<string, (typeof LINKS)["slow-4g"] | undefined>)[link];
 /** In NSH's own words, so that the app cannot tell the two apart. */
 const lost = () => new TypeError("Network request failed: offline, by the performance panel");
 
-const wait = (ms: number, stop: Stop) =>
+const wait = (ms: number, stop: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
-    if (stop?.aborted) return reject(stop.reason);
-    const end = () => (clearTimeout(timer), asleep.delete(end), stop?.removeEventListener("abort", end), stop?.aborted ? reject(stop.reason) : resolve());
+    if (stop.aborted) return reject(stop.reason);
+    const end = () => (clearTimeout(timer), asleep.delete(end), stop.removeEventListener("abort", end), stop.aborted ? reject(stop.reason) : resolve());
     const timer = setTimeout(end, ms);
     asleep.add(end);
-    stop?.addEventListener("abort", end);
+    stop.addEventListener("abort", end);
   });
 
 const PIECE = 5_000;
@@ -86,7 +86,7 @@ const PIECE = 5_000;
  * All requests share one line: what comes at the same time waits its turn.
  * `since` is when the piece before was through. By that, what a timer comes late is caught up.
  */
-async function carry(bytes: number, way: "down" | "up", stop: Stop, since: number) {
+async function carry(bytes: number, way: "down" | "up", stop: AbortSignal, since: number) {
   const speed = slow()?.[way];
   if (!speed) return since;
   const due = Math.max(free[way], since) + (bytes / speed) * 1000;
@@ -99,30 +99,40 @@ async function carry(bytes: number, way: "down" | "up", stop: Stop, since: numbe
 const sizeOf = async (body: RequestInit["body"]) => (body == null || body instanceof ReadableStream ? 0 : (await new Response(body).arrayBuffer()).byteLength);
 
 const KEY = Symbol.for("performance-panel.fetch");
-const world = globalThis as unknown as { fetch: typeof fetch; [KEY]?: typeof fetch };
+const world = globalThis as unknown as { fetch: typeof fetch; [KEY]?: { real: typeof fetch; now: typeof fetch } };
 
-/** Before anything else takes hold of `fetch`. After a hot reload it starts again from the real one. */
+/** Before anything else takes hold of `fetch`. Who has it keeps it: after a hot reload it leads to the new code. */
 export function emulateNetwork() {
   if (!appInfo().development) return;
-  const real = (world[KEY] ??= world.fetch);
-  world.fetch = async (input, init) => {
+  if (!world[KEY]) {
+    const all = (world[KEY] = { real: world.fetch, now: world.fetch });
+    world.fetch = (input, init) => all.now(input, init);
+  }
+  const { real } = world[KEY];
+  world[KEY].now = async (input, init) => {
     const request = input instanceof Request ? input : null;
     // What the app carries itself needs no connection.
     if (!watched || /^(asset|data|blob):/i.test(request?.url ?? String(input))) return real(input, init);
-    const stop: Stop = init?.signal === undefined ? request?.signal : init.signal;
+    const theirs = init?.signal === undefined ? request?.signal : init.signal;
+    const cut = new AbortController();
+    const stop = theirs ? AbortSignal.any([theirs, cut.signal]) : cut.signal;
     const mine = counts;
     const start = performance.now();
-    const cut = new AbortController();
+    let out: ReadableByteStreamController | undefined;
     let over = false;
     /** The one way out, however it ends. What the app has stopped itself is no failure. */
     const end = (how: "done" | "failed" | "left") => {
       if (over) return;
       over = true;
+      stop.removeEventListener("abort", broken);
       open.delete(cut);
       mine.waiting -= 1;
       if (how === "done") mine.slowest = Math.max(mine.slowest, performance.now() - start);
-      if (how === "failed" && !stop?.aborted) mine.failed += 1;
+      if (how === "failed" && !theirs?.aborted) mine.failed += 1;
     };
+    /** At once, also while nobody reads: what was taken in ahead is not handed out any more. */
+    const broken = () => (end("failed"), out?.error(stop.reason));
+    stop.addEventListener("abort", broken);
     mine.sent += 1;
     mine.waiting += 1;
     try {
@@ -131,26 +141,33 @@ export function emulateNetwork() {
         const size = await sizeOf(init?.body);
         for (let at = 0, since = performance.now(); at < size; at += PIECE) since = await carry(Math.min(size - at, PIECE), "up", stop, since);
       }
-      if (link === "offline") throw lost();
+      if (offline()) throw lost();
       // A write that has left is never cut off: the app would send it again, to a real server.
       if (/^(GET|HEAD)$/i.test(init?.method ?? request?.method ?? "GET")) open.add(cut);
-      const answer = await real(input, { ...init, signal: stop ? AbortSignal.any([stop, cut.signal]) : cut.signal });
+      // By name as well, for `...` leaves out what an object of a class inherits.
+      const answer = await real(input, { ...init, method: init?.method, headers: init?.headers, body: init?.body, redirect: init?.redirect, signal: stop });
+      if (answer.headers.get("content-type")?.startsWith("text/event-stream")) {
+        open.add(cut);
+        if (offline()) cut.abort(lost());
+      }
+      stop.throwIfAborted();
       if (!answer.body) return end("done"), answer;
-      if (answer.headers.get("content-type")?.startsWith("text/event-stream")) open.add(cut);
       const reader = answer.body.getReader();
-      const body = new ReadableStream<Uint8Array>(
+      const body = new ReadableStream(
         {
-          async pull(out) {
+          type: "bytes",
+          start: (to) => void (out = to),
+          async pull(to) {
             try {
               const { done, value } = await reader.read();
-              if (done) return end("done"), out.close();
+              if (done) return end("done"), to.close(), to.byobRequest?.respond(0);
               // The system hands over large pieces. Over a poor line they come bit by bit.
               for (let at = 0, since = performance.now(); at < value.length; at += PIECE) {
                 const rest = value.subarray(at);
-                if (!slow() && !cut.signal.aborted) return out.enqueue(rest);
+                if (!slow()) return to.enqueue(rest);
                 since = await carry(Math.min(rest.length, PIECE), "down", stop, since);
-                if (cut.signal.aborted) throw cut.signal.reason;
-                out.enqueue(rest.subarray(0, PIECE));
+                // A copy, for the stream takes the memory of what it gets.
+                to.enqueue(rest.slice(0, PIECE));
               }
             } catch (error) {
               end("failed");
@@ -160,7 +177,7 @@ export function emulateNetwork() {
           cancel: (why) => (end("left"), reader.cancel(why)),
         },
         // As much as NSH itself takes in ahead of the app.
-        { highWaterMark: 1 << 20, size: (piece) => piece.length },
+        { highWaterMark: 1 << 20 },
       );
       const { status, statusText, headers, url, redirected } = answer;
       return Object.defineProperties(new Response(body, { status, statusText, headers }), { url: { value: url }, redirected: { value: redirected } });
@@ -213,7 +230,7 @@ impl Machine {
 | Linux | `sched_setaffinity` for every thread in `/proc/self/task`, for 2 or 4 cores. Not tried here either |
 | iOS, Android, web | Nothing from inside. Leave `slow` out, and the panel has no such switch. Use an old phone, an emulator with few cores, or "CPU throttling" in the browser's developer tools |
 
-**An app without Rust of its own does not get any for this:** from then on everybody would need Rust to build it. Leave `slow` out. On a Mac hold the running app back from a terminal instead, `taskpolicy -b -p <pid>`, and set it free with `taskpolicy -B -p <pid>`. Its process is `nsh-macos-host`, and `pgrep -n nsh-macos-host` names the one that was started last. When the person wants the switch in the panel all the same, say what it costs and add it on a yes.
+**An app without Rust of its own does not get any for this:** from then on everybody would need Rust to build it. Do not hand `slow` over. On a Mac the running app is held back from a terminal instead, `taskpolicy -b -p <pid>`, and set free with `taskpolicy -B -p <pid>`. The process is the `nsh-macos-host` that the `nsh` of this very run has started, `pgrep -P <pid of that nsh> nsh-macos-host`; by its name alone it may be another app's. When the person wants the switch in the panel all the same, say what it costs and add it on a yes.
 
 **The graphics chip cannot be made weaker**, neither here nor from outside. NSH's own monitor shows what share of it the app uses on a Mac: `nsh run --target macos --fps`.
 
@@ -221,7 +238,8 @@ impl Machine {
 
 - **It is in nobody's way.** An `Overlay` without `anchor`, at the bottom right, at most 320 wide. It has no `onPressOutside` and no `onCancel`: a press beside it and the Escape key belong to the app. It is no higher than the window and scrolls inside. It folds into a pill with the name of the case, and starts folded in a window below 1024 or with text above 130 %, where it would lie on the app's own buttons.
 - **Two choices that go together:** the connection (Normal, Slow 4G, Slow 3G, Offline) and, where there is `slow`, a switch for the weak machine. Its state is what `slow` gave back, not what was pressed: on `false` it stays off and says that this system cannot do it.
-- **Every case keeps its figures.** With each change they begin anew (`countAgain()`); `late` and `dropped` leave out the first second, which belongs to the change itself. The last ones of each case stay in a list until the app is closed, Normal first, and Normal again as a row of its own. That is what the panel is for: one app, one build, one machine, with and without.
+- **Every case keeps its figures.** With each change they begin anew: `countAgain()`, and `setFpsEnabled(false)` and `true` right after each other. `late` leaves out the first second, which belongs to the change itself. Pressing the case that is on begins them anew, too. What a case ended with goes to the end of a list, by the order in which they were taken and not by name: Normal is taken twice, and both stay. The list is kept outside the component, until the app is closed. That is what the panel is for: one app, one build, one machine, with and without.
+- **Figures to compare, no sentence to read.** Each has a row of its own: its name, the value now, and beside it the one of the first Normal. In the list a case shows only what the table of cases tells to look at.
 - **Nothing stays behind.** Only on or off is stored, never what is emulated. `slow?.(false)` and `setLink("normal")` are called at three moments: when `PerformancePanel` is made, also while it is off, for a hot reload keeps the app running and with it whatever held it back; each time the panel is switched off; and in `cleanup`.
 - **It shows numbers alone,** no address, no header and no content of a request. They would end up in a screenshot.
 
@@ -229,7 +247,7 @@ impl Machine {
 |---|---|
 | `speed` | The best of five runs of one short loop, about a quarter of a millisecond, as a share of the best at Normal. It proves that the weak machine took hold |
 | `late` | How much later than it should a timer of 100 ms came, at worst: so long may a press wait for the app's code |
-| `dropped`, `memory` | `perfStats()`, once `setFpsEnabled(true)` was called, with `setFpsMode("hidden")` so that NSH's own panel stays away. Leave the monitor on when it was on before. `null` is "–" and not 0. Its `fps` counts only frames in which something changed: low at rest is no fault, so do not show it as one |
+| `dropped`, `memory` | `perfStats()`, once `setFpsEnabled(true)` was called, with `setFpsMode("hidden")` so that NSH's own panel stays away. Leave the monitor on when it was on before. `null` is "–" and not 0. `dropped` is the share among the last 120 frames that were drawn, however long ago: without the monitor off and on again a case would show the frames of the one before. Its `fps` counts only frames in which something changed: low at rest is no fault, so do not show it as one |
 | `slowest`, `sent`, `waiting`, `failed` | `requests()`, once a second. `waiting` counts what has not come in to its end yet. A request the app stops itself is not a failed one |
 
 ## The cases, and what each has to show
@@ -258,12 +276,21 @@ With them the step `fit` measures the panel, too. Look at it once in a screensho
 
 ## At the end: go through the cases once
 
-Do it yourself, hidden, with steps from standard input:
+Every row of the table, the last one too. Do it yourself, hidden, with steps from standard input, on a platform that the app is for and this machine can run:
 
 ```sh
-echo '<steps>' | <toolchain.path> test <entry> --target macos --headless
+echo '<steps>' | <toolchain.path> test <entry> --target <platform> --headless
 ```
 
-The steps are those of a test (`app.press`, `app.scroll`, `app.wait(ms)`, `app.texts("id:…")`): switch the panel on in Settings, take each case, wait a second, do the same in it, wait until `waiting` is 0 and read the figures. Two things differ from a test: the app is on the **real network**, so use a test server or a test account, and leave out saving where there is none. And what is emulated ends with the run.
+The steps are those of a test (`app.press`, `app.scroll`, `app.wait(ms)`, `app.texts("id:…")`): switch the panel on in Settings, take each case, wait a second, do the same in it, wait until `waiting` is 0 and read the figures. Wait for half a minute at most: a stream that stays open never gets to 0. Two things differ from a test: the app is on the **real network**, so use a test server or a test account, and leave out saving where there is none. And what is emulated ends with the run.
+
+On a Mac an app without `slow` goes through the weak machine as well, in a run of its own. It is held back from outside while the steps wait:
+
+```sh
+echo '<steps>' | <toolchain.path> test <entry> --target macos --headless &
+sleep 15; taskpolicy -b -p "$(pgrep -P $! nsh-macos-host)"; wait
+```
+
+Its steps switch the panel on, stay at Normal for twenty seconds, press Normal again, and then do the same as in every case. `speed` well below 100 % shows that it took hold.
 
 Mend what does not hold, then run `verify --phase after --lease <lease>` until it is `clean`. Tell the person in their words how the app does in each case, the figures beside it, and what could not be tried. Do not say that a system holds that you have not measured on.

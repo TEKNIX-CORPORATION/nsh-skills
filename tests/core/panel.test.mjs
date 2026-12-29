@@ -98,6 +98,21 @@ test("a hot reload does not hold a request back twice", { skip }, async () => {
   assert.equal(sent.length, 1);
 });
 
+test("whoever took hold of fetch at the start follows the panel after a hot reload too", { skip }, async () => {
+  const { world, load } = app({ answer: () => new Response("x") });
+  const before = load();
+  const library = world.fetch;
+  before.watchRequests(true);
+  before.setLink("offline");
+  await assert.rejects(library(URL_), OFFLINE);
+  const after = load();
+  after.watchRequests(true);
+  assert.equal(await (await library(URL_)).text(), "x");
+  assert.equal(after.requests().sent, 1);
+  after.setLink("offline");
+  await assert.rejects(library(URL_), OFFLINE);
+});
+
 test("what the app carries itself is read without a connection", { skip }, async () => {
   const { world, sent, load } = app({ answer: () => new Response("x") });
   const part = load();
@@ -257,6 +272,43 @@ test("an answer that nobody reads, or not to its end, does not wait for ever", {
   assert.deepEqual([why, part.requests().waiting, part.requests().failed], ["enough", 0, 0]);
 });
 
+test("a request ends at once though nobody reads on, and what was taken in ahead is gone", { skip }, async () => {
+  for (const [how, failed] of [[(part) => part.setLink("offline"), 1], [(_, stop) => stop.abort(new TypeError("Network request failed: left")), 0]]) {
+    // More than is ever taken in ahead: the line stands still with a full store.
+    const { world, load } = app({ answer: () => new Response(new ReadableStream({ pull: (out) => out.enqueue(new Uint8Array(100_000)) })) });
+    const part = load();
+    part.watchRequests(true);
+    const stop = new AbortController();
+    const reader = (await world.fetch(URL_, { signal: stop.signal })).body.getReader();
+    await reader.read();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(part.requests().waiting, 1);
+    how(part, stop);
+    assert.deepEqual([part.requests().waiting, part.requests().failed], [0, failed]);
+    await assert.rejects(reader.read(), OFFLINE);
+  }
+});
+
+test("a body is read into memory of the app's own as well", { skip }, async () => {
+  for (const link of ["normal", "slow-3g"]) {
+    const { world, time, load } = app();
+    const part = load();
+    part.watchRequests(true);
+    part.setLink(link);
+    const read = async () => {
+      const reader = (await world.fetch(URL_)).body.getReader({ mode: "byob" });
+      for (let sum = 0, memory = new ArrayBuffer(70_000); ; ) {
+        const { done, value } = await reader.read(new Uint8Array(memory));
+        if (done) return sum;
+        sum += value.length;
+        memory = value.buffer;
+      }
+    };
+    assert.equal(await time.over(read()), BIG, link);
+    assert.equal(part.requests().waiting, 0);
+  }
+});
+
 test("an answer that breaks off is one failure, whatever comes after", { skip }, async () => {
   const broken = new TypeError("Network request failed: connection reset");
   let pieces = 0;
@@ -264,8 +316,10 @@ test("an answer that breaks off is one failure, whatever comes after", { skip },
   const part = load();
   part.watchRequests(true);
   await assert.rejects(time.over(bytesOf(world.fetch(URL_))), (error) => error === broken);
-  part.setLink("offline");
-  assert.deepEqual(part.requests(), { sent: 1, waiting: 0, failed: 1, slowest: 0 });
+  for (const link of ["normal", "offline"]) {
+    part.setLink(link);
+    assert.deepEqual(part.requests(), { sent: 1, waiting: 0, failed: 1, slowest: 0 }, link);
+  }
 });
 
 test("a change takes hold in every phase of a request", { skip }, async () => {
@@ -341,6 +395,34 @@ test("a stream that stays open ends when the connection does, also one that was 
     await assert.rejects(time.over(listen()), OFFLINE);
     assert.deepEqual([heard, part.requests().failed], [9, 1]);
   }
+});
+
+test("such a stream does not begin either when the connection went while the server thought about it", { skip }, async () => {
+  let answered;
+  const { world, sent, load } = app({ answer: () => new Promise((resolve) => (answered = resolve)) });
+  const part = load();
+  part.watchRequests(true);
+  const listening = world.fetch(URL_, { method: "POST", body: "{}" });
+  await new Promise(setImmediate);
+  part.setLink("offline");
+  answered(new Response("data: 1\n\n", { headers: { "content-type": "text/event-stream" } }));
+  await assert.rejects(listening, OFFLINE);
+  assert.deepEqual([part.requests().waiting, part.requests().failed, sent[0].init.signal.aborted], [0, 1, true]);
+});
+
+test("a request goes out as it was meant, also from an object of a class", { skip }, async () => {
+  class Post {
+    get method() { return "POST"; }
+    get body() { return "saved"; }
+    get headers() { return { "x-page": "2" }; }
+  }
+  const { world, sent, load } = app({ answer: () => new Response("x") });
+  load().watchRequests(true);
+  await world.fetch(URL_, new Post());
+  await world.fetch(URL_, Object.freeze({ method: "PUT", keepalive: true }));
+  await world.fetch(new Request(URL_, { method: "DELETE" }));
+  const [post, put, gone] = sent.map(({ init }) => init);
+  assert.deepEqual([post.method, post.body, post.headers["x-page"], put.method, put.keepalive, gone.method], ["POST", "saved", "2", "PUT", true, undefined]);
 });
 
 test("an answer keeps what the app reads from it", { skip }, async () => {

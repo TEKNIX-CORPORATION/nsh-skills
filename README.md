@@ -61,7 +61,7 @@ Node 18 or newer. NSH is installed when it is missing. New libraries are looked 
 npm test
 ```
 
-No package has to be installed. Decisions are in `skills/nsh-app/scripts/core`, which knows no vendor, runs nothing and reads no file; everything outside is an adapter with a fake that passes the same tests.
+Take Node 22.13 or newer for it: the older ones cannot run the TypeScript that the guides hand to agents, and leave those tests out. No package has to be installed. Decisions are in `skills/nsh-app/scripts/core`, which knows no vendor, runs nothing and reads no file; everything outside is an adapter with a fake that passes the same tests.
 
 ## License
 
