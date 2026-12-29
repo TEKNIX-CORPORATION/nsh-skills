@@ -243,5 +243,7 @@ test("the performance panel is a new app's last step, and each of its cases says
     assert.ok(rest.length === 2 && rest.every((cell) => cell.length > 10), title);
   }
   // What must not be read past: who gets it, what it costs, and what it does not do.
+  // What the table names is said to do something: nobody can write a part that is only a name.
+  for (const name of ["startPerformance()", "PerformanceRow", "PerformancePanel"]) assert.ok(page.includes(`\n- \`${name}\` `), name);
   for (const words of ["only a development build has it", "An app without Rust of its own does not get any for this", "The graphics chip cannot be made weaker", "Nothing stays behind", "real network"]) assert.ok(page.includes(words), words);
 });

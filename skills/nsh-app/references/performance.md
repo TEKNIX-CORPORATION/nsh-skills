@@ -16,7 +16,7 @@ When the person does not want it, it stays out. It is a piece of work of its own
 
 ## Where it goes
 
-Ask first with `catalog --target <app> --needs "PerformancePanel"`. Written once it is kept for the next app, and then only the last three rows are left to do.
+Ask first with `catalog --target <app> --needs "PerformancePanel"`. Written once it is kept for the next app, and then only the last four rows are left to do.
 
 | Place | What |
 |---|---|
@@ -24,9 +24,14 @@ Ask first with `catalog --target <app> --needs "PerformancePanel"`. Written once
 | `src/ui/performance/performance-panel.tsx` | `startPerformance()`, `PerformanceRow` and `PerformancePanel`. They know nothing of the app; what is the app's own comes in as a prop |
 | `ext/<name>/src/lib.rs` | `Machine.slow`, only where the app has Rust of its own |
 | A file that the entry imports before all others | `startPerformance()`: a library that takes hold of `fetch` while it loads is too early otherwise |
-| Settings, and the root | `<PerformanceRow />` as the last row; `<PerformancePanel slow={Machine.slow} />` last inside `AppRoot`, in the main window only |
+| Settings | `<PerformanceRow />` as the last row, with no heading of the app's above it: in what people get there is nothing below that |
+| The root | `<PerformancePanel slow={Machine.slow} />`, always there, last inside `AppRoot`, in the main window only. Without Rust of the app's own there is no `slow` |
 
-All three ask `appInfo().development` themselves and do nothing without it: no row, no panel, nothing read from `Storage`, `fetch` left alone. An app without Settings gets a page with this one row, in development builds only, opened from where its other choices are, such as its menu.
+- `startPerformance()` calls `emulateNetwork()` and reads from `Storage` whether the panel was on.
+- `PerformanceRow` is a row with a switch, which changes that and stores it.
+- `PerformancePanel` sets everything back to normal when it is made, on or not, and draws the overlay while it is on.
+
+All three ask `appInfo().development` themselves, first of all, and do nothing without it: no row, no panel, nothing read from `Storage`, `fetch` left alone. An app without Settings gets a page with this one row, in development builds only, opened from where its other choices are, such as its menu.
 
 ## The connection
 
@@ -77,19 +82,21 @@ const wait = (ms: number, stop: Stop) =>
   });
 
 const PIECE = 5_000;
-/** All requests share one line: what comes at the same time waits its turn. */
-async function carry(bytes: number, way: "down" | "up", stop: Stop) {
-  for (let left = bytes; left > 0 && slow(); left -= PIECE) {
-    free[way] = Math.max(free[way], performance.now()) + (Math.min(left, PIECE) / slow()![way]) * 1000;
-    await wait(free[way] - performance.now(), stop);
-  }
+/**
+ * All requests share one line: what comes at the same time waits its turn.
+ * `since` is when the piece before was through. By that, what a timer comes late is caught up.
+ */
+async function carry(bytes: number, way: "down" | "up", stop: Stop, since: number) {
+  const speed = slow()?.[way];
+  if (!speed) return since;
+  const due = Math.max(free[way], since) + (bytes / speed) * 1000;
+  free[way] = due;
+  if (due > performance.now()) await wait(due - performance.now(), stop);
+  return due;
 }
 
-async function sizeOf(input: string | URL | Request, init?: RequestInit) {
-  if (init?.body instanceof ReadableStream) return 0;
-  const body = init?.body != null ? new Response(init.body) : input instanceof Request ? input.clone() : null;
-  return body ? (await body.arrayBuffer()).byteLength : 0;
-}
+/** Of a stream, and of what is inside a `Request`, nobody can tell before it is sent. */
+const sizeOf = async (body: RequestInit["body"]) => (body == null || body instanceof ReadableStream ? 0 : (await new Response(body).arrayBuffer()).byteLength);
 
 const KEY = Symbol.for("performance-panel.fetch");
 const world = globalThis as unknown as { fetch: typeof fetch; [KEY]?: typeof fetch };
@@ -100,58 +107,74 @@ export function emulateNetwork() {
   const real = (world[KEY] ??= world.fetch);
   world.fetch = async (input, init) => {
     const request = input instanceof Request ? input : null;
-    if (!watched || !/^https?:/i.test(request?.url ?? String(input))) return real(input, init);
-    const stop: Stop = init?.signal ?? request?.signal;
+    // What the app carries itself needs no connection.
+    if (!watched || /^(asset|data|blob):/i.test(request?.url ?? String(input))) return real(input, init);
+    const stop: Stop = init?.signal === undefined ? request?.signal : init.signal;
     const mine = counts;
     const start = performance.now();
     const cut = new AbortController();
-    const done = () => (open.delete(cut), (mine.slowest = Math.max(mine.slowest, performance.now() - start)));
-    const failed = (error: unknown) => (open.delete(cut), stop?.aborted || (mine.failed += 1), error);
+    let over = false;
+    /** The one way out, however it ends. What the app has stopped itself is no failure. */
+    const end = (how: "done" | "failed" | "left") => {
+      if (over) return;
+      over = true;
+      open.delete(cut);
+      mine.waiting -= 1;
+      if (how === "done") mine.slowest = Math.max(mine.slowest, performance.now() - start);
+      if (how === "failed" && !stop?.aborted) mine.failed += 1;
+    };
     mine.sent += 1;
     mine.waiting += 1;
     try {
       if (slow()) {
         await wait(slow()!.latency, stop);
-        await carry(await sizeOf(input, init), "up", stop);
+        const size = await sizeOf(init?.body);
+        for (let at = 0, since = performance.now(); at < size; at += PIECE) since = await carry(Math.min(size - at, PIECE), "up", stop, since);
       }
       if (link === "offline") throw lost();
       // A write that has left is never cut off: the app would send it again, to a real server.
       if (/^(GET|HEAD)$/i.test(init?.method ?? request?.method ?? "GET")) open.add(cut);
       const answer = await real(input, { ...init, signal: stop ? AbortSignal.any([stop, cut.signal]) : cut.signal });
-      if (!answer.body) return done(), answer;
+      if (!answer.body) return end("done"), answer;
       if (answer.headers.get("content-type")?.startsWith("text/event-stream")) open.add(cut);
-      const body = answer.body.pipeThrough(
-        new TransformStream<Uint8Array, Uint8Array>({
-          async transform(chunk, out) {
-            // The system hands over large pieces. Over a poor line they come bit by bit.
-            for (let at = 0; at < chunk.length; at += PIECE) {
-              if (cut.signal.aborted) throw cut.signal.reason;
-              if (!slow()) return out.enqueue(chunk.subarray(at));
-              const piece = chunk.subarray(at, at + PIECE);
-              await carry(piece.length, "down", stop);
-              if (cut.signal.aborted) throw cut.signal.reason;
-              out.enqueue(piece);
+      const reader = answer.body.getReader();
+      const body = new ReadableStream<Uint8Array>(
+        {
+          async pull(out) {
+            try {
+              const { done, value } = await reader.read();
+              if (done) return end("done"), out.close();
+              // The system hands over large pieces. Over a poor line they come bit by bit.
+              for (let at = 0, since = performance.now(); at < value.length; at += PIECE) {
+                const rest = value.subarray(at);
+                if (!slow() && !cut.signal.aborted) return out.enqueue(rest);
+                since = await carry(Math.min(rest.length, PIECE), "down", stop, since);
+                if (cut.signal.aborted) throw cut.signal.reason;
+                out.enqueue(rest.subarray(0, PIECE));
+              }
+            } catch (error) {
+              end("failed");
+              throw error;
             }
           },
-          flush: () => void done(),
-          cancel: () => void open.delete(cut),
-        }),
+          cancel: (why) => (end("left"), reader.cancel(why)),
+        },
+        // As much as NSH itself takes in ahead of the app.
+        { highWaterMark: 1 << 20, size: (piece) => piece.length },
       );
-      cut.signal.addEventListener("abort", () => failed(null), { once: true });
       const { status, statusText, headers, url, redirected } = answer;
       return Object.defineProperties(new Response(body, { status, statusText, headers }), { url: { value: url }, redirected: { value: redirected } });
     } catch (error) {
-      throw failed(error);
-    } finally {
-      mine.waiting -= 1;
+      end("failed");
+      throw error;
     }
   };
 }
 ```
 
-- It is watched only while the panel is on. Otherwise requests go straight through, and so they do in the app's tests.
+- Call `watchRequests(true)` when the panel comes on, and `false` when it goes. Without it requests go straight through, and so they do in the app's tests.
 - It never sends anything twice, and a write goes out once or not at all.
-- **Not held back:** pictures and video from the network, `WebSocket`, web views, and what the app's Rust sends. `network().online` goes on telling the truth. When most of the app's traffic is of that kind, say so. For Rust, let its one function that sends requests wait with `timer(…)` by a level the panel hands over as another prop.
+- **Not held back:** pictures and video from the network, `WebSocket`, web views, and what the app's Rust sends. `network().online` goes on telling the truth. When most of the app's traffic is of that kind, say so. For Rust, let its one function that sends requests wait (`timer(delay).await`) by a level that the panel hands over as another prop.
 
 ## The machine
 
@@ -196,10 +219,10 @@ impl Machine {
 
 ## The panel
 
-- **It is in nobody's way.** An `Overlay` without `anchor`, at the bottom right, at most 320 wide. It has no `onPressOutside` and no `onCancel`: a press beside it and the Escape key belong to the app. It folds into a pill with the name of the case, and starts folded in a window below 1024, where it would lie on the app's own buttons.
+- **It is in nobody's way.** An `Overlay` without `anchor`, at the bottom right, at most 320 wide. It has no `onPressOutside` and no `onCancel`: a press beside it and the Escape key belong to the app. It is no higher than the window and scrolls inside. It folds into a pill with the name of the case, and starts folded in a window below 1024 or with text above 130 %, where it would lie on the app's own buttons.
 - **Two choices that go together:** the connection (Normal, Slow 4G, Slow 3G, Offline) and, where there is `slow`, a switch for the weak machine. Its state is what `slow` gave back, not what was pressed: on `false` it stays off and says that this system cannot do it.
-- **Every case keeps its figures.** With each change they begin anew, a second later so that the change itself is not measured. The last ones of each case stay in a list, Normal first, until the app is closed. That is what the panel is for: one app, one build, one machine, with and without.
-- **Nothing stays behind.** Only on or off is stored, never what is emulated. When the panel appears and when it goes, it calls `slow?.(false)`, `setLink("normal")` and `watchRequests` for on or off; a hot reload keeps the app running, and with it whatever held it back.
+- **Every case keeps its figures.** With each change they begin anew (`countAgain()`); `late` and `dropped` leave out the first second, which belongs to the change itself. The last ones of each case stay in a list until the app is closed, Normal first, and Normal again as a row of its own. That is what the panel is for: one app, one build, one machine, with and without.
+- **Nothing stays behind.** Only on or off is stored, never what is emulated. `slow?.(false)` and `setLink("normal")` are called at three moments: when `PerformancePanel` is made, also while it is off, for a hot reload keeps the app running and with it whatever held it back; each time the panel is switched off; and in `cleanup`.
 - **It shows numbers alone,** no address, no header and no content of a request. They would end up in a screenshot.
 
 | Figure | Where it comes from |
@@ -207,7 +230,7 @@ impl Machine {
 | `speed` | The best of five runs of one short loop, about a quarter of a millisecond, as a share of the best at Normal. It proves that the weak machine took hold |
 | `late` | How much later than it should a timer of 100 ms came, at worst: so long may a press wait for the app's code |
 | `dropped`, `memory` | `perfStats()`, once `setFpsEnabled(true)` was called, with `setFpsMode("hidden")` so that NSH's own panel stays away. Leave the monitor on when it was on before. `null` is "–" and not 0. Its `fps` counts only frames in which something changed: low at rest is no fault, so do not show it as one |
-| `slowest`, `sent`, `waiting`, `failed` | `requests()`, once a second. A request the app cancels itself is not a failed one |
+| `slowest`, `sent`, `waiting`, `failed` | `requests()`, once a second. `waiting` counts what has not come in to its end yet. A request the app stops itself is not a failed one |
 
 ## The cases, and what each has to show
 
@@ -241,6 +264,6 @@ Do it yourself, hidden, with steps from standard input:
 echo '<steps>' | <toolchain.path> test <entry> --target macos --headless
 ```
 
-The steps are those of a test (`app.press`, `app.scroll`, `app.wait(ms)`, `app.texts("id:…")`): switch the panel on in Settings, take each case, do the same in it, wait two seconds and read the figures. Two things differ from a test: the app is on the **real network**, so use a test server or a test account, and leave out saving where there is none. And what is emulated ends with the run.
+The steps are those of a test (`app.press`, `app.scroll`, `app.wait(ms)`, `app.texts("id:…")`): switch the panel on in Settings, take each case, wait a second, do the same in it, wait until `waiting` is 0 and read the figures. Two things differ from a test: the app is on the **real network**, so use a test server or a test account, and leave out saving where there is none. And what is emulated ends with the run.
 
 Mend what does not hold, then run `verify --phase after --lease <lease>` until it is `clean`. Tell the person in their words how the app does in each case, the figures beside it, and what could not be tried. Do not say that a system holds that you have not measured on.

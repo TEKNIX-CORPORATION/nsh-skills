@@ -9,8 +9,8 @@ const [, typed] = /```ts\n([\s\S]*?)```/.exec(page);
 const strip = nodeModule.stripTypeScriptTypes;
 const skip = strip && AbortSignal.any ? false : "this Node cannot run TypeScript";
 
-/** Time that only passes when everybody waits for it. */
-function clock() {
+/** Time that only passes when everybody waits for it. Every timer comes `late` by that much, as on a busy machine. */
+function clock(late = 0) {
   const timers = new Map();
   let now = 0;
   let last = 0;
@@ -32,7 +32,7 @@ function clock() {
         if (done) return promise;
         const [id, next] = [...timers].sort(([, a], [, b]) => a.at - b.at)[0] ?? assert.fail("it waits for nothing");
         timers.delete(id);
-        now = next.at;
+        now = Math.max(now, next.at + late);
         next.run();
       }
       assert.fail("it does not come to an end");
@@ -44,8 +44,8 @@ const BIG = 360_000;
 const bytesOf = async (answer) => (await (await answer).arrayBuffer()).byteLength;
 
 /** One app that runs: `load` is its start, and a second one what a hot reload does to it. */
-function app({ development = true, answer = () => new Response(new Uint8Array(BIG)) } = {}) {
-  const time = clock();
+function app({ development = true, late = 0, answer = () => new Response(new Uint8Array(BIG)) } = {}) {
+  const time = clock(late);
   const sent = [];
   const world = {
     fetch: async (input, init) => {
@@ -65,6 +65,8 @@ function app({ development = true, answer = () => new Response(new Uint8Array(BI
   return { world, real, sent, time, load };
 }
 const at = (time, ms, run) => time.setTimeout(run, ms);
+/** What the panel shows at these moments, beginning with the first request. */
+const look = (time, part, moments) => moments.map((ms) => new Promise((resolve) => at(time, ms, () => resolve(part.requests().waiting))));
 const OFFLINE = { name: "TypeError", message: /^Network request failed:/ };
 const URL_ = "https://api.example.com/items";
 
@@ -103,8 +105,7 @@ test("what the app carries itself is read without a connection", { skip }, async
   part.setLink("offline");
   for (const url of ["asset:/words.json", "data:text/plain,x", "blob:x", new URL("asset:/a")]) assert.equal(await (await world.fetch(url)).text(), "x");
   assert.equal(sent.length, 4);
-  await assert.rejects(world.fetch(new URL(URL_)), OFFLINE);
-  await assert.rejects(world.fetch(new Request(URL_)), OFFLINE);
+  for (const input of [new URL(URL_), new Request(URL_), "/items", "items"]) await assert.rejects(world.fetch(input), OFFLINE, String(input));
   assert.equal(sent.length, 4);
 });
 
@@ -119,6 +120,16 @@ test("three downloads at once share one line", { skip }, async () => {
   const { slowest, ...rest } = part.requests();
   for (const ms of [time.performance.now(), slowest]) assert.ok(Math.abs(ms - 6562.5) < 1, String(ms));
   assert.deepEqual(rest, { sent: 3, waiting: 0, failed: 0 });
+});
+
+test("timers that come late do not slow the line down any further", { skip }, async () => {
+  const { world, time, load } = app({ late: 40 });
+  const part = load();
+  part.watchRequests(true);
+  part.setLink("slow-4g");
+  await time.over(bytesOf(world.fetch(URL_)));
+  // 72 pieces of 28 ms each, with 40 ms on top of every single one, would take 4.9 seconds.
+  assert.ok(time.performance.now() >= 2562 && time.performance.now() < 2700, String(time.performance.now()));
 });
 
 test("the app sees a download come in bit by bit, though the system hands it over at once", { skip }, async () => {
@@ -138,7 +149,7 @@ test("the app sees a download come in bit by bit, though the system hands it ove
 test("what is sent takes its time too, however it is handed over", { skip }, async () => {
   const form = new FormData();
   form.append("photo", new Blob([new Uint8Array(84_375)]), "a.jpg");
-  const ways = [[URL_, { method: "POST", body: "x".repeat(84_375) }], [URL_, { method: "POST", body: new Uint8Array(84_375) }], [new Request(URL_, { method: "POST", body: "x".repeat(84_375) })], [URL_, { method: "POST", body: form }]];
+  const ways = [[URL_, { method: "POST", body: "x".repeat(84_375) }], [URL_, { method: "POST", body: new Uint8Array(84_375) }], [URL_, { method: "POST", body: form }]];
   for (const [input, init] of ways) {
     const { world, sent, time, load } = app({ answer: () => new Response(null, { status: 201 }) });
     const part = load();
@@ -147,6 +158,22 @@ test("what is sent takes its time too, however it is handed over", { skip }, asy
     await time.over(world.fetch(input, init));
     assert.ok(time.performance.now() >= 1562 && time.performance.now() < 1580, String(time.performance.now()));
     assert.equal(sent.length, 1);
+  }
+});
+
+test("a body that nobody can measure goes out untouched, and without waiting for its end", { skip }, async () => {
+  const endless = () => new ReadableStream({ start: (out) => out.enqueue(new Uint8Array(10)) });
+  const init = { method: "POST", duplex: "half" };
+  for (const make of [() => [new Request(URL_, { ...init, body: endless() })], () => [URL_, { ...init, body: endless() }]]) {
+    const { world, sent, time, load } = app({ answer: () => new Response(null, { status: 201 }) });
+    const part = load();
+    part.watchRequests(true);
+    part.setLink("slow-4g");
+    const [input, given] = make();
+    assert.equal((await time.over(world.fetch(input, given))).status, 201);
+    assert.equal(time.performance.now(), 562.5);
+    const body = given?.body ?? input.body;
+    assert.deepEqual([sent.length, body.locked, input.bodyUsed ?? false], [1, false, false]);
   }
 });
 
@@ -163,6 +190,82 @@ test("a request that is given up before it leaves is never sent, and is no failu
     assert.deepEqual(part.requests(), { sent: 1, waiting: 0, failed: 0, slowest: 0 });
     assert.equal(time.waiting, 0, "no timer is left");
   }
+});
+
+test("a request that is given up later is no failure either, and nothing of it stays", { skip }, async () => {
+  // While the server thinks about it, and while the answer comes in.
+  for (const [answer, moment] of [[() => new Promise(() => {}), 2100], [undefined, 2500]]) {
+    const { world, time, load } = app({ answer });
+    const part = load();
+    part.watchRequests(true);
+    part.setLink("slow-3g");
+    const stop = new AbortController();
+    at(time, moment, () => stop.abort(new Error("left the screen")));
+    await assert.rejects(time.over(bytesOf(world.fetch(URL_, { signal: stop.signal }))), /left the screen/);
+    assert.equal(time.performance.now(), moment);
+    part.setLink("offline");
+    assert.deepEqual(part.requests(), { sent: 1, waiting: 0, failed: 0, slowest: 0 });
+    assert.equal(time.waiting, 0, "no timer is left");
+  }
+});
+
+test("`signal: null` takes the signal of a Request away, as it does in fetch itself", { skip }, async () => {
+  const { world, time, load } = app({ answer: () => new Response("x") });
+  const part = load();
+  part.watchRequests(true);
+  part.setLink("slow-3g");
+  const stop = new AbortController();
+  at(time, 100, () => stop.abort());
+  const answer = await time.over(world.fetch(new Request(URL_, { signal: stop.signal }), { signal: null }));
+  assert.equal(await time.over(answer.text()), "x");
+});
+
+test("a request waits until its answer is in to the end", { skip }, async () => {
+  const { world, sent, time, load } = app({ answer: (_, __, clocked) => new Promise((resolve) => clocked.setTimeout(() => resolve(new Response(new Uint8Array(BIG))), 1000)) });
+  const part = load();
+  part.watchRequests(true);
+  part.setLink("slow-3g");
+  // It leaves at 2000, the server answers at 3000, and the last byte is there at 10,200.
+  const seen = look(time, part, [1000, 2500, 3500, 10_000, 10_300]);
+  world.fetch(URL_).then(bytesOf);
+  assert.deepEqual(await time.over(Promise.all(seen)), [1, 1, 1, 1, 0]);
+  assert.ok(Math.abs(part.requests().slowest - 10_200) < 2, String(part.requests().slowest));
+  part.setLink("offline");
+  assert.equal(sent[0].init.signal.aborted, false, "what is over is not kept to be cut off");
+});
+
+test("an answer that nobody reads, or not to its end, does not wait for ever", { skip }, async () => {
+  const unread = app({ answer: () => new Response("saved") });
+  const first = unread.load();
+  first.watchRequests(true);
+  first.setLink("slow-3g");
+  const seen = look(unread.time, first, [1000, 3000]);
+  void unread.world.fetch(URL_, { method: "POST", body: "x" });
+  assert.deepEqual(await unread.time.over(Promise.all(seen)), [1, 0]);
+  let why;
+  const { world, time, load } = app({ answer: () => new Response(new ReadableStream({ pull: (out) => out.enqueue(new Uint8Array(20_000)), cancel: (reason) => void (why = reason) })) });
+  const part = load();
+  part.watchRequests(true);
+  part.setLink("slow-3g");
+  const reader = (await time.over(world.fetch(URL_))).body.getReader();
+  await time.over(reader.read());
+  assert.equal(part.requests().waiting, 1);
+  // The next piece is on its way at this moment, and comes after the end.
+  await time.over(reader.cancel("enough"));
+  part.setLink("offline");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual([why, part.requests().waiting, part.requests().failed], ["enough", 0, 0]);
+});
+
+test("an answer that breaks off is one failure, whatever comes after", { skip }, async () => {
+  const broken = new TypeError("Network request failed: connection reset");
+  let pieces = 0;
+  const { world, time, load } = app({ answer: () => new Response(new ReadableStream({ pull: (out) => ((pieces += 1) > 2 ? out.error(broken) : out.enqueue(new Uint8Array(20_000))) })) });
+  const part = load();
+  part.watchRequests(true);
+  await assert.rejects(time.over(bytesOf(world.fetch(URL_))), (error) => error === broken);
+  part.setLink("offline");
+  assert.deepEqual(part.requests(), { sent: 1, waiting: 0, failed: 1, slowest: 0 });
 });
 
 test("a change takes hold in every phase of a request", { skip }, async () => {

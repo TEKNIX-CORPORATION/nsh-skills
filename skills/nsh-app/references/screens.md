@@ -12,7 +12,7 @@ Work through them in order. Each one has a result the next one needs.
 4. **Build the hardest screen first.** It shows which blocks are missing. Run `verify --phase after --lease <lease>` until it is `clean`. That ends the lease, so run `verify --phase before` again and use the new one from here on: it notes this state, and holds NSH still for the screens to come.
 5. **Build the others.** A screen that needs a new block gets it in the shared folder first. Run `verify --phase after --only audit --lease <lease>` after each screen until it is `step_clean`, and at the end the whole `verify --phase after --lease <lease>` until it is `clean`.
 6. **Look for repeats once more** over the whole app. `repeated_block` names both places.
-7. **The performance panel comes last**, in a new app: `references/performance.md`. It needs a row in Settings, so count that among the screens in step 1.
+7. **The performance panel comes last**, in a new app: `references/performance.md`. It is a row in the Settings the app has, and adds no screen that people get to see.
 
 ```markdown
 | Element | Screens | Source | Notes |
