@@ -61,7 +61,7 @@ Copies you worked in are kept for 7 days after the repair, or your turn there, h
 | `undone`, `nothing_to_undo`, `changed_since` | `--undo` is done; there is nothing to undo; `files` were edited after the repair, so nothing was touched | Say so |
 | `repair_open`, `nothing_open`, `settled` | `--undo` while a repair is still being edited: use `--give-up`; no repair is open; the conflict is settled | Go on |
 | `leads_outside`, `submodule_missing`, `too_large`, `unreadable`, `no_room`, `denied`, as the code itself | No copy could be made to go on in | With your own turn: it is still yours, and so are your edits. Put right what the table below says, then call again with the same turn. With `--force`: the one before still has its turn. Say why and leave it alone |
-| `fix_manifest`, `no_toolchain`, `nothing_to_do`, `state_unwritable`, `worker_lost`, `internal_error`, `bad_request` | It could not begin or go on. A turn you had is still yours | `no_toolchain` and `worker_lost`: the same command again, once. Otherwise say so once and go on without a repair |
+| `fix_manifest`, `no_toolchain`, `nothing_to_do`, `state_unwritable`, `worker_lost`, `internal_error`, `bad_request` | It could not begin or go on. A turn you had is still yours | `no_toolchain` and `worker_lost`: the same command again, once. `state_unwritable`: ask for permission, as `SKILL.md` says at its top. Otherwise say so once and go on without a repair |
 
 | `reason` | In words |
 |---|---|

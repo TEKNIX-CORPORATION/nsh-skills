@@ -21,11 +21,13 @@ function byFile(findings) {
 }
 
 export async function look(deps, { target, rule }) {
-  const { apps, auditRules, keyOf } = deps;
+  const { apps, auditRules, keyOf, store } = deps;
   if (rule !== null && !Object.hasOwn(auditRules.fixes, rule)) return { status: "failed", code: "bad_request" };
   const { app } = await appAt(apps, target);
   if (app.kind === "none") return { status: "ok", code: "nothing_to_do" };
   if (app.kind !== "app") return { status: "degraded", code: "fix_manifest" };
+  // What reads the app is kept beside the state, and works there.
+  if (!store.writable()) return { status: "failed", code: "state_unwritable" };
   if (beingRepaired(deps, keyOf(app.root))) return { status: "degraded", code: "repair_open" };
   const { ran, code: trouble, findings: all, apart = [] } = await auditStep(deps, app.root, { phase: "after", note: null });
   const findings = all.filter((item) => rule === null || item.rule === rule);

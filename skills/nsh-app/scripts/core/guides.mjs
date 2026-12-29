@@ -16,6 +16,8 @@ const MINUTE = 60 * 1000;
 /** Trouble that passes by itself. Everything else is as it is until somebody releases something. */
 const RETRY_MS = { offline: 10 * MINUTE, failed: 10 * MINUTE, rate_limited: 60 * MINUTE };
 const DAY_MS = 24 * 60 * MINUTE;
+/** When it may be tried again: sooner than usual where the other side has said so, but not at once. */
+const retryAt = (now, { code, until }) => Math.min(now + (RETRY_MS[code] ?? DAY_MS), Math.max(until ?? Infinity, now) + MINUTE);
 /** A set nobody was sent to for this long goes. */
 const UNUSED_MS = 30 * DAY_MS;
 const SKILL = /^([a-z0-9][a-z0-9-]{0,63})\/SKILL\.md$/;
@@ -93,9 +95,9 @@ async function provide(deps, { used, reads, may, force, until }) {
   const put = found.ok ? await guides.shelf.put(used.id, found.value) : found;
   const set = put.ok ? await guides.shelf.look(used.id) : null;
   if (!set) {
-    const code = put.code ?? "failed";
+    const { code = "failed", until } = put;
     log.write(STATE, `${used.id}: ${code}`);
-    store.write(STATE, { troubles: { ...troubles(deps), [used.id]: { code, retryAt: clock.now() + (RETRY_MS[code] ?? DAY_MS) } } });
+    store.write(STATE, { troubles: { ...troubles(deps), [used.id]: { code, retryAt: retryAt(clock.now(), { code, until }) } } });
     return { answer: missing(code), asked: true };
   }
   await keepOrder(deps, used.id, reads);

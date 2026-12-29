@@ -18,6 +18,12 @@ function answer(result) {
   });
 }
 
+/** Where this has to be allowed to write, when it is not: the agent's sandbox may keep it from there. */
+function place(result, folder) {
+  const refused = [result.code, result.update?.code, result.guides?.code].includes("state_unwritable");
+  return refused ? { ...result, state_folder: folder } : result;
+}
+
 function attempt(work, log) {
   try {
     work();
@@ -52,6 +58,7 @@ async function main() {
   const { compose } = await import("./composition.mjs");
   const composed = compose();
   const deps = { ...composed, whenTold: (work) => told.push({ work, log: composed.log }) };
+  const say = (result) => answer({ ...place(result, deps.stateFolder), log: deps.log.path() });
   try {
     if (command === "start") {
       if (given["no-update"] && (given.force || given.intent === "update")) {
@@ -61,7 +68,7 @@ async function main() {
       const { start } = await import("./core/start.mjs");
       const request = { target: given.target ?? process.cwd(), intent: given.intent, force: given.force ?? false, still: given["no-update"] ?? false, job: deps.newJob() };
       const result = await start({ ...deps, discovery: deps.discovery() }, request);
-      answer({ ...result, log: deps.log.path() });
+      say(result);
     } else if (command === "catalog") {
       const asked = ["needs", "take", "forget"].filter((name) => given[name] !== undefined);
       const names = (given[asked[0]] ?? "").split(",").map((name) => name.trim()).filter(Boolean);
@@ -79,19 +86,19 @@ async function main() {
         take: async () => (await import("./core/take.mjs")).takeOwn(all, { ...request, names }),
         forget: async () => (await import("./core/components.mjs")).forgetOwn(all, { ...request, names }),
       }[asked[0] ?? "needs"];
-      answer({ ...(await result()), log: deps.log.path() });
+      say(await result());
     } else if (command === "kit") {
       const { addKit } = await import("./core/kit.mjs");
-      answer({ ...(await addKit({ ...deps, ...deps.discovery() }, { target: given.target ?? process.cwd() })), log: deps.log.path() });
+      say(await addKit({ ...deps, ...deps.discovery() }, { target: given.target ?? process.cwd() }));
     } else if (command === "audit") {
       const { look } = await import("./core/look.mjs");
-      answer({ ...(await look({ ...deps, ...deps.checking() }, { target: given.target ?? process.cwd(), rule: given.rule ?? null })), log: deps.log.path() });
+      say(await look({ ...deps, ...deps.checking() }, { target: given.target ?? process.cwd(), rule: given.rule ?? null }));
     } else if (command === "fit") {
       const { lookAtSizes } = await import("./core/verify.mjs");
-      answer({ ...(await lookAtSizes({ ...deps, ...deps.checking() }, { target: given.target ?? process.cwd(), job: deps.newJob() })), log: deps.log.path() });
+      say(await lookAtSizes({ ...deps, ...deps.checking() }, { target: given.target ?? process.cwd(), job: deps.newJob() }));
     } else if (command === "reminders") {
       const { reminders } = await import("./core/wiring.mjs");
-      answer({ ...(await reminders(deps, { target: given.target ?? process.cwd(), remove: given.remove ?? false, job: deps.newJob() })), log: deps.log.path() });
+      say(await reminders(deps, { target: given.target ?? process.cwd(), remove: given.remove ?? false, job: deps.newJob() }));
     } else if (command === "verify") {
       const { verify } = await import("./core/verify.mjs");
       if (given.lease !== undefined && !/^[a-z0-9-]{1,64}$/.test(given.lease)) {
@@ -99,7 +106,7 @@ async function main() {
         return;
       }
       const request = { target: given.target ?? process.cwd(), phase: given.phase, only: given.only ?? null, lease: given.lease ?? null, job: deps.newJob() };
-      answer({ ...(await verify({ ...deps, ...deps.checking() }, request)), log: deps.log.path() });
+      say(await verify({ ...deps, ...deps.checking() }, request));
     } else if (command === "repair") {
       const asked = ["give-up", "undo", "settled"].filter((name) => given[name]);
       if (asked.length > 1 || (given.turn !== undefined && !/^[a-z0-9-]{1,64}$/.test(given.turn))) {
@@ -108,7 +115,7 @@ async function main() {
       }
       const { repair } = await import("./core/ask.mjs");
       const request = { target: given.target ?? process.cwd(), action: (asked[0] ?? "work").replace("-", "_"), turn: given.turn ?? null, force: given.force ?? false, job: deps.newJob() };
-      answer({ ...(await repair(deps, request)), log: deps.log.path() });
+      say(await repair(deps, request));
     } else if (command === "worker" && given.kind === "repair" && given.job && given.app) {
       const { runRepair } = await import("./core/repair.mjs");
       answer({ status: "ok", ...(await runRepair({ ...deps, ...deps.repairing() }, { job: given.job, app: given.app })) });

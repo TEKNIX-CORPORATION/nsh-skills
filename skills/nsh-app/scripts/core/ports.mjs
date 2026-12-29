@@ -106,7 +106,7 @@
  * Every port below answers `{ ok: true, value }` or `{ ok: false, code }`, unless said otherwise.
  *
  * @typedef {object} RepoIndex                    public repositories
- * @property {(words: string) => Promise<Result<Row[]>>} search
+ * @property {(words: string) => Promise<Result<Row[]>>} search  here and below, `rate_limited` may come with `until`: when it may be asked again
  * @property {(name: string, options?: { within?: number }) => Promise<Result<Row>>} repository  `within` milliseconds for all of it, here and below
  * @property {(name: string) => Promise<Result<string>>} head          the newest commit
  * @property {(name: string, tag: string, options?: { within?: number }) => Promise<Result<string>>} tagged  the commit a tag is on, and never one of a branch of that name

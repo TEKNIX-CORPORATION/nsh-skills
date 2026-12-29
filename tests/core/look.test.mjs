@@ -68,6 +68,9 @@ test("where there is no app to look at, that is said", async () => {
     Object.assign(world.app, change);
     assert.equal((await run(world)).code, code);
   }
+  const shut = app({ "src/screens/a/A.tsx": [[3, "text-xs"]] });
+  shut.store.broken = true;
+  assert.deepEqual(await run(shut), { status: "failed", code: "state_unwritable" }, "an agent that may not write there is told what is in the way");
   const mended = app({});
   mended.store.write("app-workappa", { v: 1, repair: { state: "open" } });
   assert.equal((await run(mended)).code, "repair_open");

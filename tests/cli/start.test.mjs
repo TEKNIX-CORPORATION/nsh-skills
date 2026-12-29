@@ -140,7 +140,7 @@ test("a state directory that cannot be written means no upgrade", async () => {
   chmodSync(locked, 0o500);
   const result = await start("change", { env: { NSH_SKILLS_STATE: path.join(locked, "x") } });
   chmodSync(locked, 0o700);
-  assert.deepEqual([result.status, result.update.code], ["degraded", "state_unwritable"]);
+  assert.deepEqual([result.status, result.update.code, result.state_folder], ["degraded", "state_unwritable", path.join(locked, "x")]);
   assert.deepEqual(calls(), []);
 });
 

@@ -109,6 +109,22 @@ for (const [code, minutes] of [["offline", 10], ["failed", 10], ["rate_limited",
   });
 }
 
+test("where it is said when it may be asked again, it is asked a minute after that, and never later than usual", async () => {
+  const after = async (until) => {
+    const world = setUp();
+    const { repository } = world.maker;
+    let refused = false;
+    world.maker.repository = async (...asked) => (refused ? repository(...asked) : ((refused = true), { ok: false, code: "rate_limited", until: world.clock.now() + until * 60_000 }));
+    assert.equal((await world.ask()).guides.code, "rate_limited");
+    for (let minute = 1; minute <= 61; minute += 1) {
+      world.later(1);
+      if ((await world.ask()).guides.state === "ready") return minute;
+    }
+    return null;
+  };
+  assert.deepEqual([await after(5), await after(-10), await after(600)], [6, 1, 60]);
+});
+
 test("trouble with one build does not hold up another, nor does a clock that was ahead", async () => {
   const world = setUp({ now: "2036-01-01T10:00:00" });
   world.maker.trouble = { tagged: { 1: "gone" } };

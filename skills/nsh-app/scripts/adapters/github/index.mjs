@@ -13,10 +13,19 @@ const PLAIN = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/;
 const FOLDER = { mostFiles: 200, mostBytes: 8 * 1024 * 1024, atOnce: 12 };
 
 class Failure extends Error {
-  constructor(code) {
+  /** `until` is when the other side says it may be asked again. */
+  constructor(code, until = null) {
     super(code);
     this.code = code;
+    this.until = until;
   }
+}
+
+/** Everybody behind one address shares an allowance, so it may be back in a minute as well as in an hour. */
+function openAgain({ headers }) {
+  const [wait, reset] = ["retry-after", "x-ratelimit-reset"].map((name) => Number(headers.get(name) ?? NaN));
+  const at = wait > 0 ? Date.now() + wait * 1000 : reset * 1000;
+  return Number.isSafeInteger(at) && at > 0 ? at : null;
 }
 
 async function body(response, most) {
@@ -88,7 +97,7 @@ export function createGithub({ request = fetch } = {}) {
         continue;
       }
       if (response.status === 404 || response.status === 409 || response.status === 451) throw new Failure("gone");
-      if (response.status === 429 || (response.status === 403 && url.hostname === "api.github.com")) throw new Failure("rate_limited");
+      if (response.status === 429 || (response.status === 403 && url.hostname === "api.github.com")) throw new Failure("rate_limited", openAgain(response));
       if (response.status !== 200) throw new Failure("failed");
       try {
         return await body(response, most);
@@ -112,7 +121,8 @@ export function createGithub({ request = fetch } = {}) {
     try {
       return { ok: true, value: await task() };
     } catch (error) {
-      return { ok: false, code: error instanceof Failure ? error.code : "failed" };
+      if (!(error instanceof Failure)) return { ok: false, code: "failed" };
+      return { ok: false, code: error.code, ...(error.until ? { until: error.until } : {}) };
     }
   };
   /** The same with one limit for everything the task asks for. Nothing goes on once it has ended: that would keep the whole command from ending. */

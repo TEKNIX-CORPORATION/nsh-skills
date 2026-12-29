@@ -112,6 +112,7 @@ export function compose() {
     clock,
     log,
     store,
+    stateFolder: root,
     processes,
     apps: createLocalApp({ aside: root }),
     toolchains: [

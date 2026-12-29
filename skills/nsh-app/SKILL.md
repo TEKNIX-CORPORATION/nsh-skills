@@ -15,6 +15,8 @@ This skill decides what to do from what it finds. The person asks for their app 
 
 Every command is `node <skill>/scripts/nsh-app.mjs <command>`, where `<skill>` is the folder this file is in. Each prints one JSON line with `status`, `code` and the facts. Run them with a time limit of at least two minutes.
 
+This skill keeps its state outside the app, reads from the network and starts `nsh`, which an agent's sandbox may not allow. `state_unwritable`, wherever it stands in an answer, says so, and `state_folder` names the place. Ask for permission to run that same command outside the sandbox, say in one sentence what for, and run it again; do the same when a command cannot reach the network there. Go on without it only when the permission is refused or nobody can be asked, and then name `state_folder` in your answer as the place your agent has to be allowed to write to.
+
 ## 1. Before anything else: `start`
 
 ```sh
@@ -98,7 +100,8 @@ A note that begins with `[nsh-app]` when you are about to stop is this skill's o
 | `toolchain_changed`, `update_running`, `worker_lost` | The same command again, once |
 | `repair_open` | Finish the repair first |
 | `fix_manifest`, `no_toolchain`, `nothing_to_do` | As for the same words from `start`: run `start` again |
-| `state_unwritable`, `internal_error` | Nothing was checked. Say so once, with the place in `log`, and go on as under "When a command does not work" |
+| `state_unwritable` | Nothing was checked. Ask for permission, as said at the top, and run it again |
+| `internal_error` | Nothing was checked. Say so once, with the place in `log`, and go on as under "When a command does not work" |
 | `bad_request` | The command was not written as above. Correct it |
 
 The other facts of an answer:
@@ -118,6 +121,7 @@ When the person wants an app reviewed, linted or judged, and nothing changed, ru
 |---|---|
 | `found` | `rules` counts the places for each rule and names the files with most of them, with the `fix`. `found` lists them; when `more` is not 0, ask for one rule at a time with `--rule <rule>` |
 | `nothing_found` | Say so |
+| `state_unwritable` | Nothing was looked at. Ask for permission, as said at the top, and run it again. So also when `fit` says `unsupported` in a sandbox |
 | `partly_looked` | The same, but part of the app could not be looked at: the field `audit` says why. Say that, too |
 
 `apart` names `.tsx` files that were not looked at, and `more_apart` counts the rest of them: they lie neither beside the entry nor among the screens and shared blocks, and no import the audit followed leads to them. Say so when one looks like a part of the app.

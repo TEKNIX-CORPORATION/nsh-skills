@@ -6,7 +6,7 @@ An agent skill for building apps with [Native Shell (NSH)](https://github.com/lo
 npx skills add <owner>/nsh-skills
 ```
 
-That is all there is to install. It works in Claude Code, Codex, Cursor and other agents that read `SKILL.md`, and brings the official NSH skills along by itself.
+That is all there is to install. It works in Claude Code, Codex, Cursor and other agents that read `SKILL.md`, and brings the official NSH skills along by itself. An agent that keeps its commands in a sandbox, as Codex does, will ask you to let this skill's commands run outside it: they keep their state in `~/.local/state/nsh-skills`, not in your app.
 
 Your agent decides when to read a skill. Large models did so for every request we tried; a small one sometimes skipped it for a one-word change. A line in the `AGENTS.md` of your app makes that rarer. New apps get it by themselves, and in an app you have already your agent asks once whether it may add it.
 

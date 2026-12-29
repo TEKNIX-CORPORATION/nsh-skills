@@ -141,7 +141,15 @@ for (const [what, [answer, code]] of Object.entries(ANSWERS)) {
 
 test("a spent allowance is told apart from a closed door", async () => {
   const { github } = web({ [searchAt]: { status: 403 } });
-  assert.equal((await github.search("kit")).code, "rate_limited");
+  assert.deepEqual(await github.search("kit"), { ok: false, code: "rate_limited" });
+});
+
+test("when a spent allowance is back is passed on, as long as it is a time", async () => {
+  const until = async (headers) => (await web({ [searchAt]: { status: 403, headers } }).github.search("kit")).until;
+  assert.equal(await until({ "x-ratelimit-reset": "1798535620" }), 1798535620000);
+  const [from, wait] = [Date.now(), await until({ "retry-after": "60", "x-ratelimit-reset": "1798535620" })];
+  assert.ok(wait >= from + 60_000 && wait <= Date.now() + 60_000);
+  for (const wrong of ["soon", "", "-5", "1e400"]) assert.equal(await until({ "x-ratelimit-reset": wrong }), undefined, wrong);
 });
 
 test("a renamed repository is followed on the same host", async () => {
