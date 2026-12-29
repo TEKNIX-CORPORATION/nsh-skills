@@ -34,13 +34,8 @@ function attempt(work, log) {
   }
 }
 
-/** Known to every version that runs in here: who was given a call answers it. */
-const HANDED = Symbol.for("nsh-app.handed");
-
 /** Leaves the answer to another version of this skill, which is run as if it had been called itself. False when that cannot be. */
 async function handedTo(entry, log) {
-  if (globalThis[HANDED]) return false;
-  globalThis[HANDED] = true;
   try {
     await import(pathToFileURL(entry).href);
     return true;
@@ -142,8 +137,12 @@ async function main() {
       const { runRepair } = await import("./core/repair.mjs");
       answer({ status: "ok", ...(await runRepair({ ...deps, ...deps.repairing() }, { job: given.job, app: given.app })) });
     } else if (command === "worker" && given.kind === "verify" && given.job && given.app) {
+      const { askedBy } = await import("./core/editions.mjs");
       const { runVerify } = await import("./core/verify.mjs");
-      answer({ status: "ok", ...(await runVerify({ ...deps, ...deps.checking() }, { job: given.job, app: given.app })) });
+      const checking = { ...deps, ...deps.checking() };
+      const other = await askedBy(checking, given);
+      if (other !== null && (await handedTo(other, deps.log))) return;
+      answer({ status: "ok", ...(await runVerify(checking, { job: given.job, app: given.app })) });
     } else if (command === "worker" && given.kind === "discovery" && given.job) {
       const { runDiscovery } = await import("./core/discovery.mjs");
       const result = await runDiscovery({ ...deps, ...deps.discovery() }, { job: given.job, force: given.force ?? false });

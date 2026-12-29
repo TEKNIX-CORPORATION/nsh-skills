@@ -20,17 +20,18 @@ export function createLeases({ store, clock }) {
   };
 
   return {
-    /** Begins it, or says that it goes on. */
-    hold(work, token, root) {
+    /** Begins it, or says that it goes on. `edition` is the version of this skill that does the work. */
+    hold(work, token, root, edition = null) {
       // What was never given back is cleared away by whoever comes next.
       for (const name of store.list(PREFIX)) if (!within(store.read(name), FORGOTTEN_MS)) store.remove(name);
-      store.write(nameOf(work, token), { at: clock.now(), root });
+      store.write(nameOf(work, token), { at: clock.now(), root, edition });
     },
     release(work, token) {
       store.remove(nameOf(work, token));
     },
     /** Whether this piece of work was begun and not ended, however long ago. */
     known: (work, token) => store.read(nameOf(work, token)) !== null,
+    editionOf: (work, token) => store.read(nameOf(work, token))?.edition ?? null,
     open: (work, token) => live(nameOf(work, token)) !== null,
     held: (work) => store.list(`${PREFIX}${work}-`).some((name) => live(name) !== null),
     /** The apps in the middle of work, by where they lie. */

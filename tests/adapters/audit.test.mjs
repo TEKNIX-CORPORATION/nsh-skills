@@ -308,6 +308,33 @@ test("what is only loaded later is told with its place in the text, and what can
   }
 });
 
+test("a module that is loaded later is read as it is written, or not at all", () => {
+  const read = (...texts) => {
+    const source = Buffer.from(texts.join("\n"));
+    const starts = texts.map((text, at) => Buffer.byteLength(texts.slice(0, at).map((item) => `${item}\n`).join("")));
+    return { all: texts.join("\n"), ...factsOf(texts.map((text, at) => ({ id: "dynamic", text, start: starts[at], end: starts[at] + Buffer.byteLength(text) })), source) };
+  };
+  const { all, loads } = read('import("./đường/a")', 'import(// lazy\r\n  "./b")', 'import("./$shared")', "import(`./$c`)", 'import("./d" /* all of it */)', 'import("./e", { with: { type: "json" } })', "import('./f',)");
+  assert.deepEqual(loads.map(({ from }) => from), ["./đường/a", "./b", "./$shared", "./$c", "./d", "./e", "./f"]);
+  for (const { from, at } of loads) assert.equal(all.slice(at, at + from.length), from);
+  const text = 'import { a } from "./đ";\nimport("./b");\nimport { c } from "./c";\n';
+  const at = (words) => Buffer.byteLength(text.slice(0, text.indexOf(words)));
+  const found = (id, words) => ({ id, text: words, start: at(words), end: at(words) + Buffer.byteLength(words), line: 1, lastLine: 1 });
+  const facts = factsOf([found("part", 'import { a } from "./đ";'), found("dynamic", 'import("./b")'), found("part", 'import { c } from "./c";')], Buffer.from(text));
+  for (const link of [...facts.links, ...facts.loads]) assert.equal(text.slice(link.at, link.at + link.from.length), link.from);
+  assert.deepEqual(read('import("./" + name)', "import(`./${name}`)", 'import("./a" ?? b)', "import(name)", 'import("./\\u0061")').loads, []);
+});
+
+test("many modules loaded later are read as fast as a few", () => {
+  const line = 'import("./đ");\n';
+  const source = Buffer.from(line.repeat(40_000));
+  const size = Buffer.byteLength(line);
+  const began = performance.now();
+  const { loads } = factsOf(Array.from({ length: 40_000 }, (_, at) => ({ id: "dynamic", text: 'import("./đ")', start: at * size, end: at * size + size - 2 })), source);
+  assert.deepEqual([loads.length, loads.at(-1).at], [40_000, 39_999 * line.length + 8]);
+  assert.ok(performance.now() - began < 2000);
+});
+
 test("a row of comments where a module is loaded is read in no time, however long it is", () => {
   const between = `${"/** a * b **/".repeat(4000)}${"// c\n".repeat(4000)}`;
   const dynamic = (text) => ({ id: "dynamic", text, start: 0, end: text.length });

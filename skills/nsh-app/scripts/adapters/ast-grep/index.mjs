@@ -14,9 +14,9 @@ const MOST_OUTPUT = 200 * 1024 * 1024;
 /** `import("x").Name`, a type written where it is used; the scanner's grammar does not know all of its forms. */
 const INLINE_TYPE = /\bimport\((["'])([\w@./-]+)\1\)(?=\.[A-Z])/g;
 /** What may stand between two words of the code. There is one way only to read each comment, or a long row of them would be read in all ways there are. */
-const BETWEEN = String.raw`(?:\s|/\*[^*]*\*+(?:[^/*][^*]*\*+)*/|//.*\n)*`;
-/** `import("x")`, from its beginning to the name of what it loads; one that is put together as it runs has none. */
-const LATER = new RegExp(`^import${BETWEEN}\\(${BETWEEN}(["'\`])(?=([^"'\`\\\\$\\n]+)\\1)`);
+const BETWEEN = String.raw`(?:\s|/\*[^*]*\*+(?:[^/*][^*]*\*+)*/|//[^\n]*\n)*`;
+/** `import("x")` up to the name of what it loads, and that name. One that is put together as it runs is none. */
+const LATER = new RegExp(String.raw`^(import${BETWEEN}\(${BETWEEN}(["'\x60]))((?:(?!\2|\$\{)[^\\\n])+)\2${BETWEEN}[,)]`);
 const WORDS = /[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*/gu;
 
 function addExport(facts, imported, part, before) {
@@ -67,6 +67,18 @@ export function plainly(text) {
   return { plain, named };
 }
 
+/** How much text there is before a match. Asked from the top to the bottom it reads everything once. */
+function lengths(source) {
+  let at = 0;
+  let length = 0;
+  return ({ start }) => {
+    if (start < at) at = length = 0;
+    length += source.subarray(at, start).toString("utf8").length;
+    at = start;
+    return length;
+  };
+}
+
 /** Turns the matches of one file into facts; `source` is the bytes they were found in, `named` the modules its inline types name. */
 export function factsOf(matches, source, named = []) {
   const grouped = new Map();
@@ -78,14 +90,13 @@ export function factsOf(matches, source, named = []) {
   const of = (id) => grouped.get(id) ?? [];
   const parts = of("part");
   const facts = { complete: false, odd: false, links: [], loads: [], exports: [], imported: Object.create(null), parts: [] };
-  /** How much text there is before a statement. */
-  const before = ({ start }) => source.subarray(0, start).toString("utf8").length;
+  const before = lengths(source);
   // A file can switch the scanner off for a line, so one that tries is not read at all.
   facts.complete = of("file").length === 1 && !source.includes("ast-grep-ignore") && covers(parts, source);
   facts.odd = ["odd", "dynamic", "escaped"].some((id) => of(id).length > 0);
 
   for (const match of of("dynamic")) {
-    const [start, , from] = LATER.exec(match.text) ?? [];
+    const [, start, , from] = LATER.exec(match.text) ?? [];
     if (from) facts.loads.push({ from, at: before(match) + start.length });
   }
   // Written outside a type it would load the module, so it counts as a load.

@@ -1653,7 +1653,7 @@ test("the user lets another session take over while this one waits: this one is 
 
 test("checks that were asked for before a repair began look at nothing once it is under way", async () => {
   const world = createRepairWorld();
-  world.store.write("verify-workappa", { job: "v", app: "workappa", root: "/repo", phase: "after", only: null, path: world.NEW, build: "0.11.1-bbb", version: "0.11.1" });
+  world.store.write("verify-workappa", { job: "v", app: "workappa", root: "/repo", phase: "after", only: null, path: world.NEW, build: "0.11.1-bbb", version: "0.11.1", edition: world.as(200).edition });
   await world.repair();
   const ran = world.ran.length;
   await runVerify(world.as(200), { job: "v", app: "workappa" });

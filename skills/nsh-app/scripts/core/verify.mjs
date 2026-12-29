@@ -209,6 +209,8 @@ export async function runVerify(deps, { job, app: appKey }) {
   const lock = deps.lockFor(`verify-${appKey}`, { expires: false });
   const asked = store.read(`verify-${appKey}`);
   if (!asked || asked.job !== job) return { code: "superseded" };
+  // What it would find is told as the finding of the one that asked.
+  if (asked.edition !== deps.edition) return { code: "other_version" };
   if (!lock.acquire(job)) return { code: "joined" };
   let seen = null;
   let written = null;
@@ -319,7 +321,7 @@ export async function verify(deps, { target, phase, only, lease = null, job }) {
   const work = lease ?? job;
   const begun = lease !== null && leases.known(appKey, lease);
   // Said first and looked at second: the update does the same the other way round, so one of the two always notices.
-  leases.hold(appKey, work, app.root);
+  leases.hold(appKey, work, app.root, deps.edition);
   let answer = { status: "failed", code: "internal_error" };
   try {
     answer = await answerFor(deps, { app, appKey, phase, only, work, begun, job });
@@ -365,7 +367,8 @@ async function answerFor(deps, { app, appKey, phase, only, work, begun, job }) {
   // Noted again in the middle of the work, the work's own mistakes would pass for old ones.
   if (phase === "before" && begun && notesOf(deps, appKey, build).some((item) => item.work === work)) return { status: "ok", code: "already_noted", toolchain: { path } };
   const parted = phase === "after" ? lostNote(deps, appKey, work, build) : null;
-  const note = phase === "after" ? noteFor(deps, appKey, work, build) : null;
+  // What others have noted since may hold this work's own mistakes.
+  const note = phase === "after" && parted === null ? noteFor(deps, appKey, work, build) : null;
   if (note) remember(deps, appKey, work, note);
   const measure = measureOf(deps, note);
 
@@ -385,7 +388,7 @@ async function answerFor(deps, { app, appKey, phase, only, work, begun, job }) {
       if (record.noted && ["clean", "tests_gone"].includes(record.result.code)) remember(deps, appKey, work, record.noted);
       if (record.result.code === "clean") return settle(deps, app.root, record.written);
     });
-    return { ...record.result, ...(parted && record.result.compared === false && { note_lost: parted }), toolchain: { path: record.path } };
+    return { ...record.result, ...(parted && { note_lost: parted }), toolchain: { path: record.path } };
   };
   // An answer that came after everyone stopped waiting still holds while the app is as it was.
   const last = store.read(name);

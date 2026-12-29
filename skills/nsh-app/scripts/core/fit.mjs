@@ -142,15 +142,19 @@ export function leaving({ tree, texts, window }) {
   const words = [];
   /** Texts below something without a size of its own, cut off by what is around them. They may hang there for everybody to see, or lie there only to be measured. */
   const doubtful = new Set();
+  /** The parts that hold such texts and no other ones. */
+  const copies = new Set();
   /** Whether there is anything to read or to use in it: nobody misses the rest. */
   const says = new Map();
   const collect = (node, hung) => {
     if (node.hidden) return false;
+    const before = [words.length, doubtful.size];
     if (node.type === "text" && seen(node)) {
       words.push(node);
       if (hung && node.clipped) doubtful.add(node);
     }
     const inside = node.children.map((child) => collect(child, hung || !seen(node))).some(Boolean);
+    if (hung && node.clipped && doubtful.size > before[1] && doubtful.size - before[1] === words.length - before[0]) copies.add(node);
     says.set(node, !PICTURES.has(node.type) && (WORDS.has(node.type) || node.id !== null || inside));
     return says.get(node);
   };
@@ -164,8 +168,8 @@ export function leaving({ tree, texts, window }) {
   /** What a person would know a part of the screen by. */
   const within = (node) => (saying.has(node) ? [saying.get(node)] : node.children.flatMap(within)).filter(Boolean).slice(0, MOST_NAMED);
 
-  const walk = (node, { box, inWindow, told, ids, kinds, listed, hung }) => {
-    if (node.hidden || (unseen && hung && node.clipped)) return;
+  const walk = (node, { box, inWindow, told, ids, kinds, listed }) => {
+    if (node.hidden || (unseen && copies.has(node))) return;
     const apart = APART.has(node.type);
     const path = node.id === null ? ids : [...ids, nameIn(node.id, listed)];
     const below = node.id === null ? [...kinds, node.type] : [node.type];
@@ -187,10 +191,10 @@ export function leaving({ tree, texts, window }) {
     }
     const moves = MOVES.has(node.type);
     // What hangs on a point without a size of its own is meant to stand out from it.
-    const inside = { box: moves || !seen(node) ? null : node, inWindow: (inWindow || apart) && !moves, told: known, ids: path, kinds: node.id === null ? below : [], listed: listed || moves, hung: hung || !seen(node) };
+    const inside = { box: moves || !seen(node) ? null : node, inWindow: (inWindow || apart) && !moves, told: known, ids: path, kinds: node.id === null ? below : [], listed: listed || moves };
     for (const child of node.children) walk(child, inside);
   };
-  for (const node of tree) walk(node, { box: null, inWindow: true, told: {}, ids: [], kinds: [], listed: false, hung: false });
+  for (const node of tree) walk(node, { box: null, inWindow: true, told: {}, ids: [], kinds: [], listed: false });
   return { found, inView };
 }
 

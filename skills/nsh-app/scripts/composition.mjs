@@ -163,7 +163,7 @@ export function compose() {
       return {
         ...offered(),
         edition: editionOf(files),
-        editions: { shelf: createLocalShelf({ directory: path.join(root, "editions") }), files: () => files },
+        editions: { shelf: createLocalShelf({ directory: path.join(root, "editions") }), files: () => files, nameOf: editionOf },
         checks: createLocalChecks({ log }),
         scanner: createAstGrep({ directory, pin: tools.scanner, log }),
         repeats: createJscpd({ directory, pin: tools.repeats, log }),

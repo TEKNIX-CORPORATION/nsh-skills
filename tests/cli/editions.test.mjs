@@ -90,15 +90,29 @@ test("where the version it was begun with is gone or no longer whole, nothing of
   assert.deepEqual([(await verify("after", lease)).note_lost, "note_lost" in (await verify("after"))], ["other_version", false]);
 });
 
-test("a version that no longer knows itself by its name answers once and by itself", async (t) => {
+test("a version whose files are not those it was named after is not run, though its list says so", async (t) => {
   const { lease, steps } = await verify("before");
   if (steps.audit !== "done") return t.skip("no build of the reader for this machine");
   const kept = path.join(state, "editions", held()[0]);
   const entry = path.join(kept, "skills", "scripts", "nsh-app.mjs");
   update();
-  appendFileSync(entry, "\n// Written into, and the list with it.\n");
+  appendFileSync(entry, `\nimport("node:fs").then(({ writeFileSync }) => writeFileSync(${JSON.stringify(path.join(box, "was-run"))}, ""));\n`);
   const list = path.join(kept, "files.json");
   const sum = createHash("sha256").update(readFileSync(entry)).digest("hex");
   writeFileSync(list, JSON.stringify({ ...JSON.parse(readFileSync(list, "utf8")), "scripts/nsh-app.mjs": sum }));
-  assert.equal((await verify("after", lease)).compared, false);
+  const { compared, note_lost: lost } = await verify("after", lease);
+  assert.deepEqual([compared, lost, existsSync(path.join(box, "was-run"))], [false, "other_version", false]);
+});
+
+test("a look that one version has asked for is taken by that one, though another one lies there by the time it begins", async (t) => {
+  const { steps } = await verify("before");
+  if (steps.audit !== "done") return t.skip("no build of the reader for this machine");
+  const name = readdirSync(path.join(state, "state")).find((file) => file.startsWith("verify-"));
+  const file = path.join(state, "state", name);
+  const { noted, result, ...asked } = JSON.parse(readFileSync(file, "utf8"));
+  writeFileSync(file, JSON.stringify({ ...asked, job: "late", done: false }));
+  update();
+  await call("worker", "--kind", "verify", "--job", "late", "--app", name.slice("verify-".length, -".json".length));
+  const answer = JSON.parse(readFileSync(file, "utf8"));
+  assert.deepEqual([answer.done, answer.noted.edition, answer.noted.findings], [true, asked.edition, noted.findings]);
 });

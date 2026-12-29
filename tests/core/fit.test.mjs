@@ -107,6 +107,13 @@ test("a name cut in an open list is told once and by itself, not by the copy tha
   assert.match(found[0].text, /^the text "Customer care of the whole middle regio…" is \d+ pt too wide for its box at 400x300\./);
 });
 
+test("a button without a word is told although the list beside it is laid out with a copy of its longest row", () => {
+  const icon = (x) => view([x, 40, 0, 0], {}, view([x, 40, 60, 30], { id: "close", clipped: true }));
+  const shows = (x, width) => [choices(width, 82), view([0, 0, width, 300], { id: "page" }, icon(x))];
+  const found = misfits([screen(USUAL, shows(100, 1000), ["All", LONGEST]), screen(SMALL, shows(390, 400), ["All", LONGEST])]);
+  assert.deepEqual(found.map(({ rule, text }) => [rule, text.includes("close")]), [["out_of_window", true]]);
+});
+
 test("what hangs on a point and is cut off is only left out where the toolchain says that it does not show", () => {
   const menu = (x) => view([x, 40, 0, 0], {}, view([x, 40, 200, 100], { id: "menu", clipped: true }, text([x + 10, 50, 100, 14], { clipped: true })));
   const page = (x) => [view([0, 0, 400, 300], { id: "page" }, text([10, 10, 60, 14]), menu(x))];

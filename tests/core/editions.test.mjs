@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { begunWith } from "../../skills/nsh-app/scripts/core/editions.mjs";
-import { verify } from "../../skills/nsh-app/scripts/core/verify.mjs";
+import { askedBy, begunWith } from "../../skills/nsh-app/scripts/core/editions.mjs";
+import { runVerify, verify } from "../../skills/nsh-app/scripts/core/verify.mjs";
 import { createWorld } from "../fakes/world.mjs";
 
 const ENTRY = "scripts/nsh-app.mjs";
@@ -96,11 +96,57 @@ test("why there is nothing to compare with is said, and only where there had bee
   }
 });
 
-test("where another piece of work has a note, that one will do, and nothing is said to be lost", async () => {
+test("a note that is lost is not made up for by what another piece of work has noted since", async () => {
   const world = createWorld();
   const { lease } = await ask(world, "before");
   const newer = updated(world);
+  world.checks.results.check = { ran: true, code: null, findings: [{ rule: "TS1", severity: "error", file: "App.tsx", line: 3, text: "of the first" }] };
   await ask(world, "before", null, newer);
   const after = await ask(world, "after", lease, newer);
-  assert.deepEqual([after.compared, "note_lost" in after], [true, false]);
+  assert.deepEqual([after.code, after.compared, after.note_lost, after.new.map(({ text }) => text)], ["new_problems", false, "other_version", ["of the first"]]);
+  assert.deepEqual((({ compared, note_lost }) => [compared, note_lost])(await ask(world, "after", lease, newer)), [false, "other_version"], "nor is it the next time");
+});
+
+test("the version is known from the beginning, also while the first look is still under way", async () => {
+  const world = createWorld();
+  world.checks.ms = 60_000;
+  const { code, lease } = await ask(world, "before");
+  assert.deepEqual([code, world.store.list("base-")], ["running", []]);
+  const newer = updated(world);
+  assert.ok((await other(newer, lease)).includes("e1"));
+  await world.settle();
+  assert.equal((await ask(world, "before", lease)).code, "noted", "its answer has waited for it");
+});
+
+test("work that was found clean and goes on under the same lease stays with its version", async () => {
+  const world = createWorld();
+  const { lease } = await ask(world, "before");
+  assert.deepEqual([(await ask(world, "after", lease)).code, world.store.list("lease-")], ["clean", []]);
+  assert.ok((await other(updated(world), lease)).includes("e1"));
+});
+
+test("a version that says it is another one than its name is not run, and one whose use cannot be noted is", async () => {
+  const world = createWorld();
+  const { lease } = await ask(world, "before");
+  const newer = updated(world);
+  world.editions.used = async () => { throw new Error("read only"); };
+  assert.ok((await other(newer, lease)).includes("e1"));
+  assert.ok(world.logged.some(([topic, text]) => topic === "editions" && /read only/.test(text)));
+  world.editions.sets.get("e1").files.set(ENTRY, "somebody else's");
+  assert.equal(await other(newer, lease), null);
+});
+
+test("what one version has asked for is not looked at by another one that has come in its place meanwhile", async () => {
+  const world = createWorld();
+  world.checks.ms = 60_000;
+  await ask(world, "before");
+  const asked = { ...world.store.read("verify-workappa"), job: "late", done: false };
+  await world.settle();
+  world.store.write("verify-workappa", asked);
+  const newer = updated(world);
+  assert.ok((await askedBy(newer, { app: "workappa", job: "late" })).includes("e1"));
+  assert.deepEqual([await askedBy(world.deps, { app: "workappa", job: "late" }), await askedBy(newer, { app: "workappa", job: "of-nobody" })], [null, null]);
+  const calls = world.checks.calls.length;
+  assert.deepEqual(await runVerify(newer, { app: "workappa", job: "late" }), { code: "other_version" });
+  assert.deepEqual([world.checks.calls.length, world.store.read("verify-workappa")], [calls, asked]);
 });

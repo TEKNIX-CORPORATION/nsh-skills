@@ -30,22 +30,39 @@ export async function keepEdition({ clock, edition, editions, log }) {
   }
 }
 
-/** What to run instead of this version, for work that was begun with another one; null where this one is right, or the other is not there as it was. */
-export async function begunWith({ apps, store, clock, keyOf, edition, editions, log }, { target, lease }) {
+const wrong = ({ log }) => (error) => {
+  log.write(TOPIC, String(error?.stack ?? error));
+  return null;
+};
+
+/** What to run instead of this version; null where that is `other`, or where `other` is not there as it was. */
+async function insteadFor({ clock, edition, editions, log }, other) {
+  if (typeof other !== "string" || other === edition) return null;
+  const { shelf, nameOf } = editions;
+  // From here on nobody takes it away. Where that cannot be noted it is run all the same.
+  await shelf.used(other, clock.now()).catch(wrong({ log }));
+  const files = await shelf.read(other);
+  if (!files || nameOf(files) !== other) return null;
+  return (await shelf.look(other))?.place(ENTRY) ?? null;
+}
+
+/** For a piece of work that was begun with another version. Its lease says so from the start, its note only once there is one. */
+export async function begunWith(deps, { target, lease }) {
   if (lease === null) return null;
-  try {
+  const { apps, store, leases, keyOf } = deps;
+  const find = async () => {
     const { app } = await appAt(apps, target);
-    const note = app.kind === "app" ? store.read(noteName(keyOf(app.root), lease)) : null;
-    if (typeof note?.edition !== "string" || note.edition === edition) return null;
-    const kept = await editions.shelf.look(note.edition);
-    if (!kept?.names.includes(ENTRY)) return null;
-    // From here on nobody takes it away.
-    await editions.shelf.used(note.edition, clock.now());
-    return kept.place(ENTRY);
-  } catch (error) {
-    log.write(TOPIC, String(error?.stack ?? error));
-    return null;
-  }
+    if (app.kind !== "app") return null;
+    const appKey = keyOf(app.root);
+    return insteadFor(deps, leases.editionOf(appKey, lease) ?? store.read(noteName(appKey, lease))?.edition);
+  };
+  return find().catch(wrong(deps));
+}
+
+/** For a look in the background that another version has asked for, just before this one came in its place. */
+export async function askedBy(deps, { app, job }) {
+  const asked = deps.store.read(`verify-${app}`);
+  return asked?.job === job ? insteadFor(deps, asked.edition).catch(wrong(deps)) : null;
 }
 
 /** Why a piece of work can no longer be held against its own note, or null. */
