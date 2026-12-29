@@ -119,7 +119,7 @@ Panel là khối dùng chung, không biết gì về app: nhận `slow` và ch�
 
 Bật tắt liên tục 40 lần: trạng thái cuối đúng. Máy đang tải nặng (load 20–50) mà số lúc bình thường không đổi.
 
-**Mạng** (máy chủ trong máy, mạng thật): ba lần tải 360 KB cùng lúc ở Slow 4G mất 6,5 giây mỗi lần; gửi 84 KB mất 1,7 giây; mất mạng giữa lúc tải cắt ngay; `resource` không tải lại khi đổi mức; máy chủ đếm mỗi lệnh ghi đúng một lần.
+**Mạng** (máy chủ trong máy, mạng thật, đo lại trên code cuối): ba lần tải 360 KB cùng lúc ở Slow 4G mất 6,5 giây mỗi lần; gửi 84 KB mất 1,6 giây; mất mạng giữa lúc tải cắt ngay; 50 request nhỏ ở mức bình thường mất 191 ms, tắt hẳn mất 186 ms; `resource` không tải lại khi đổi mức; máy chủ đếm mỗi lệnh ghi đúng một lần.
 
 **Panel nổi:** không chặn bấm ở chỗ nó không che; ở cửa sổ 390 thì che nút của app, nên phải gấp lại được và mặc định gấp khi hẹp hơn 1024.
 
@@ -141,3 +141,18 @@ Một phần:
 - Mục 4, xếp hàng các lần bật tắt: không cần, hàm chạy xong ngay trong một lượt JS.
 - Mục 10, tách panel thành phần vẽ và phần điều khiển ở gốc app: không. `ThemePicker` của kit cũng tự giữ lựa chọn của nó; tách ra thì app nào cũng phải nối lại và dễ quên điều kiện bản dev.
 - Mục 13, bỏ tên khối khỏi bảng kit: đã vậy. Phần còn lại nhận.
+
+## 7. Review code
+
+**Lượt 1 (29/12, `agy` với `gemini-4-hydrogen-high`, cả nhánh): 15 mục.** Nhận 12, một phần 1, không nhận 2. Phần nhận:
+
+- `waiting` trước đó về 0 ngay khi có phần đầu câu trả lời. Viết lại để mỗi request có đúng một chỗ kết thúc: xong tới hết phần thân, hỏng, hoặc app tự bỏ.
+- Thân của một `Request` không đo được nếu không đọc nó, nên chỉ tính độ trễ, và không đụng vào nó.
+- Địa chỉ tương đối cũng bị giữ lại; chỉ `asset:`, `data:`, `blob:` đi thẳng.
+- Trang nói rõ `startPerformance`, `PerformanceRow`, `PerformancePanel` mỗi cái làm gì, và ba lúc phải trả mọi thứ về bình thường.
+- Panel không cao hơn cửa sổ, cuộn bên trong; app không có Rust thì không có `slow`.
+- Test thêm ca xấu nhất của từng pha: huỷ lúc máy chủ đang nghĩ và lúc đang tải, câu trả lời đứt giữa chừng, câu trả lời không ai đọc, thân là luồng không có điểm cuối, timer tới trễ.
+
+Một phần: panel không có `onCancel` nên phím Escape vẫn thuộc về app (đúng theo tài liệu NSH), chỉ nhận phần chiều cao. Không nhận: đổi giữa hai mức chậm thì bỏ nốt thời gian chờ (vô hại); `type` và `clone()` của câu trả lời dựng lại khác bản gốc (nhỏ, không app nào trong catalog dùng).
+
+30 cách phá đoạn code, test bắt được cả 30.
