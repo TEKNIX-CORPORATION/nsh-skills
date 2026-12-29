@@ -5,7 +5,7 @@ import { canConfine, confined } from "../../lib/confine.mjs";
 import { pinnedProgram } from "../../lib/pinned.mjs";
 import { run } from "../../lib/run.mjs";
 import { lookOf, lookText } from "./look.mjs";
-import { calleeOf, readExport, readImport } from "./parse.mjs";
+import { calleeOf, plain, readExport, readImport } from "./parse.mjs";
 import { ruleText } from "./rules.mjs";
 
 const UNFILTERED = ["hidden", "dot", "vcs", "exclude", "global", "parent"].flatMap((kind) => ["--no-ignore", kind]);
@@ -15,13 +15,13 @@ const MOST_OUTPUT = 200 * 1024 * 1024;
 const INLINE_TYPE = /\bimport\((["'])([\w@./-]+)\1\)(?=\.[A-Z])/g;
 const WORDS = /[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*/gu;
 
-function addExport(facts, imported, text) {
-  const read = readExport(text);
+function addExport(facts, imported, part, before) {
+  const read = readExport(part.text);
   if (!read) {
     facts.odd = true;
     return;
   }
-  if (read.link) facts.links.push(read.link);
+  if (read.link) facts.links.push({ ...read.link, at: before(part) + read.link.at });
   for (const item of read.names) {
     if (item.type) {
       facts.exports.push({ name: item.name, type: true });
@@ -52,7 +52,7 @@ export function plainly(text) {
   return { plain, named };
 }
 
-/** Turns the matches of one file into facts; `source` is its bytes, `named` the modules its inline types name. */
+/** Turns the matches of one file into facts; `source` is the bytes they were found in, `named` the modules its inline types name. */
 export function factsOf(matches, source, named = []) {
   const grouped = new Map();
   for (const match of matches) {
@@ -63,20 +63,22 @@ export function factsOf(matches, source, named = []) {
   const of = (id) => grouped.get(id) ?? [];
   const parts = of("part");
   const facts = { complete: false, odd: false, links: [], exports: [], imported: Object.create(null), parts: [] };
+  /** How much text there is before a statement. */
+  const before = ({ start }) => source.subarray(0, start).toString("utf8").length;
   // A file can switch the scanner off for a line, so one that tries is not read at all.
   facts.complete = of("file").length === 1 && !source.includes("ast-grep-ignore") && covers(parts, source);
   facts.odd = ["odd", "dynamic", "escaped"].some((id) => of(id).length > 0);
 
   // Written outside a type it would load the module, so it counts as a load.
-  for (const from of new Set(named)) facts.links.push({ from, names: [], whole: false, typeOnly: false, exportsAll: false });
-  for (const { text } of parts.filter((part) => part.text.startsWith("import"))) {
-    const read = readImport(text);
+  for (const from of new Set(named)) facts.links.push({ from, names: [], types: [], whole: false, typeOnly: false, exportsAll: false });
+  for (const part of parts.filter(({ text }) => text.startsWith("import"))) {
+    const read = readImport(part.text);
     if (!read) {
-      if (/^import\b/.test(text)) facts.odd = true;
+      if (/^import\b/.test(part.text)) facts.odd = true;
       continue;
     }
-    const { from, names, whole, typeOnly, locals, pairs = [] } = read;
-    facts.links.push({ from, names, whole, typeOnly, exportsAll: false });
+    const { from, names, types, whole, typeOnly, locals, pairs = [] } = read;
+    facts.links.push({ from, names, types, whole, typeOnly, exportsAll: false, at: before(part) + read.at });
     if (typeOnly) continue;
     for (const local of locals) facts.imported[local] = { from, original: "*" };
     for (const pair of pairs) facts.imported[pair.name] = { from, original: pair.original };
@@ -84,14 +86,16 @@ export function factsOf(matches, source, named = []) {
 
   for (const part of parts) {
     if (/^(import\b|\/[/*]|#!)/.test(part.text)) continue;
-    const exported = /^export\b/.test(part.text);
-    if (exported) addExport(facts, facts.imported, part.text);
+    if (/^export\b/.test(part.text)) addExport(facts, facts.imported, part, before);
     const own = (id) => of(id).filter((match) => match.start >= part.start && match.end <= part.end).map((match) => match.text);
     const names = own("declared");
-    if (/^export\s+default\b/.test(part.text)) names.push("default");
+    if (/^export\s+default\b/.test(plain(part.text))) names.push("default");
     const declares = names.length > 0 || /^(export\s+)?(declare\s+)?(type|interface|enum)\b|^export\s*(type\s*)?[{*]|^;/.test(part.text);
     facts.parts.push({
+      line: part.line,
+      lastLine: part.lastLine,
       names: [...new Set(names)],
+      gives: own("handed")[0] ?? null,
       words: [...new Set(part.text.match(WORDS))],
       globals: [...new Set(own("global"))].filter((name) => facts.imported[name] === undefined),
       calls: [...new Set(own("loadCall").map(calleeOf))],
@@ -123,9 +127,11 @@ export function createAstGrep({ directory, pin, log, request }) {
       const files = new Map();
       for (const name of names) {
         const source = readFileSync(path.join(target, ...name.split("/")));
-        const { plain, named } = plainly(source.toString("utf8"));
-        files.set(name, { matches: [], source: named.length > 0 ? Buffer.from(plain) : source, named });
-        if (named.length === 0 && confine) continue;
+        const text = source.toString("utf8");
+        const { plain, named } = plainly(text);
+        const copied = named.length > 0 || !confine;
+        files.set(name, { matches: [], text, source: copied ? Buffer.from(plain) : source, named });
+        if (!copied) continue;
         const copy = path.join(copies, ...name.split("/"));
         mkdirSync(path.dirname(copy), { recursive: true });
         writeFileSync(copy, plain);
@@ -172,7 +178,7 @@ export function createAstGrep({ directory, pin, log, request }) {
       if (names.length === 0) return { ok: true, value: new Map() };
       const found = await matchesIn(root, names, `${ruleText()}\n---\n${lookText()}`, { confine: false });
       if (!found.ok) return found;
-      const read = (file) => ({ ...factsOf(file.matches, file.source, file.named), look: lookOf(file.matches) });
+      const read = (file) => ({ ...factsOf(file.matches, file.source, file.named), look: lookOf(file.matches), text: file.text });
       return { ok: true, value: new Map([...found.value].map(([name, file]) => [name, read(file)])) };
     },
   };

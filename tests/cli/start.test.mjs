@@ -151,9 +151,9 @@ test("a machine without the toolchain can still be asked to read", async () => {
 test("the catalog answers from what ships with the skill, for an app or for none", async () => {
   const answer = await call(["catalog", "--target", app, "--needs", "Dialog, Data Table"]);
   assert.deepEqual([answer.status, answer.code], ["ok", "covered"]);
-  assert.deepEqual([...new Set(answer.use.map((item) => item.module))], ["nsh-ui"], "an app with Rust code gets the Rust library");
-  assert.equal(answer.add[0].version, "0.2.0");
-  const none = await call(["catalog", "--target", box, "--needs", "Dialog"]);
+  assert.deepEqual(answer.use.map(({ component, kit, module }) => [component, kit, module]), [["Dialog", true, undefined], ["DataTable", undefined, "nsh-ui"]], "the kit has a dialog, and an app with Rust code gets the Rust library");
+  assert.deepEqual([answer.kit, answer.add.map(({ module, version }) => [module, version])], [true, [["nsh-ui", "0.2.0"]]]);
+  const none = await call(["catalog", "--target", box, "--needs", "Tooltip"]);
   assert.equal(none.use[0].module, "tyray-nsh-ui");
   assert.match(none.add[0].commit, /^[0-9a-f]{40}$/);
   const all = await call(["catalog", "--target", box]);

@@ -14,7 +14,12 @@ function sameProcess(processes, recorded) {
   return seen.started === null || recorded.started === null || seen.started === recorded.started;
 }
 
-/** With `expires: false` a holder that merely slept for hours is still the holder. */
+/**
+ * With `expires: false` a holder that merely slept for hours is still the
+ * holder, where the machine can say when a process began; "never" means that
+ * also where it cannot: better to wait for a stranger with a dead holder's
+ * number than to go on beside one that is still at it.
+ */
 export function createLock({ store, processes, clock }, name, { expires = true } = {}) {
   const prefix = `lock-${name}-`;
   /** The file taken here. The same job started a second time takes one of its own, and is another holder. */
@@ -37,8 +42,8 @@ export function createLock({ store, processes, clock }, name, { expires = true }
     if (!entry || entry.released) return false;
     const age = clock.now() - entry.at;
     // Where no one can say when a process began, its number may be another's by now.
-    const sure = !expires && entry.owner?.started;
-    if (!sure && (age > EXPIRES_MS || age < -EXPIRES_MS)) return false;
+    const lasts = expires === "never" || (!expires && entry.owner?.started);
+    if (!lasts && (age > EXPIRES_MS || age < -EXPIRES_MS)) return false;
     return sameProcess(processes, entry.owner) || sameProcess(processes, entry.child);
   }
 

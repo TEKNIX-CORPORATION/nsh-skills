@@ -1,5 +1,5 @@
 {
-  "about": "Names that different libraries give to the same thing.",
+  "about": "Names that different libraries give to the same thing. A longer name that ends in one of the kinds is one of them, and may be put together from one, or from one of its foundations.",
   "groups": [
     ["Dialog", "Modal"],
     ["AlertDialog", "ConfirmDialog"],
@@ -25,6 +25,21 @@
     ["Empty", "EmptyState"],
     ["Collapsible", "Disclosure"],
     ["Kbd", "Shortcut", "KeyHint"],
-    ["Sidebar", "NavigationDrawer", "SideNav"]
-  ]
+    ["Sidebar", "NavigationDrawer", "SideNav"],
+    ["Rating", "Rate"]
+  ],
+  "kinds": [
+    "Accordion", "AlertDialog", "AreaChart", "Autocomplete", "Avatar", "Badge", "BarChart", "BottomSheet", "Breadcrumb", "Button",
+    "Calendar", "Card", "Carousel", "Checkbox", "Chip", "Collapsible", "Combobox", "CommandPalette", "ConfirmDialog", "ContextMenu",
+    "DataGrid", "DataTable", "DateField", "DatePicker", "Dialog", "Divider", "Drawer", "Dropdown", "DropdownMenu", "EmptyState",
+    "Input", "LineChart", "Modal", "Pagination", "PieChart", "Popover", "ProgressBar", "Rating", "Select", "Separator",
+    "Sheet", "Sidebar", "Skeleton", "Slider", "Snackbar", "Spinner", "Stepper", "Switch", "TabBar", "Table",
+    "Tabs", "Textarea", "TextField", "TextInput", "Timeline", "Toast", "Tooltip"
+  ],
+  "foundations": {
+    "Button": ["Toggle", "DropdownMenu"],
+    "Card": ["Item"],
+    "Input": ["Textarea", "Combobox"],
+    "Select": ["DropdownMenu", "Combobox"]
+  }
 }

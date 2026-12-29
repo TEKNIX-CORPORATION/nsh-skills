@@ -20,6 +20,8 @@
     "homemade_control": "Use the shared button, row or field. Add a variant when none fits.",
     "repeated_block": "Make it one shared block and pass in what differs.",
     "unreadable_class": "Write each class name out whole and pick between them, so that it can be checked.",
+    "catalog_has_it": "Take the one named here, or put this together from it. Only when the person turned that one down write above the component: nsh-app: allow catalog_has_it because <what they said>. When it belongs to a look of its own: nsh-app: allow catalog_has_it for <look> because <reason>.",
+    "not_reusable": "A shared component is kept for other apps. Pass in what it takes from this one, import from the file a thing is in, and give it a file of its own, apart from the kit's and from what is to stay here. If it can only ever serve this app write above it: nsh-app: allow not_reusable because <reason>.",
     "exception_without_reason": "Write: nsh-app: allow <rule> because <reason>. Use a rule listed here and give a real reason.",
     "unread_file": "The file has syntax that could not be read, or switches the reader off. Write it plainly; no exception covers this."
   }

@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
-import { chmodSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import fs, { chmodSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { createFileLog } from "../../skills/nsh-app/scripts/adapters/file-log/index.mjs";
 import { createGithub } from "../../skills/nsh-app/scripts/adapters/github/index.mjs";
 import { createLocalApp, staysBelow } from "../../skills/nsh-app/scripts/adapters/local-app/index.mjs";
+import { createLocalShelf } from "../../skills/nsh-app/scripts/adapters/local-shelf/index.mjs";
 import { isPlain } from "../../skills/nsh-app/scripts/lib/directories.mjs";
 import { installedIn } from "../../skills/nsh-app/scripts/lib/installed.mjs";
 import { repositoryAt } from "../../skills/nsh-app/scripts/lib/repository.mjs";
@@ -66,13 +69,35 @@ test("state files: no half files are left, no name leaves the directory, a read-
   chmodSync(path.join(box, "locked"), 0o700);
 });
 
+test("an app says what it goes by, and by its folder where it says nothing that can be used", async () => {
+  const apps = createLocalApp();
+  for (const [text, expected] of [['{"id":" com.example.a ","name":"A b"}', ["com.example.a", "A b"]], ["{}", [null, "named"]], ['{"id":"","name":" "}', [null, "named"]], ['{"id":7,"name":["x"]}', [null, "named"]]]) {
+    place("work/named/nsh.json", text);
+    const { id, name } = await apps.inspect(path.join(box, "work", "named"));
+    assert.deepEqual([id, name], expected, text);
+  }
+});
+
+test("the names an app has added to its theme are told with where they are defined, and those every app has are not", async () => {
+  const apps = createLocalApp();
+  const tokens = async (manifest, theme) => {
+    place("work/themed/nsh.json", JSON.stringify(manifest));
+    if (theme !== undefined) place("work/themed/look/theme.json", theme);
+    return (await apps.project(path.join(box, "work", "themed"))).tokens.map(({ name, place: at, value }) => [name, at, value]);
+  };
+  const shades = { 500: "#7c3aed", DEFAULT: "#7c3aed" };
+  assert.deepEqual(await tokens({ tailwind: { colors: { brand: shades, primary: "#fff" }, radius: { card: 14 }, spacing: 5 } }), [["brand", "tailwind.colors", shades], ["card", "tailwind.radius", 14]]);
+  assert.deepEqual(await tokens({ theme: "look/theme.json" }, '{"cssVars":{"theme":{"radius":"8px","text-title":"20px"},"light":{"up":"#0a0","muted-foreground":"#777"},"dark":{"up":"#0f0"}}}'), [["text-title", "theme.cssVars.theme", "20px"], ["up", "theme.cssVars.light", "#0a0"], ["up", "theme.cssVars.dark", "#0f0"]]);
+  for (const [manifest, theme] of [[{}], [{ tailwind: "x", theme: 7 }], [{ tailwind: { colors: ["a"] }, theme: "look/none.json" }], [{ theme: "look/theme.json" }, "{"], [{ theme: "look/theme.json" }, '{"cssVars":[1]}']]) assert.deepEqual(await tokens(manifest, theme), [], JSON.stringify(manifest));
+});
+
 test("an app is found from a directory inside it, through a link, and not beyond the home directory", async () => {
   const apps = createLocalApp();
   place("work/app/nsh.json", '{"nsh":">=0.11"}');
   place("work/app/src/screens/a.tsx", "");
   symlinkSync(path.join(box, "work", "app"), path.join(box, "link"));
   const root = path.join(box, "work", "app");
-  assert.deepEqual(await apps.inspect(path.join(root, "src", "screens")), { kind: "app", root, range: ">=0.11", rangeInvalid: false, dependencies: [], native: false });
+  assert.deepEqual(await apps.inspect(path.join(root, "src", "screens")), { kind: "app", root, range: ">=0.11", rangeInvalid: false, dependencies: [], native: false, id: null, name: "app" });
   assert.equal((await apps.inspect(path.join(box, "link"))).root, root);
   place("nsh.json", "{}");
   mkdirSync(path.join(box, "elsewhere"));
@@ -373,7 +398,9 @@ test("code behind links is the app's as well: once, in a circle or not, and neve
   mkdirSync(path.join(root, "src/screens"));
   for (const [to, at] of [["../../../shared/Home.tsx", "src/screens/Home.tsx"], ["../../blocks", "src/blocks"], ["../ui/own.tsx", "src/screens/Again.tsx"], ["../..", "src/around"], ["nowhere", "src/lost.tsx"], ["../../library", "src/library"], ["../../app/src/ui", "src/more"]]) symlinkSync(to, path.join(root, at));
   symlinkSync("..", path.join(box, "blocks/deep/up"));
-  assert.deepEqual((await createLocalApp().project(root)).files, ["App.tsx", "src/blocks/deep/Card.tsx", "src/screens/Home.tsx", "src/ui/own.tsx"]);
+  const { files, outside } = await createLocalApp().project(root);
+  assert.deepEqual(files, ["App.tsx", "src/blocks/deep/Card.tsx", "src/screens/Home.tsx", "src/ui/own.tsx"]);
+  assert.deepEqual(outside, ["src/blocks/deep/Card.tsx", "src/screens/Home.tsx"], "what only a link brings in is told apart");
 });
 
 test("a folder nobody may open is no empty one", async (t) => {
@@ -434,6 +461,96 @@ test("processes: this one runs and is recognised, a dead number is not", () => {
   assert.equal(processes.look(2 ** 30).running, false);
 });
 
+test("processes: every session is told the same of when one began", { skip: process.platform === "win32" && "nobody can say" }, () => {
+  const before = { ...process.env };
+  const look = () => createSystemProcesses({ entry: "none", workDir: box, proc: path.join(box, "none") }).look(process.pid).started;
+  const started = look();
+  assert.ok(started);
+  writeFileSync(path.join(box, "ps"), "#!/bin/sh\necho S another time\n", { mode: 0o755 });
+  try {
+    for (const PATH of [undefined, "", box, `${box}:${before.PATH}`]) {
+      if (PATH === undefined) delete process.env.PATH;
+      else process.env.PATH = PATH;
+      assert.equal(look(), started, `programs from ${PATH}`);
+    }
+    process.env.PATH = before.PATH;
+    for (const [name, value] of [["TZ", "America/New_York"], ["TZ", "Asia/Ho_Chi_Minh"], ["LC_TIME", "ja_JP.UTF-8"], ["LC_ALL", "de_DE.UTF-8"]]) {
+      process.env[name] = value;
+      assert.equal(look(), started, `${name}=${value}`);
+    }
+  } finally {
+    for (const name of ["PATH", "TZ", "LC_ALL", "LC_TIME"]) {
+      if (before[name] === undefined) delete process.env[name];
+      else process.env[name] = before[name];
+    }
+  }
+});
+
+test("processes: Linux says itself when one began, whatever that one is called", { skip: process.platform === "win32" && "nobody can say" }, () => {
+  const proc = path.join(box, "proc");
+  const put = (file, text) => {
+    mkdirSync(path.dirname(path.join(proc, file)), { recursive: true });
+    writeFileSync(path.join(proc, file), text);
+  };
+  const rest = "1 1 1 0 -1 4194560 1 0 0 0 5 1 0 0 20 0 11 0 6217 1 2";
+  const look = () => createSystemProcesses({ entry: "none", workDir: box, proc }).look(process.pid);
+  put(`${process.pid}/stat`, `${process.pid} (a) Z 1 (b) S ${rest}\n`);
+  assert.deepEqual(look(), { running: true, started: "6217" });
+  put(`${process.pid}/stat`, `${process.pid} (node) Z ${rest}\n`);
+  assert.deepEqual(look(), { running: false, started: null });
+  put(`${process.pid}/stat`, "what nobody knows");
+  assert.match(look().started, /\d{4}$/, "asked another way");
+});
+
+test("a set that is taken away while it is being read is none, and no trouble", async () => {
+  const shelf = createLocalShelf({ directory: path.join(box, "sets") });
+  await shelf.put("one", new Map([["0", Buffer.from("text")]]));
+  const real = fs.readFileSync;
+  let lists = 0;
+  try {
+    fs.readFileSync = (file, ...rest) => {
+      // The first time it is looked through, the second time it is read.
+      if (String(file).endsWith("files.json") && (lists += 1) === 2) rmSync(path.dirname(file), { recursive: true });
+      return real(file, ...rest);
+    };
+    syncBuiltinESMExports();
+    assert.equal(await shelf.read("one"), null);
+  } finally {
+    fs.readFileSync = real;
+    syncBuiltinESMExports();
+  }
+  assert.deepEqual([lists, await shelf.list()], [2, []]);
+});
+
+test("processes: one that is over is over, also when nobody has asked how it ended", { skip: process.platform === "win32" && "a number is free as soon as the process is over" }, async () => {
+  const processes = createSystemProcesses({ entry: "none", workDir: box });
+  // The shell becomes another program, which never asks after the child it does not know of.
+  const parent = spawn("/bin/sh", ["-c", "sleep 0.2 & echo $!; exec sleep 20"], { stdio: ["ignore", "pipe", "ignore"] });
+  try {
+    const pid = Number(await new Promise((resolve) => parent.stdout.once("data", (text) => resolve(String(text)))));
+    assert.equal(processes.look(pid).running, true);
+    for (let i = 0; i < 50 && processes.look(pid).running; i += 1) await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.deepEqual(processes.look(pid), { running: false, started: null });
+    assert.doesNotThrow(() => process.kill(pid, 0), "its number is still taken");
+  } finally {
+    parent.kill("SIGKILL");
+  }
+});
+
+test("whoever changes the kept components has the turn for as long as it runs", async () => {
+  const before = process.env.NSH_SKILLS_STATE;
+  process.env.NSH_SKILLS_STATE = path.join(box, "state of its own");
+  try {
+    const { compose } = await import("../../skills/nsh-app/scripts/composition.mjs");
+    const { components, processes } = compose();
+    components.store.create("lock-components-1", { job: "slept", owner: { pid: processes.self().pid, started: null }, child: null, at: Date.now() - 9 * 60 * 60 * 1000, released: false });
+    assert.equal(components.lock.holder(), "slept");
+  } finally {
+    if (before === undefined) delete process.env.NSH_SKILLS_STATE;
+    else process.env.NSH_SKILLS_STATE = before;
+  }
+});
+
 test("the log keeps a week and never stops the work", () => {
   const clock = createFakeClock();
   const directory = path.join(box, "log");
@@ -467,6 +584,19 @@ test("contract of adding files to an app: never over another, never outside, and
   }
   mkdirSync(path.join(root, "locked"));
   chmodSync(path.join(root, "locked"), 0o500);
+  // Within the app, and not where these files belong.
+  mkdirSync(path.join(root, "src/screens/booking"), { recursive: true });
+  mkdirSync(path.join(root, "src/ui"), { recursive: true });
+  symlinkSync("../screens/booking", path.join(root, "src/ui/SeatPlan"));
+  symlinkSync("nowhere", path.join(root, "src/ui/Lost"));
+  assert.deepEqual([await createLocalApp().add(root, [["linked/Seat/a.ts", "x"]], { within: "linked" }), readdirSync(path.join(box, "elsewhere"))], [{ ok: false, code: "outside", made: [] }, []], "the shared folder itself leads out");
+  const put = (name, within) => createLocalApp().add(root, [[name, "x"]], { within });
+  for (const [name, within] of [["src/ui/SeatPlan/a.ts", "src/ui"], ["src/ui/SeatPlan/deep/a.ts", "src/ui"], ["src/ui/Lost/a.ts", "src/ui"], ["src/screens/booking/a.ts", "src/ui"], ["src/ui/../screens/a.ts", "src/ui"], ["src/ui-kit/a.ts", "src/ui"]]) {
+    assert.deepEqual([await put(name, within), readdirSync(path.join(root, "src/screens/booking"))], [{ ok: false, code: "outside", made: [] }, []], name);
+  }
+  // A shared folder that is a link itself, and one that is not there yet.
+  symlinkSync("screens/booking", path.join(root, "src/shared"));
+  for (const [name, within] of [["src/shared/Seat/a.ts", "src/shared"], ["src/new/ui/Seat/a.ts", "src/new/ui"]]) assert.deepEqual([await put(name, within), readFileSync(path.join(root, name), "utf8")], [{ ok: true }, "x"], name);
   assert.deepEqual([await add("locked/a.ts"), readdirSync(path.join(root, "locked"))], [{ ok: false, code: "denied", made: [] }, []]);
 });
 

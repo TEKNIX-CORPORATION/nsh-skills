@@ -77,6 +77,13 @@ export function origin(library, file, name, { visited = new Set(), stop = () => 
   return null;
 }
 
+/** What a text gives out under a name of its own, types as well, where nobody has read it more closely. */
+export function givenIn(text) {
+  const declared = [...text.matchAll(/^export\s+(?:default\s+)?(?:async\s+)?(?:function|const|let|class|interface|type|enum)\s+(\w+)/gm)].map((match) => match[1]);
+  const listed = [...text.matchAll(/^export\s+(?:type\s*)?\{([^}]*)\}/gm)].flatMap((match) => match[1].split(",")).map((item) => /(\w+)\s*$/.exec(item)?.[1]);
+  return [...declared, ...listed.filter(Boolean)];
+}
+
 export function namesOf(library, file, visited = new Set()) {
   const facts = library.files.get(file);
   if (!facts || visited.has(file)) return [];

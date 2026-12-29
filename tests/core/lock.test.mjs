@@ -23,6 +23,19 @@ test("a job that slept for a night is still the holder where it may be, and not 
   }
 });
 
+test("where nobody can say when a process began, only a lock that never goes by the clock outlasts a night", async () => {
+  for (const [expires, holder] of [["never", "a"], [false, null], [true, null]]) {
+    const world = createWorld();
+    for (const pid of [200, 300]) world.processes.table.set(pid, null);
+    const lock = (pid) => world.as(pid).lockFor(NAME, { expires });
+    assert.ok(lock(200).acquire("a"));
+    await world.clock.sleep(9 * HOUR);
+    assert.equal(lock(300).holder(), holder, String(expires));
+    world.processes.table.delete(200);
+    assert.equal(lock(300).holder(), null, "it is dead");
+  }
+});
+
 test("a dead holder is succeeded at once, however its lock was meant to last", () => {
   const world = running();
   assert.ok(lasting(world, 200).acquire("a"));

@@ -95,6 +95,27 @@ export function createLocalShelf({ directory }) {
         if (facts(directory)?.isDirectory()) rmSync(draft, { recursive: true, force: true });
       }
     },
+    async read(id) {
+      const set = find(id);
+      if (!set) return null;
+      try {
+        const listed = JSON.parse(readFileSync(path.join(set.home, LIST), "utf8"));
+        const files = new Map(set.names.map((name) => [name, readFileSync(path.join(set.home, FILES, ...name.split("/")))]));
+        return [...files].every(([name, bytes]) => digest(bytes) === listed[name]) ? files : null;
+      } catch {
+        // Somebody took it away in this very moment.
+        return null;
+      }
+    },
+    async list() {
+      return [...new Set(entries().flatMap((entry) => SET.exec(entry)?.[1] ?? []))];
+    },
+    async drop(id) {
+      for (const name of entries().filter((entry) => SET.exec(entry)?.[1] === id)) {
+        const home = path.join(directory, name);
+        if (facts(home)?.isDirectory()) rmSync(home, { recursive: true, force: true });
+      }
+    },
     async used(id, at) {
       const set = find(id);
       if (set) utimesSync(path.join(set.home, LIST), new Date(at), new Date(at));

@@ -9,11 +9,20 @@ import { shelfKey } from "./record.mjs";
 import { appAt } from "./target.mjs";
 
 /** The app's own shared folder, or where one belongs beside its entry. */
-function sharedPlace(project, places) {
+export function sharedPlace(project, places) {
   const { ui } = layoutOf(project.files, places, project.entry);
   if (ui) return ui;
   const [top, ...rest] = project.entry.split("/");
   return rest.length > 0 && top !== "src" ? `${top}/ui` : "src/ui";
+}
+
+/** Where in the app the kit lies: in the shared folder, or in one below it. Null where it is not there. */
+export async function kitIn(apps, root, shared, kit) {
+  for (const place of [shared, `${shared}/kit`]) {
+    const held = await apps.read(root, [...kit.files, kit.controls].map((name) => `${place}/${name}`));
+    if ([...held.values()].some((text) => text?.startsWith(kit.mark))) return place;
+  }
+  return null;
 }
 
 /** The modules a file imports; where nobody can read it, those of the libraries in question whose names it holds. */
@@ -59,7 +68,7 @@ export async function addKit(deps, { target }) {
     if (controls === null && !picked) return { status: "failed", code: "no_base" };
     const textOf = (name) => kit.text(name === kit.controls ? kit.bases.find((base) => base.id === picked.id).file : name);
     const absent = names.filter((name) => held.get(`${place}/${name}`) === null);
-    const added = await apps.add(app.root, absent.map((name) => [`${place}/${name}`, textOf(name)]));
+    const added = await apps.add(app.root, absent.map((name) => [`${place}/${name}`, textOf(name)]), { within: shared });
     // What is there by now is the app's. The same command again adds the rest.
     if (!added.ok) return { status: "failed", code: added.code, place, added: added.made.map((name) => name.slice(place.length + 1)) };
     return { status: "ok", code: absent.length > 0 ? "added" : "already_there", place, added: absent, library: library && offer(index, library) };

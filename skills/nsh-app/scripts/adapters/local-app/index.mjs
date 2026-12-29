@@ -31,7 +31,7 @@ const PINS = [MANIFEST, "nsh.lock", "Cargo.toml", "Cargo.lock"];
 /** An app is looked for below a folder as deep as repositories keep theirs, and not on all of a disk. */
 const DEEPEST = 3;
 const MOST_FOLDERS = 2000;
-const NONE = { kind: "none", root: null, range: null, rangeInvalid: false, dependencies: [], native: false };
+const NONE = { kind: "none", root: null, range: null, rangeInvalid: false, dependencies: [], native: false, id: null, name: null };
 
 const inside = (at, file) => file === at || file.startsWith(at.endsWith(path.sep) ? at : at + path.sep);
 
@@ -203,6 +203,21 @@ function aliasesOf(root, manifest, home) {
   return found;
 }
 
+const NAMED_COLORS = ["background", "foreground", "card", "popover", "primary", "secondary", "muted", "accent", "destructive", "border", "input", "ring", "sidebar", "sidebar-primary", "sidebar-accent", "sidebar-border", "sidebar-ring"];
+/** What the theme of every app has. An app that gives one of these another value still means the same by it. */
+const USUAL = new Set([...NAMED_COLORS, ...NAMED_COLORS.map((name) => `${name}-foreground`), ...[1, 2, 3, 4, 5].map((at) => `chart-${at}`), "radius", "font-sans", "font-mono"]);
+
+/** The names an app has added to its theme, each with where it is defined and what it stands for. */
+function tokensOf(root, manifest) {
+  const entries = (value) => (typeof value === "object" && value !== null && !Array.isArray(value) ? Object.entries(value) : []);
+  const theme = typeof manifest.theme === "string" ? readJson(path.resolve(root, manifest.theme)) : manifest.theme;
+  const groups = [
+    ...entries(manifest.tailwind).map(([kind, names]) => [`tailwind.${kind}`, names, kind === "colors"]),
+    ...entries(theme?.cssVars).map(([part, names]) => [`theme.cssVars.${part}`, names, true]),
+  ];
+  return groups.flatMap(([place, names, usual]) => entries(names).filter(([name]) => !(usual && USUAL.has(name))).map(([name, value]) => ({ name, place, value })));
+}
+
 /** Where a locked library comes from, however its version was chosen. */
 function originOf({ source, path: place }) {
   if (typeof place === "string") return `path:${place}`;
@@ -214,12 +229,12 @@ function originOf({ source, path: place }) {
 /** Whether a relative path stays below where it starts; to another drive it is no relative one. */
 export const staysBelow = (relative) => relative !== ".." && !relative.startsWith("../") && !/^([\\/]|[a-z]:)/i.test(relative);
 
-/** Whether a file put there would lie in the app, seen through whatever links lead to it. */
-function staysInside(root, file) {
-  let at = path.dirname(file);
-  while (at !== root && !lstatSync(at, { throwIfNoEntry: false })) at = path.dirname(at);
+/** Where a directory really is, or would be once it is made: seen through whatever links lead to it. Null behind one that leads nowhere. */
+function whereabouts(directory) {
+  let at = directory;
+  while (!lstatSync(at, { throwIfNoEntry: false })) at = path.dirname(at);
   const real = resolved(at);
-  return real !== null && staysBelow(relativeTo(realpathSync(root), real));
+  return real && path.join(real, path.relative(at, directory));
 }
 
 /** A manifest that offers something to other apps instead of being one. */
@@ -285,17 +300,21 @@ export function createLocalApp({ most = MOST_FOLLOWED, linked = MOST_LINKED, put
       const entry = typeof manifest.entry === "string" ? relativeTo(root, path.resolve(root, manifest.entry)) : "App.tsx";
       const names = [];
       const large = [];
+      const outside = [];
+      const home = resolved(root);
       const closed = [];
       for (const file of await written(root, path.join(root, entry), { most: linked, closed: (dir) => closed.push(relativeTo(root, dir)) })) {
         if (!CODE.test(file) || NOT_APP_CODE.test(file)) continue;
         const facts = await stat(file).catch(() => null);
         if (!facts) continue;
         names.push(relativeTo(root, file));
+        const real = resolved(file);
+        if (!real || !inside(home, real)) outside.push(relativeTo(root, file));
         if (facts.size > LONGEST_CODE) large.push(relativeTo(root, file));
       }
       const aliases = aliasesOf(root, manifest, path.dirname(path.join(root, entry)));
       // Nobody can say what lies in a folder that could not be opened.
-      return { files: [...names, ...closed].sort(), large: [...large, ...closed], entry, aliases };
+      return { files: [...names, ...closed].sort(), large: [...large, ...closed], outside, entry, aliases, tokens: tokensOf(root, manifest) };
     },
 
     /** The places a transaction may have been begun for, from here up: the directory itself first. */
@@ -344,10 +363,11 @@ export function createLocalApp({ most = MOST_FOLLOWED, linked = MOST_LINKED, put
         if (typeof manifest !== "object" || manifest === null || Array.isArray(manifest)) throw new Error("not an object");
         const range = manifest.nsh ?? null;
         const text = typeof range === "string";
+        const said = (value) => (typeof value === "string" && value.trim() !== "" ? value.trim() : null);
         const { dependencies } = manifest;
         const named = typeof dependencies === "object" && dependencies !== null ? Object.keys(dependencies) : [];
         const native = manifest.rust !== undefined || existsSync(path.join(root, "Cargo.toml"));
-        return { kind: "app", root, range: text ? range : null, rangeInvalid: range !== null && !text, dependencies: named, native };
+        return { kind: "app", root, range: text ? range : null, rangeInvalid: range !== null && !text, dependencies: named, native, id: said(manifest.id), name: said(manifest.name) ?? path.basename(root) };
       } catch {
         return { ...NONE, kind: "broken", root };
       }
@@ -368,14 +388,16 @@ export function createLocalApp({ most = MOST_FOLLOWED, linked = MOST_LINKED, put
      * of one that is there. Where that cannot go on, what was made stays and is
      * named: by then somebody may have it open, or may have built on it.
      */
-    async add(root, files) {
+    async add(root, files, { within = "." } = {}) {
       const made = [];
       const stopped = (code) => ({ ok: false, code, made });
+      const below = (place, directory) => place !== null && directory !== null && staysBelow(relativeTo(place, directory));
       try {
+        const home = whereabouts(path.join(root, ...within.split("/")));
         for (const [name, text] of files) {
           const file = path.join(root, ...name.split("/"));
-          // A linked directory may lead out of the app, and nothing is made there.
-          if (!staysInside(root, file)) return stopped("outside");
+          // A linked directory may lead somewhere else, and nothing is made there.
+          if (!below(resolved(root), home) || !below(home, whereabouts(path.dirname(file)))) return stopped("outside");
           mkdirSync(path.dirname(file), { recursive: true });
           // Written whole before it has its name, so that nobody finds half of one.
           const draft = path.join(path.dirname(file), `.${path.basename(file)}.${randomUUID().slice(0, 8)}.new`);

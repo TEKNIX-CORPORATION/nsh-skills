@@ -60,6 +60,23 @@ const trap = {
 };
 const imports = quietly({ has: { field: "function", kind: "import" } });
 
+/** Calls that give back the component they were given first. Any other may give back whatever it likes. */
+const WRAPPER = "([\\w$]+\\.)?(memo|forwardRef|observer|connect|with[A-Z][\\w$]*)";
+const calls = (names) => ({ field: "function", ...any(["identifier", "member_expression"]), regex: `^(${names})$` });
+/**
+ * What a default export hands out, itself or wrapped: `SeatPlan`, `memo(SeatPlan)`,
+ * `connect(state)(SeatPlan) as View`. It asks for whatever stands around it.
+ */
+const UTILS = {
+  handed: {
+    any: [
+      { inside: { kind: "export_statement", field: "value" } },
+      { inside: { ...any(["parenthesized_expression", "as_expression", "satisfies_expression"]), matches: "handed" } },
+      { nthChild: { position: 1, ofRule: { not: { kind: "comment" } } }, inside: { kind: "arguments", inside: { all: [{ kind: "call_expression", any: [{ has: calls(`Object\\.assign|${WRAPPER}`) }, { has: { field: "function", kind: "call_expression", has: calls(WRAPPER) } }] }, { matches: "handed" }] } } },
+    ],
+  },
+};
+
 const RULES = {
   file: { kind: "program" },
   odd: any(["ERROR", "import_alias", "import_require_clause", "internal_module", "module"]),
@@ -73,6 +90,7 @@ const RULES = {
     ],
   },
   global: { any: [{ all: [{ any: NAMES.map((kind) => ({ kind, regex: `^(${GLOBALS.join("|")})$` })) }, { not: { any: GLOBALS.map(shadowed) } }] }, backdoor] },
+  handed: { all: [{ kind: "identifier" }, quietly({ matches: "handed" })] },
   loadCall: { all: [any(["call_expression", "new_expression", "jsx_element", "jsx_self_closing_element", "decorator"]), outsideFunctions, { not: imports }] },
   loadAct: { any: [{ all: [any(["assignment_expression", "augmented_assignment_expression", "update_expression", "await_expression"]), outsideFunctions] }, trap] },
   url: { any: [{ kind: "string_fragment" }, { kind: "template_string" }], regex: "(?i)(^|[^a-z])(https?|wss?|ftp|file):|://|^//" },
@@ -94,7 +112,7 @@ export function ruleText(rules = RULES) {
   for (const language of ["ts", "tsx"]) {
     for (const [name, rule] of Object.entries(rules)) {
       if (language === "ts" && name.startsWith("jsx")) continue;
-      const text = JSON.stringify({ id: `${name}-${language}`, language, rule });
+      const text = JSON.stringify({ id: `${name}-${language}`, language, ...(name === "handed" && { utils: UTILS }), rule });
       documents.push(language === "ts" ? text.replace(',{"kind":"jsx_element"},{"kind":"jsx_self_closing_element"}', "") : text);
     }
   }

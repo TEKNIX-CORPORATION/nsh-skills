@@ -9,7 +9,7 @@ export function fileOf(names, extra = {}) {
   return {
     complete: true,
     odd: false,
-    links: [{ from: "kit", names: ["View"], whole: false, typeOnly: false, exportsAll: false }],
+    links: [{ from: "kit", names: ["View"], types: [], whole: false, typeOnly: false, exportsAll: false }],
     exports: names.map((name) => ({ name, original: name })),
     imported: { View: { from: "kit", original: "View" }, setTheme: { from: "kit", original: "setTheme" } },
     parts: names.map((name) => part(name, extra)),
@@ -75,7 +75,7 @@ export function createFakeIndex(clock) {
   return index;
 }
 
-/** Sets of guides. `spoil` does to one what happens to files on a disk. */
+/** Sets of files. `spoil` does to one what happens to files on a disk. */
 export function createFakeShelf(clock) {
   const shelf = {
     sets: new Map(),
@@ -90,6 +90,11 @@ export function createFakeShelf(clock) {
       if (!(await shelf.look(id))) shelf.sets.set(id, { files, at: clock.now() });
       return { ok: true };
     },
+    async read(id) {
+      return (await shelf.look(id)) && new Map(shelf.sets.get(id).files);
+    },
+    list: async () => [...shelf.sets.keys()],
+    drop: async (id) => void shelf.sets.delete(id),
     async used(id, at) {
       if (await shelf.look(id)) shelf.sets.get(id).at = at;
     },

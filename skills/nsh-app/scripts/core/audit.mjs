@@ -3,6 +3,7 @@
  * about the app's files go in, findings come out.
  */
 import { held, lead, origin } from "./modules.mjs";
+import { reuse } from "./reuse.mjs";
 
 const THEME_FILE = /(^|\/)(theme|themes|tokens|palette|colou?rs)(\/|[^/]*$)/i;
 const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
@@ -16,7 +17,9 @@ const PAINTS = "bg|text|border(?:-[xytrblse])?|ring|ring-offset|fill|stroke|from
 const PALETTE_CLASS = new RegExp(`^(?:${PAINTS})-(?:(?:${HUES})-\\d{2,3}|black|white)(?:/.+)?$`);
 const TEXT_CLASS = /^(?:text-(?:xs|sm|base|lg|\d*xl|\[(?:length:)?[\d.].*\])(?:\/.+)?|font-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black|sans|serif|mono|\[.+\]|\d{3})|leading-(?:none|tight|snug|normal|relaxed|loose|[\d.]+|[[(].+[\])])|tracking-(?:tighter|tight|normal|wide|wider|widest|[[(].+[\])]))$/;
 const NOTE = /\bnsh-app:\s*allow\b([\s\S]*)/;
-const REASON = /^\s*([\w\s,]+?)\s+because\s+(.+?)\s*(?:\*\/\s*\}?)?\s*$/s;
+const REASON = /^\s*([\w\s,]+?)(?:\s+for\s+([a-z0-9][a-z0-9-]{0,39}))?\s+because\s+(.+?)\s*(?:\*\/\s*\}?)?\s*$/s;
+/** The one rule that a look of its own is a reason to break. */
+const MADE_ANEW = "catalog_has_it";
 const SHORTEST_REASON = 8;
 
 /** Fewer than this repeats in any two screens rightly put together from the same blocks. */
@@ -183,19 +186,29 @@ function exceptionsOf(facts, known) {
     if (!note) continue;
     const read = REASON.exec(note[1]);
     const rules = read?.[1].split(/[\s,]+/).filter(Boolean) ?? [];
-    const reason = read?.[2].replace(/\*\/\s*\}?$/, "").trim() ?? "";
-    const valid = rules.length > 0 && reason.length >= SHORTEST_REASON && rules.every((rule) => known.includes(rule) && rule !== "exception_without_reason");
-    if (valid) allowed.push({ rules, line, lastLine });
+    const look = read?.[2] ?? null;
+    const reason = read?.[3].replace(/\*\/\s*\}?$/, "").trim() ?? "";
+    const valid = rules.length > 0 && reason.length >= SHORTEST_REASON && rules.every((rule) => known.includes(rule) && rule !== "exception_without_reason") && (look === null || (rules.length === 1 && rules[0] === MADE_ANEW));
+    if (valid) allowed.push({ rules, look, reason, line, lastLine });
     else invalid.push({ rule: "exception_without_reason", line, detail: "" });
   }
-  // Several notes may stand above one line.
-  for (const item of [...allowed].reverse()) {
+  const below = (item, others) => {
     let until = item.lastLine + 1;
-    while (allowed.some((other) => other !== item && other.line === until)) until = allowed.find((other) => other.line === until).lastLine + 1;
-    item.until = until;
-  }
+    for (let next; (next = others.find((other) => other !== item && other.line === until)); ) until = next.lastLine + 1;
+    return until;
+  };
+  // Several notes may stand above one line.
+  for (const item of allowed) item.until = below(item, allowed);
   const covers = (rule, from, to = from) => allowed.some((item) => item.rules.includes(rule) && item.line <= to && item.until >= from);
-  return { covers, invalid };
+  /** Those above a component; what describes it may stand between. */
+  const above = (rule, line) => allowed.filter((item) => item.rules.includes(rule) && below(item, facts.look.notes) === line);
+  /** Why a component is written here although there may be another: the person turned that down, or this one belongs to a look of its own. */
+  const madeAnew = (line) => {
+    const found = above(MADE_ANEW, line);
+    const styled = found.find((item) => item.look !== null);
+    return { plainly: found.some((item) => item.look === null), look: styled?.look ?? null, reason: found.at(-1)?.reason ?? null };
+  };
+  return { covers, madeAnew, stays: (line) => above("not_reusable", line).length > 0, invalid };
 }
 
 function repeatFindings(app, repeats, exceptions) {
@@ -217,20 +230,21 @@ export function repeatable(facts) {
 
 /**
  * `project` is the app as listed, `facts` what was read in each file of its own, `repeats`
- * the stretches found twice. A finding's `key` stays the same when lines move.
+ * the stretches found twice. A finding's `key` stays the same when lines move. With `known`,
+ * what the catalog has, it looks as well for what is written anew since `since`.
  */
-export function audit({ project, facts, repeats, rules }) {
+export function audit({ project, facts, repeats, rules, known = null, since = null }) {
   const layout = layoutOf(project.files, rules, project.entry);
   const app = { manifest: { exports: {} }, aliases: project.aliases, files: facts, kindOf: layout.kindOf };
   const uses = new Map([...facts].map(([file, read]) => [file, usesOf(app, file, read)]));
   const drawnModules = new Set([...uses.values()].flat().filter((use) => use.drawn && use.source.module !== undefined).map((use) => use.source.module));
-  const known = Object.keys(rules.fixes);
+  const ruleNames = Object.keys(rules.fixes);
   const exceptions = new Map();
   const findings = [];
   for (const file of uses.keys()) {
     const read = facts.get(file);
     const { kind } = layout.kindOf(file);
-    const allowed = exceptionsOf(read, known);
+    const allowed = exceptionsOf(read, ruleNames);
     exceptions.set(file, allowed);
     const { found, pressed } = styleFindings(read, { file, kind });
     if (kind === "screen") {
@@ -244,6 +258,8 @@ export function audit({ project, facts, repeats, rules }) {
     findings.push(...[...kept, ...allowed.invalid].map((item) => ({ ...item, file, key: item.detail })));
   }
   findings.push(...repeatFindings(app, repeats, exceptions));
+  const { findings: anew, ...reused } = known ? reuse({ app, uses, exceptions, rules, known, since }) : { findings: [] };
+  findings.push(...anew);
   findings.sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.line - b.line));
-  return { layout: { ui: layout.ui, screens: layout.screens }, findings };
+  return { layout: { ui: layout.ui, screens: layout.screens }, findings, ...reused };
 }

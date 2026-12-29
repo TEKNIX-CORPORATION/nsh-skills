@@ -32,6 +32,8 @@
  * @property {string | null} root
  * @property {string | null} range     the toolchain versions it declares
  * @property {boolean} rangeInvalid   declared as something other than text
+ * @property {string | null} id        what it goes by wherever a copy of it lies
+ * @property {string | null} name
  *
  * @typedef {object} AppProject
  * @property {(target: string) => Promise<AppInfo>} inspect  reads only
@@ -48,13 +50,15 @@
  * @property {(root: string, name: string, commit: string) => Promise<void>} pin          one of them at an exact commit
  * @property {(root: string) => Promise<Project>} project
  * @property {(root: string, names: string[]) => Promise<Map<string, string | null>>} read
- * @property {(root: string, files: [string, string][]) => Promise<{ ok: true } | { ok: false, code: string, made: string[] }>} add  one after the other, never over a file; `made` are those that were there before it had to stop, and they stay
+ * @property {(root: string, files: [string, string][], options?: { within?: string }) => Promise<{ ok: true } | { ok: false, code: string, made: string[] }>} add  one after the other, never over a file, and never through a link that leads out of the folder `within`; `made` are those that were there before it had to stop, and they stay
  *
  * @typedef {object} Project
  * @property {string[]} files      the app's own code, by name
  * @property {string[]} large      those of them that are too long to be read, and folders nobody may open
+ * @property {string[]} outside    those of them that only a link brings into the app
  * @property {string} entry
  * @property {object[]} aliases
+ * @property {{ name: string, place: string, value: any }[]} tokens  the names it has added to its theme, for colours, sizes and fonts
  *
  * @typedef {{ state: "none" | "unreadable" | "read", packages: { name: string, version: string | null, origin: string, commit: string | null, native: boolean }[] }} AppLock
  *
@@ -97,17 +101,20 @@
  * @typedef {object} Boxes                        unknown sources, laid out for reading
  * @property {(snapshot: unknown) => Promise<Result<{ root: string, names: string[], digest: (name: string) => string, close: () => void }>>} open
  *
- * @typedef {object} GuideShelf                   what the toolchain's maker tells agents, one set of files for each build
+ * @typedef {object} Shelf                        sets of files that are never changed: what the toolchain's maker tells agents, one for each build, and what the person's own apps have written
  * @property {(id: string) => Promise<{ names: string[], place: (name: string) => string } | null>} look  only a set of which every file is as it was put there, with none missing and none added
  * @property {(id: string, files: Map<string, Uint8Array>) => Promise<{ ok: true } | { ok: false, code: string }>} put  all of it or nothing; no set that is there is touched, and one that is whole is enough
+ * @property {(id: string) => Promise<Map<string, Uint8Array> | null>} read  the files of a set that `look` knows, each as it was put there
+ * @property {() => Promise<string[]>} list                 every set there is, whole or not
+ * @property {(id: string) => Promise<void>} drop          takes this one away, and nothing that is not its own
  * @property {(id: string, at: number) => Promise<void>} used  says when somebody was last sent to it
  * @property {(before: number) => Promise<void>} clear  takes away what was last put there or used before then, and nothing that is not its own
  *
  * @typedef {object} SourceScan
  * @property {() => { scan: boolean, look: boolean }} capabilities
  * @property {(root: string, names: string[]) => Promise<Result<Map<string, FileFacts>>>} scan  of unknown code, confined
- * @property {(root: string, names: string[]) => Promise<Result<Map<string, FileFacts & { look: Look }>>>} look  of the user's own app
- * @typedef {{ complete: boolean, odd: boolean, links: object[], exports: object[], imported: Record<string, { from: string, original: string }>, parts: object[] }} FileFacts
+ * @property {(root: string, names: string[]) => Promise<Result<Map<string, FileFacts & { look: Look, text: string }>>>} look  of the user's own app; `text` is what all the rest was read in
+ * @typedef {{ complete: boolean, odd: boolean, links: object[], exports: object[], imported: Record<string, { from: string, original: string }>, parts: object[] }} FileFacts  a part has its `line` and `lastLine`; a link says `at` which character of the file the name of what it loads begins, unless that is a type named in the middle of the code
  * @typedef {{ tags: Spot[], pressed: Spot[], texts: object[], joined: object[], pairs: object[], notes: object[], codeFrom: number }} Look
  * @typedef {{ name: string, line: number }} Spot
  *

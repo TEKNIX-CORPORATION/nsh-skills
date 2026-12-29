@@ -173,7 +173,7 @@ export function createFakeToolchain(clock, options = {}) {
 }
 
 /** An app's checks: each step takes a second and says what it was told to say. */
-export function createFakeChecks(clock) {
+export function createFakeChecks(clock, files = new Map()) {
   const fine = { ran: true, code: null, findings: [] };
   const fake = {
     calls: [],
@@ -184,6 +184,8 @@ export function createFakeChecks(clock) {
     plain: { complete: true, odd: false, links: [], exports: [], imported: {}, parts: [], look: { tags: [], pressed: [], texts: [], joined: [], pairs: [], notes: [], codeFrom: 1 } },
     repeats: { ok: true, value: [] },
     during: () => {},
+    /** Right after the reader has read. */
+    read: () => {},
   };
   fake.ports = {
     checks: {
@@ -198,9 +200,13 @@ export function createFakeChecks(clock) {
         return result;
       },
     },
-    scanner: { capabilities: () => ({ scan: true, look: true }), look: async (_root, names) => ({ ok: true, value: new Map(names.map((name) => [name, fake.facts.get(name) ?? fake.plain])) }) },
+    scanner: { capabilities: () => ({ scan: true, look: true }), look: async (_root, names) => {
+        const value = new Map(names.map((name) => [name, { ...(fake.facts.get(name) ?? fake.plain), text: files.get(name) ?? "" }]));
+        await fake.read();
+        return { ok: true, value };
+      } },
     repeats: { capabilities: () => ({ repeats: true }), repeats: async () => fake.repeats },
-    auditRules: { ui: ["src/ui"], screens: ["src/screens"], platform: "tool", basics: {}, surfaces: [], fixes: { unread_file: "Write it plainly.", exception_without_reason: "Say why." } },
+    auditRules: { ui: ["src/ui"], screens: ["src/screens"], platform: "tool", basics: {}, surfaces: [], fixes: { catalog_has_it: "Take that one.", not_reusable: "Pass it in.", unread_file: "Write it plainly.", exception_without_reason: "Say why." } },
   };
   return fake;
 }
@@ -225,8 +231,9 @@ function createFakeMaker(clock) {
 /** The app's files, as text by name. */
 const filesOf = (world) => ({
   read: async (_root, names) => new Map(names.map((name) => [name, world.files.get(name) ?? null])),
-  add: async (_root, files) => {
+  add: async (_root, files, { within = "." } = {}) => {
     const made = [];
+    if (files.some(([name]) => within !== "." && !name.startsWith(`${within}/`))) return { ok: false, code: "outside", made };
     for (const [name, text] of files) {
       const code = world.files.has(name) ? "exists" : made.length === (world.addsOnly ?? 0) ? world.addCode : null;
       if (code) return { ok: false, code, made };
@@ -246,31 +253,34 @@ export function createWorld(options = {}) {
   world.shop = createFakeWorkshop();
   world.maker = createFakeMaker(world.clock);
   world.shelf = createFakeShelf(world.clock);
+  /** What the person's apps have written themselves. */
+  world.kept = { store: createFakeStore(), shelf: createFakeShelf(world.clock) };
+  /** Without a base library there is no kit to be had. */
+  world.kit = { mark: "// From the kit;", names: [], files: ["text.tsx", "index.ts"], controls: "primitives.tsx", bases: [], text: (name) => `// From the kit; ${name}\n` };
   world.chosen = [];
   world.shipped = [];
-  world.app = { kind: "app", root: "/work/app-a", range: ">=0.10", rangeInvalid: false, dependencies: [], native: false };
+  world.app = { kind: "app", root: "/work/app-a", range: ">=0.10", rangeInvalid: false, dependencies: [], native: false, id: null, name: "app-a" };
   world.fingerprint = "f1";
   world.whole = true;
   world.edition = "e1";
   world.pins = "p1";
   world.lock = { state: "none", packages: [] };
-  world.project = { files: ["App.tsx"], large: [], entry: "App.tsx", aliases: [] };
+  world.project = { files: ["App.tsx"], large: [], outside: [], entry: "App.tsx", aliases: [] };
   world.files = new Map();
-  world.checks = createFakeChecks(world.clock);
+  world.checks = createFakeChecks(world.clock, world.files);
   world.as = (pid) => {
     const processes = { ...world.processes.forSelf(pid), launch: (...args) => world.processes.launch(...args) };
     const { store, clock, index, shop } = world;
     const updates = createLock({ store, processes, clock }, "update");
+    const offered = { probe: shop.probe, shipped: world.shipped, groups: [["Dialog", "Modal"], ["Toast", "Snackbar"], ["DataTable", "Table"]], kinds: ["Button", "Card", "DatePicker", "Dialog", "Input", "Table"], foundations: { Input: ["Textarea"] } };
     const discovery = {
       index,
       boxes: shop.boxesPort,
       scanner: shop.scanner,
-      probe: shop.probe,
       lock: createLock({ store, processes, clock }, "discovery"),
       searches: ["one", "two"],
       surface: SURFACE,
-      shipped: world.shipped,
-      groups: [["Dialog", "Modal"], ["Toast", "Snackbar"]],
+      ...offered,
     };
     return {
       discovery,
@@ -286,6 +296,10 @@ export function createWorld(options = {}) {
       chosen: world.chosen,
       published: [],
       originOf: (name) => `https://example.com/${name}`.toLowerCase(),
+      ...offered,
+      kit: world.kit,
+      places: world.checks.ports.auditRules,
+      components: { ...world.kept, lock: createLock({ store: world.kept.store, processes, clock }, "components", { expires: "never" }) },
       ...world.checks.ports,
       edition: world.edition,
       leases: createLeases({ store, clock }),

@@ -75,7 +75,7 @@ test("every state the official skills can be in is explained, and no other", () 
 
 test("turning one switch leaves the other as the person set it", () => {
   const [line] = read(SKILL, "SKILL.md").split("\n").filter((text) => text.includes("settings.json"));
-  for (const words of ['"discovery": false', '"guides": false', "leave what else is in that file as it is"]) assert.ok(line.includes(words), words);
+  for (const words of ['"discovery": false', '"guides": false', '"components": false', "leave what else is in that file as it is"]) assert.ok(line.includes(words), words);
   assert.ok(!line.includes('{"discovery"'), "a whole object would be written over what is there");
 });
 
@@ -95,7 +95,7 @@ test("every answer of a command has a line that says what to do", () => {
     "references/repair.md": [["core/repair.mjs", "core/ask.mjs", "core/mend.mjs", "adapters/local-workspace/index.mjs", "lib/run.mjs"], ["moved", "no_tests", "failed", "unknown", "origin_changed", "compiles_now"]],
     // Why a single step did not run is said in `steps`, for whatever reason that is.
     "SKILL.md": [["core/verify.mjs"], ["failed", "unsupported"]],
-    "references/catalog.md": [["core/kit.mjs", "core/catalog.mjs"], []],
+    "references/catalog.md": [["core/kit.mjs", "core/catalog.mjs", "core/components.mjs", "core/take.mjs"], []],
   };
   for (const [document, [names, inner]] of Object.entries(TOLD)) {
     const page = said(read(SKILL, document));
@@ -103,13 +103,34 @@ test("every answer of a command has a line that says what to do", () => {
     assert.ok(codes.length >= 5, `${document}: ${codes}`);
     assert.deepEqual(codes.filter((code) => !page.has(code)), [], `${document} says nothing about these`);
   }
+  // Why one component is not kept is a plain word where it is decided.
+  const [, keeping] = /async function keepOne([\s\S]*?)\nconst PASSES/.exec(read(SKILL, "scripts/core/components.mjs"));
+  const [, standing] = /export function standing([\s\S]*?)\n}\n/.exec(read(SKILL, "scripts/core/components.mjs"));
+  const never = [...standing.matchAll(/never\("([a-z_]+)"\)/g)].map((match) => match[1]);
+  assert.ok(never.length >= 4, String(never));
+  assert.deepEqual(never.filter((code) => !said(read(SKILL, "references/catalog.md")).has(code)), []);
+  const reasons = [...keeping.matchAll(/(?:return|[?:]) "([a-z_]+)"/g)].map((match) => match[1]).filter((code) => code !== "saved");
+  assert.ok(reasons.length >= 6, String(reasons));
+  assert.deepEqual(reasons.filter((code) => !said(read(SKILL, "references/catalog.md")).has(code)), []);
   // What an answer is called by the script's entry, or by the adapter that adds files.
   for (const code of ["node_too_old", "bad_request", "internal_error"]) assert.ok(said(read(SKILL, "SKILL.md")).has(code), code);
   for (const code of ["exists", "outside", "denied", "failed"]) assert.ok(said(read(SKILL, "references/catalog.md")).has(code), code);
 });
 
+test("the ways to pass a ready-made component by are shown as the audit reads them, and what it says of a rule is said to an agent", () => {
+  const page = read(SKILL, "references/catalog.md");
+  const shown = [...page.matchAll(/^ *\/\/ (nsh-app: allow .*)$/gm)].map((match) => match[1]);
+  assert.deepEqual(shown.map((line) => /^nsh-app: allow catalog_has_it(?: for [a-z0-9-]+)? because .{8,}$/.test(line)), [true, true]);
+  const { fixes } = JSON.parse(read(SKILL, "data/audit.json"));
+  const rules = new Set([...scripts("core/audit.mjs", "core/reuse.mjs").matchAll(/rule: "([a-z_]+)"|add\("([a-z_]+)"/g)].map((match) => match[1] ?? match[2]));
+  assert.deepEqual([...rules].sort(), Object.keys(fixes).sort());
+  assert.match(/^\| `same_look` \|.*$/m.exec(page)[0], /ask again with `--needs` by its name and the same `--look`/, "what is listed there may not fit the app");
+  for (const rule of ["catalog_has_it", "not_reusable"]) assert.ok(said(page).has(rule), rule);
+  for (const field of ["saved", "not_saved", "written_instead"]) assert.ok(said(read(SKILL, "SKILL.md")).has(field), field);
+});
+
 test("what the script answers before a command has begun is explained where that command is", () => {
-  const wrong = [["references/catalog.md", ["catalog", "--needs", "x".repeat(42)]], ["references/catalog.md", ["catalog", "--prefer", "no-owner"]], ["references/repair.md", ["repair", "--undo", "--settled"]], ["SKILL.md", ["verify", "--phase", "after", "--lease", "NOT ONE"]]];
+  const wrong = [["references/catalog.md", ["catalog", "--needs", "x".repeat(42)]], ["references/catalog.md", ["catalog", "--prefer", "no-owner"]], ["references/catalog.md", ["catalog", "--take", "A", "--needs", "B"]], ["references/catalog.md", ["catalog", "--needs", "A", "--look", "No"]], ["references/repair.md", ["repair", "--undo", "--settled"]], ["SKILL.md", ["verify", "--phase", "after", "--lease", "NOT ONE"]]];
   for (const [document, words] of wrong) {
     const { code } = JSON.parse(execFileSync(process.execPath, [path.join(SKILL, "scripts", "nsh-app.mjs"), ...words], { encoding: "utf8" }));
     assert.equal(code, "bad_request", words.join(" "));

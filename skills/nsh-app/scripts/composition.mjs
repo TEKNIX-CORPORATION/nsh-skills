@@ -34,6 +34,14 @@ function stateDirectory() {
   return path.join(base && path.isAbsolute(base) ? base : path.join(homedir(), ".local", "state"), "nsh-skills");
 }
 
+/** What the person's apps have written themselves is no state that may be thrown away. */
+function dataDirectory() {
+  if (process.env.NSH_SKILLS_STATE) return stateDirectory();
+  if (process.platform === "win32") return path.join(process.env.APPDATA ?? path.join(homedir(), "AppData", "Roaming"), "nsh-skills");
+  const base = process.env.XDG_DATA_HOME;
+  return path.join(base && path.isAbsolute(base) ? base : path.join(homedir(), ".local", "share"), "nsh-skills");
+}
+
 const ASSETS = new URL("../assets/ui/", import.meta.url);
 const data = (name) => JSON.parse(readFileSync(new URL(`../data/${name}.json`, import.meta.url), "utf8"));
 
@@ -64,6 +72,13 @@ export function compose() {
   const trusted = data("trusted");
   const index = createGithub();
   const probe = createLocalProbe({ directory: path.join(root, "probe"), log });
+  const own = path.join(dataDirectory(), "components");
+  const records = createStateFiles(own);
+  /** What the catalog is made of, besides what is found by the day. */
+  const offered = () => {
+    const { groups, kinds, foundations } = data("names");
+    return { probe, shipped: data("catalog").libraries, groups, kinds, foundations };
+  };
   return {
     clock,
     log,
@@ -81,6 +96,7 @@ export function compose() {
     chosen: trusted.libraries,
     published: trusted.published,
     originOf: index.origin,
+    components: { store: records, shelf: createLocalShelf({ directory: path.join(own, "sets") }), lock: createLock({ store: records, processes, clock }, "components", { expires: "never" }) },
     guides: { index, shelf: createLocalShelf({ directory: path.join(root, "guides") }), source: () => data("guides") },
     discovery: () => {
       const sources = data("sources");
@@ -88,12 +104,10 @@ export function compose() {
         index,
         boxes: createLocalBox({ directory: workDir }),
         scanner: createAstGrep({ directory: path.join(root, "tools"), pin: data("tools").scanner, log }),
-        probe,
         lock: createLock({ store, processes, clock }, "discovery"),
         searches: sources.searches,
         surface: data("ui-surface"),
-        shipped: data("catalog").libraries,
-        groups: data("names").groups,
+        ...offered(),
       };
     },
     lockFor: (name, options) => createLock({ store, processes, clock }, name, options),
@@ -107,6 +121,7 @@ export function compose() {
       const tools = data("tools");
       const directory = path.join(root, "tools");
       return {
+        ...offered(),
         edition: editionOf(),
         checks: createLocalChecks({ log }),
         scanner: createAstGrep({ directory, pin: tools.scanner, log }),

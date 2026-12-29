@@ -1,5 +1,5 @@
 const WORD = "[A-Za-z_$][\\w$]*";
-const FROM = /\bfrom\s*(["'])([^"'\\]*)\1\s*;?\s*$/;
+const FROM = /\bfrom\s*(["'])([^"'\\]*)\1\s*;?\s*$/d;
 
 function named(text) {
   const names = [];
@@ -12,16 +12,20 @@ function named(text) {
   return names;
 }
 
-const plain = (text) => text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, " ").trim();
+/** Without its comments, and with all the rest in its place. */
+export const plain = (text) => text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (all) => " ".repeat(all.length)).trimEnd();
+/** Where a statement says what it loads, and what that is. */
+const source = (match) => match && { from: match[2], at: match.indices[2][0] };
+const onlyTypes = (names) => names.filter((item) => item.type).map((item) => item.original);
 
 /** One import statement; null when it is written in a way not understood here. */
 export function readImport(raw) {
   const text = plain(raw);
-  const bare = /^import\s*(["'])([^"'\\]*)\1\s*;?$/.exec(text);
-  if (bare) return { from: bare[2], names: [], locals: [], whole: false, typeOnly: false };
-  const from = FROM.exec(text)?.[2];
+  const bare = source(/^import\s*(["'])([^"'\\]*)\1\s*;?$/d.exec(text));
+  if (bare) return { ...bare, names: [], types: [], locals: [], whole: false, typeOnly: false };
+  const to = source(FROM.exec(text));
   const clause = /^import\s+([\s\S]*?)\s*\bfrom\s*["']/.exec(text)?.[1];
-  if (from === undefined || clause === undefined) return null;
+  if (!to || clause === undefined) return null;
   const typeOnly = /^type\s+(?!from\b)[\w$*{]/.test(clause);
   const body = typeOnly ? clause.replace(/^type\s+/, "") : clause;
   const braces = /\{([\s\S]*)\}/.exec(body);
@@ -38,21 +42,24 @@ export function readImport(raw) {
     if (!star) names.push({ original: "default", name: item, type: false });
   }
   const values = names.filter((item) => !item.type);
-  const onlyTypes = typeOnly || (values.length === 0 && names.length > 0 && !whole);
-  return { from, names: values.map((item) => item.original), pairs: values, locals, whole, typeOnly: onlyTypes };
+  return { ...to, names: values.map((item) => item.original), types: onlyTypes(names), pairs: values, locals, whole, typeOnly: typeOnly || (values.length === 0 && names.length > 0 && !whole) };
 }
 
-const typeNames = (text) => (named(/\{([\s\S]*?)\}/.exec(text)?.[1] ?? "") ?? []).map((item) => ({ name: item.name, type: true }));
+const typesIn = (text) => (named(/\{([\s\S]*?)\}/.exec(text)?.[1] ?? "") ?? []).map((item) => ({ ...item, type: true }));
 
 /** One export statement: the names it gives, where from, or null when not understood. */
 export function readExport(raw) {
   const text = plain(raw);
-  const from = FROM.exec(text)?.[2];
-  if (/^export\s+type\s*(\*|\{)/.test(text)) return { names: typeNames(text), link: from === undefined ? null : { from, names: [], whole: false, typeOnly: true, exportsAll: false } };
+  const to = source(FROM.exec(text));
+  const from = to?.from;
+  if (/^export\s+type\s*(\*|\{)/.test(text)) {
+    const types = typesIn(text);
+    return { names: types.map(({ name }) => ({ name, type: true })), link: to && { ...to, names: [], types: onlyTypes(types), whole: /^export\s+type\s*\*/.test(text), typeOnly: true, exportsAll: false } };
+  }
   if (/^export\s*\*/.test(text)) {
     if (from === undefined) return null;
     const space = new RegExp(`^export\\s*\\*\\s*as\\s+(${WORD})\\s+from`).exec(text);
-    const link = { from, names: [], whole: true, typeOnly: false, exportsAll: !space };
+    const link = { ...to, names: [], types: [], whole: true, typeOnly: false, exportsAll: !space };
     return { names: space ? [{ name: space[1], from, original: "*" }] : [], link };
   }
   const braces = /^export\s*\{([\s\S]*?)\}\s*(?:from\b[\s\S]*)?;?$/.exec(text);
@@ -60,7 +67,7 @@ export function readExport(raw) {
     const names = named(braces[1]);
     if (names === null) return null;
     const values = names.filter((item) => !item.type);
-    const link = from === undefined ? null : { from, names: values.map((item) => item.original), whole: false, typeOnly: values.length === 0, exportsAll: false };
+    const link = to && { ...to, names: values.map((item) => item.original), types: onlyTypes(names), whole: false, typeOnly: values.length === 0, exportsAll: false };
     return { names: names.map((item) => ({ name: item.name, from, original: item.original, type: item.type })), link, local: from === undefined };
   }
   const type = new RegExp(`^export\\s+(?:declare\\s+)?(?:interface|type)\\s+(${WORD})`).exec(text);

@@ -1,32 +1,16 @@
+import { usableOwn } from "./components.mjs";
 import { approvedOn, canDiscover, examine, keyFor, readDiscovery, readModules, recorded, switchedOff } from "./discovery.mjs";
+import { akin, called, kindsOf, namesFor, plain } from "./names.mjs";
 import { shelfKey } from "./record.mjs";
 import { appAt } from "./target.mjs";
 import { locateToolchain } from "./update.mjs";
 
 /** Which library a missing component comes from. Few libraries beat a perfect match: two looks in one app is already one too many. */
 
-const MOST_LIBRARIES = 2;
+export const MOST_LIBRARIES = 2;
 const DAY = 24 * 60 * 60 * 1000;
 const WAIT_MS = 60 * 1000;
 const POLL_MS = 250;
-
-const plain = (name) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
-
-/** Names that mean the same thing, the asked one first. */
-export function namesFor(need, groups) {
-  const asked = plain(need);
-  const group = groups.find((names) => names.some((name) => plain(name) === asked)) ?? [];
-  return [...new Set([asked, ...group.map(plain)])];
-}
-
-/** The library's own name for what is needed, or null. */
-export function match(library, need, groups) {
-  for (const wanted of namesFor(need, groups)) {
-    const found = library.components.find((item) => plain(item.name) === wanted);
-    if (found) return found;
-  }
-  return null;
-}
 
 function score(record, approved, now) {
   const age = record.createdAt ? Math.min((now - record.createdAt) / DAY, 180) / 180 : 0;
@@ -48,7 +32,7 @@ export function shelf({ shipped, chosen, records, key, app, prefer, now, off = f
     const wanted = own || asked(item.repository);
     if (item.native && !wanted && !app.native) return;
     if ((item.setup || (off && item.rank >= 3)) && !wanted) return;
-    list.push({ ...item, own, differs: own && differs(item), rank: own ? 0 : asked(item.repository) ? 1 : item.rank });
+    list.push({ ...item, own, asked: asked(item.repository), differs: own && differs(item), rank: own ? 0 : asked(item.repository) ? 1 : item.rank });
   };
 
   for (const item of shipped) {
@@ -95,37 +79,124 @@ export const offer = (index, item) => ({
   native: item.native,
 });
 
-/** Names in the usable libraries that contain what was asked, for whoever asked to choose from. */
-function near(libraries, need) {
+/** What was kept under a name with a word of what was asked in it, and names in the usable libraries that contain all of it, for whoever asked to choose from. */
+function near({ libraries, own }, need) {
   const asked = plain(need);
+  const kept = [...new Set(own.map((item) => item.name).filter((name) => akin(name, need)))].slice(0, 6);
   const names = libraries.flatMap((item) => item.components.map((component) => component.name)).filter((name) => plain(name).includes(asked));
-  return [...new Set(names)].sort((a, b) => a.length - b.length).slice(0, 6);
+  return [...kept, ...[...new Set(names)].sort((a, b) => a.length - b.length).slice(0, 6)];
 }
 
-/** One library after another until every need is met or the app would hold too many. */
-export function choose(libraries, needs, groups) {
-  const from = new Map();
-  let open = [...needs];
-  let room = MOST_LIBRARIES - libraries.filter((item) => item.own).length;
-  const take = (library) => {
-    const met = open.filter((need) => match(library, need, groups));
-    for (const need of met) from.set(need, { library, component: match(library, need, groups) });
-    open = open.filter((need) => !met.includes(need));
-    return met.length > 0;
-  };
-  const tiers = [...new Set(libraries.map((item) => Math.floor(item.rank)))].sort();
-  for (const tier of tiers) {
-    let left = libraries.filter((item) => Math.floor(item.rank) === tier);
-    while (left.length > 0 && open.length > 0) {
-      if (tier > 0 && room <= 0) break;
-      const covers = (library) => open.filter((need) => match(library, need, groups)).length;
-      // Among found libraries the widest cover wins; elsewhere the given order does.
-      const best = tier === 3 ? left.reduce((a, b) => (covers(b) > covers(a) ? b : a)) : left[0];
-      left = left.filter((item) => item !== best);
-      if (take(best) && !best.own) room -= 1;
-    }
+/** Whose name a thing goes by in the notes of a piece of work, to tell what was on offer when it began. */
+export const sourceKeys = ({ libraries, own, kit }) => [...libraries.map((item) => `library:${item.id}`), ...own.map((item) => item.key), ...(kit ? ["kit"] : [])];
+
+/** What of all that was on offer already at the time these keys were noted. What the app holds, it holds now. */
+export function noted(sources, keys) {
+  const known = (key) => keys.includes(key);
+  const libraries = sources.libraries.filter((item) => known(`library:${item.id}`));
+  return { libraries, held: sources.held, own: sources.own.filter((item) => known(item.key)), kit: known("kit") ? sources.kit : null };
+}
+
+/** Of what was written before, what belongs to the look asked for, and after it what belongs to none. */
+export const forLook = (sources, look) => ({ ...sources, own: [...new Set([look, null])].flatMap((one) => sources.own.filter((item) => item.look === one)) });
+
+/**
+ * Whether an app that holds these libraries has room for more: why not, or what
+ * it holds then. They go by the name they are imported under, which only one
+ * can have.
+ */
+export function roomFor(held, more) {
+  const then = new Map(held);
+  for (const { own, module, id, commit, version } of more) {
+    if (own) continue;
+    const release = `${id}@${commit ?? version}`;
+    if ((then.get(module) ?? release) !== release) return { code: "other_library", held };
+    then.set(module, release);
   }
-  return { from, missing: open };
+  return then.size > Math.max(MOST_LIBRARIES, held.size) ? { code: "too_many_libraries", held } : { code: null, held: then };
+}
+/** The libraries an app holds itself, whichever release of them that is. */
+export const heldBy = (modules) => new Map(modules.map((module) => [module, null]));
+
+/**
+ * Where each need is met: by a library the person asked for, by what was
+ * written before in place of a ready-made one, by the kit, and then by one
+ * library after another, until every need is met or the app would hold too
+ * many. What is written upon a library takes the room of that library. What
+ * nothing goes by the name of is looked for once more as what it is at its
+ * end: `plainer` says that a `BookingDatePicker` was met by a `DatePicker`.
+ */
+export function choose({ libraries, held: modules, own, kit }, needs, names) {
+  const from = new Map();
+  const kinds = new Map(needs.map((need) => [need, kindsOf(need, names)]));
+  let held = heldBy(modules);
+  const hold = (more) => {
+    const then = roomFor(held, more);
+    held = then.held;
+    return then.code === null;
+  };
+  const meet = (at) => {
+    const open = () => needs.filter((need) => !from.has(need) && kinds.get(need).length > at);
+    const find = (list, need, nameOf) => called(list, kinds.get(need)[at], nameOf);
+    const met = (need, by) => from.set(need, { ...by, plainer: at > 0 });
+    const covers = (library) => open().filter((need) => find(library.components, need));
+    const take = (library) => {
+      const covered = covers(library);
+      if (covered.length > 0 && hold([library])) for (const need of covered) met(need, { library, component: find(library.components, need) });
+    };
+
+    const asked = libraries.find((item) => item.asked);
+    if (asked) take(asked);
+    for (const need of open()) {
+      const looks = [...new Set(own.map((item) => item.look))];
+      const entries = looks.map((look) => find(own.filter((item) => item.look === look), need)).filter(Boolean);
+      const entry = entries.find((item) => (!item.kit || kit) && hold([...item.add, ...(item.kit ? [kit.library] : [])]));
+      if (entry) met(need, { entry });
+    }
+    for (const need of kit ? open() : []) {
+      const block = find(kit.names, need, (name) => name);
+      if (block && hold([kit.library])) met(need, { block });
+    }
+    const tiers = [...new Set(libraries.map((item) => Math.floor(item.rank)))].sort();
+    for (const tier of tiers) {
+      let left = libraries.filter((item) => Math.floor(item.rank) === tier);
+      while (left.length > 0 && open().length > 0) {
+        left = left.filter((item) => roomFor(held, [item]).code === null);
+        if (left.length === 0) break;
+        // Among found libraries the widest cover wins; elsewhere the given order does.
+        const best = tier === 3 ? left.reduce((a, b) => (covers(b).length > covers(a).length ? b : a)) : left[0];
+        left = left.filter((item) => item !== best);
+        take(best);
+      }
+    }
+  };
+  for (let at = 0; at < Math.max(0, ...[...kinds.values()].map((list) => list.length)); at += 1) meet(at);
+  return { from, missing: needs.filter((need) => !from.has(need)) };
+}
+
+/**
+ * What the catalog has for a component of this name, going by the same rules as
+ * for one that is asked for, or null. A library the app has in another release
+ * does not count: nobody knows whether the component is in there.
+ */
+export function inPlaceOf(sources, name, names) {
+  const found = choose({ ...sources, libraries: sources.libraries.filter((item) => !item.differs) }, [name], names).from.get(name);
+  if (found?.entry) return { component: found.entry.name, where: `written before, for ${found.entry.from}` };
+  if (found?.block) return { component: found.block, where: "the kit" };
+  return found ? { component: found.component.name, where: found.library.module } : null;
+}
+
+/** Everything an app may take from, gathered once for whoever asks: a session by name, the audit for what was written. */
+export async function sourcesFor(deps, { app, prefer = null }) {
+  const { apps, store, chosen, shipped, probe, clock, keyOf, originOf, kit } = deps;
+  const { key, info, older, version } = await shelfKey(deps, app.root ? keyOf(app.root) : null, app.range, probe.host());
+  const { packages } = app.kind === "app" ? await apps.lock(app.root) : { packages: [] };
+  const differs = heldAgainst(packages, originOf);
+  const libraries = shelf({ shipped, chosen, records: readModules(store), key, app: { dependencies: app.dependencies ?? [], native: app.native ?? false }, prefer, now: clock.now(), off: switchedOff(store), differs });
+  const base = libraries.find((item) => !item.differs && kit.bases.some(({ id }) => id === item.id));
+  const { own, looks } = await usableOwn(deps, { packages, libraries, version });
+  const held = [...new Set(libraries.filter((item) => item.own).map((item) => item.module))];
+  return { libraries, held, own, looks, kit: base ? { names: kit.names, library: base } : null, packages, key, info, older, version };
 }
 
 /** Looks at one library the user named, now, unless today's verdict is already there. */
@@ -168,36 +239,53 @@ export function heldAgainst(packages, originOf) {
   };
 }
 
-export async function catalog(deps, { target, needs, prefer, job }) {
-  const { apps, store, chosen, shipped, probe, clock, groups, index, keyOf, originOf } = deps;
+export async function catalog(deps, { target, needs, prefer, look = null, job }) {
+  const { apps, store, chosen, groups, index } = deps;
   const { app: seen } = await appAt(apps, target);
-  const app = { dependencies: seen.dependencies ?? [], native: seen.native ?? false };
-  const { key, info, older } = await shelfKey(deps, seen.root ? keyOf(seen.root) : null, seen.range, probe.host());
+  let sources = await sourcesFor(deps, { app: seen, prefer });
 
   let preferred = null;
-  let wanted = prefer;
   if (prefer !== null && !chosen.some((item) => item.name.toLowerCase() === prefer.toLowerCase())) {
+    const { key, info, older } = sources;
     if (!info || !canDiscover(deps)) preferred = { status: null, code: older ? "older_toolchain" : info ? "unsupported" : "no_toolchain" };
     else if (!store.writable()) preferred = { status: null, code: "state_unwritable" };
     else preferred = await lookAt(deps, { name: prefer, info, key, job });
-    wanted = preferred.name ?? prefer;
+    sources = await sourcesFor(deps, { app: seen, prefer: preferred.name ?? prefer });
   }
+  sources = forLook(sources, look);
 
-  const libraries = shelf({ shipped, chosen, records: readModules(store), key, app, prefer: wanted, now: clock.now(), off: switchedOff(store), differs: heldAgainst(seen.kind === "app" ? (await apps.lock(seen.root)).packages : [], originOf) });
+  const { libraries, looks } = sources;
   const show = (item) => offer(index, item);
   const common = { discovery: readDiscovery(store).code, preferred: preferred && { status: preferred.status, code: preferred.code } };
   if (needs.length === 0) {
     const all = libraries.map((item) => ({ ...show(item), components: item.components.map((component) => component.name) }));
-    return { status: "ok", code: "listed", libraries: all, ...common };
+    return { status: "ok", code: "listed", libraries: all, kit: sources.kit?.names ?? [], written: looks, ...common };
   }
-  const { from, missing } = choose(libraries, needs, groups);
-  const used = [...new Set([...from.values()].map((item) => item.library))];
+  const { from, missing } = choose(sources, needs, deps);
+  const picks = [...from.values()];
+  const entries = picks.flatMap(({ entry }) => entry ?? []);
+  const usesKit = picks.some(({ block, entry }) => block || entry?.kit);
+  const libs = [...picks.flatMap(({ library }) => library ?? []), ...entries.flatMap((entry) => entry.add), ...(usesKit ? [sources.kit.library] : [])];
+  const add = new Set(libs.filter((item) => !item.own));
+  const got = ({ library, component, entry, block }) => {
+    if (entry) return { component: entry.name, take: true, look: entry.look, from: entry.from };
+    if (block) return { component: block, kit: true };
+    return { component: component.name, import: component.specifier, module: library.module, ...(library.differs && { installed_differs: true }) };
+  };
+  const use = ([need, found]) => ({ need, ...got(found), ...(found.plainer && { plainer: true }) });
+  const unmet = needs.filter((need) => from.get(need)?.plainer !== false);
+  const elsewhere = unmet.flatMap((need) => looks.filter((item) => item.look !== null && item.look !== look && called([item], namesFor(need, groups))).map(({ name, look: other }) => ({ need, component: name, look: other })));
   return {
     status: "ok",
     code: missing.length === 0 ? "covered" : "partly_covered",
-    use: [...from].map(([need, { library, component }]) => ({ need, component: component.name, import: component.specifier, module: library.module, ...(library.differs && { installed_differs: true }) })),
-    add: used.filter((item) => !item.own).map(show),
-    missing: missing.map((need) => ({ need, near: near(libraries, need) })),
+    use: [...from].map(use),
+    take: [...new Set(entries.map((entry) => entry.name))],
+    kit: usesKit,
+    add: [...add].map(show),
+    missing: missing.map((need) => ({ need, near: near(sources, need) })),
+    // Whoever designs a look anew names things in a way of its own, and these are few.
+    same_look: sources.own.filter((item) => item.look !== null && !entries.includes(item)).map((item) => item.name),
+    other_looks: elsewhere,
     ...common,
   };
 }

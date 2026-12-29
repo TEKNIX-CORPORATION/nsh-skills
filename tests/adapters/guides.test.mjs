@@ -246,6 +246,22 @@ test("what nobody used for long is cleared away, half done sets as well, and not
   assert.deepEqual(readdirSync(outside), ["files.json", "mine.txt"]);
 });
 
+test("taking a set away takes every copy of it, damaged ones as well, and nothing that only looks like one", async () => {
+  await shelf.put("a-1", FILES);
+  writeFileSync(path.join(home("a-1"), "skills", "tool", "SKILL.md"), "other");
+  await shelf.put("a-1", FILES);
+  await shelf.put("a-12", FILES);
+  const outside = path.join(box, `outside ${(count += 1)}`);
+  mkdirSync(outside);
+  writeFileSync(path.join(outside, "mine.txt"), "mine");
+  symlinkSync(outside, path.join(directory, "a-1@12345678"));
+  for (const name of ["a-1", "a-1@backup", "a-1@123456789"]) mkdirSync(path.join(directory, name));
+  await shelf.drop("a-1");
+  assert.deepEqual(readdirSync(directory).map((name) => name.replace(/^(a-12)@.*/, "$1")).sort(), ["a-1", "a-12", "a-1@12345678", "a-1@123456789", "a-1@backup"]);
+  assert.deepEqual(readdirSync(outside), ["mine.txt"]);
+  assert.ok(await shelf.look("a-12"));
+});
+
 test("a file may have any name that a part of a path may have", async () => {
   const files = new Map([["__proto__", Buffer.from("a")], ["constructor", Buffer.from("b")], ["tool/SKILL.md", Buffer.from("c")]]);
   assert.deepEqual(await shelf.put("1.0.0-abc", files), { ok: true });
@@ -263,6 +279,8 @@ test("a link in place of the shelf leads to somebody else's folder: nothing is r
   assert.equal(await shelf.look("1.0.0-abc"), null);
   assert.deepEqual(await shelf.put("1.0.0-abc", FILES), { ok: false, code: "denied" });
   await shelf.clear(Date.now());
+  await shelf.drop("1.0.0-abc");
+  assert.deepEqual([await shelf.read("1.0.0-abc"), await shelf.list()], [null, []]);
   assert.deepEqual(readdirSync(elsewhere), before);
   assert.ok(await theirs.look("1.0.0-abc"));
 });

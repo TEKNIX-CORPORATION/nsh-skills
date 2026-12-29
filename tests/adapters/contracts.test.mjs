@@ -115,8 +115,8 @@ for (const [which, make] of Object.entries(PAIRS)) {
       assert.deepEqual([...scanned.value.keys()].sort(), [...code].sort());
       for (const facts of scanned.value.values()) {
         assert.deepEqual(types(facts), FACTS);
-        for (const link of facts.links) assert.deepEqual(types(link), { from: "string", names: "array", whole: "boolean", typeOnly: "boolean", exportsAll: "boolean" });
-        for (const part of facts.parts) assert.deepEqual(types(part), { names: "array", words: "array", globals: "array", calls: "array", acts: "boolean", urls: "array" });
+        for (const link of facts.links) assert.deepEqual(types(link), { from: "string", names: "array", types: "array", whole: "boolean", typeOnly: "boolean", exportsAll: "boolean", ...(which === "the real ones" && { at: "number" }) });
+        for (const part of facts.parts) assert.deepEqual(types(part), { names: "array", words: "array", globals: "array", calls: "array", acts: "boolean", urls: "array", ...(which === "the real ones" && { gives: types(part).gives, line: "number", lastLine: "number" }) });
       }
     } else t.diagnostic("this machine cannot confine the scanner");
     close();
@@ -144,19 +144,22 @@ const SHELVES = {
   },
 };
 for (const [which, make] of Object.entries(SHELVES)) {
-  test(`contract of keeping sets of guides: ${which}`, async () => {
+  test(`contract of keeping sets of files: ${which}`, async () => {
     const { shelf, spoil } = make();
     const files = new Map(Object.entries(GUIDES).map(([name, text]) => [name, Buffer.from(text)]));
-    assert.equal(await shelf.look("1.0.0-a"), null);
+    assert.deepEqual([await shelf.look("1.0.0-a"), await shelf.read("1.0.0-a"), await shelf.list()], [null, null, []]);
+    await shelf.drop("1.0.0-a");
     await shelf.used("1.0.0-a", 1);
     await shelf.clear(1);
     assert.deepEqual(await shelf.put("1.0.0-a", files), { ok: true });
     assert.deepEqual(await shelf.put("1.0.0-a", files), { ok: true });
     const set = await shelf.look("1.0.0-a");
     assert.deepEqual([set.names, path.isAbsolute(set.place("tool/SKILL.md")), set.place("tool/SKILL.md").includes("1.0.0-a")], [Object.keys(GUIDES), true, true]);
+    const textsOf = (held) => Object.fromEntries([...held].map(([name, bytes]) => [name, Buffer.from(bytes).toString()]));
+    assert.deepEqual(textsOf(await shelf.read("1.0.0-a")), GUIDES);
     // One file that is not as it was, and not the first one: the whole set counts as gone, until it is put there again.
     spoil("1.0.0-a");
-    assert.equal(await shelf.look("1.0.0-a"), null);
+    assert.deepEqual([await shelf.look("1.0.0-a"), await shelf.read("1.0.0-a"), await shelf.list()], [null, null, ["1.0.0-a"]]);
     assert.deepEqual(await shelf.put("1.0.0-a", files), { ok: true });
     assert.deepEqual((await shelf.look("1.0.0-a")).names, Object.keys(GUIDES));
     // Only what was last used before the time that is named goes.
@@ -165,5 +168,9 @@ for (const [which, make] of Object.entries(SHELVES)) {
     await shelf.used("2.0.0-b", Date.parse("2026-02-01"));
     await shelf.clear(Date.parse("2026-01-15"));
     assert.deepEqual([await shelf.look("1.0.0-a"), (await shelf.look("2.0.0-b"))?.names], [null, Object.keys(GUIDES)]);
+    // One is taken away by its whole name.
+    await shelf.put("2.0.0-bc", files);
+    await shelf.drop("2.0.0-b");
+    assert.deepEqual([await shelf.read("2.0.0-b"), (await shelf.list()).filter((id) => id.startsWith("2"))], [null, ["2.0.0-bc"]]);
   });
 }

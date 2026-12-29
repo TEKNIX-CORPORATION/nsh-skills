@@ -32,7 +32,7 @@ function options(words) {
     if (!words[i].startsWith("--")) return null;
     const name = words[i].slice(2);
     if (["force", "no-update", "give-up", "undo", "settled"].includes(name)) named[name] = true;
-    else if (["target", "intent", "kind", "job", "app", "needs", "prefer", "phase", "only", "turn", "lease"].includes(name) && i + 1 < words.length) named[name] = words[(i += 1)];
+    else if (["target", "intent", "kind", "job", "app", "needs", "take", "forget", "look", "prefer", "phase", "only", "turn", "lease"].includes(name) && i + 1 < words.length) named[name] = words[(i += 1)];
     else return null;
   }
   return named;
@@ -63,15 +63,23 @@ async function main() {
       const result = await start({ ...deps, discovery: deps.discovery() }, request);
       answer({ ...result, log: deps.log.path() });
     } else if (command === "catalog") {
-      const needs = (given.needs ?? "").split(",").map((need) => need.trim()).filter(Boolean);
-      const wrong = needs.length > 60 || needs.some((need) => !/^[A-Za-z][A-Za-z0-9 _-]{0,40}$/.test(need));
-      if (wrong || (given.prefer !== undefined && !/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(given.prefer))) {
+      const asked = ["needs", "take", "forget"].filter((name) => given[name] !== undefined);
+      const names = (given[asked[0]] ?? "").split(",").map((name) => name.trim()).filter(Boolean);
+      const wrong = asked.length > 1 || (names.length === 0 && asked[0] !== undefined && asked[0] !== "needs") || names.length > 60 || names.some((name) => !/^[A-Za-z][A-Za-z0-9 _-]{0,40}$/.test(name));
+      const oddLook = given.look !== undefined && !/^[a-z0-9][a-z0-9-]{0,39}$/.test(given.look);
+      const oddLibrary = given.prefer !== undefined && (!/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(given.prefer) || ["take", "forget"].includes(asked[0]));
+      if (wrong || oddLook || oddLibrary) {
         answer({ status: "failed", code: "bad_request" });
         return;
       }
-      const { catalog } = await import("./core/catalog.mjs");
-      const request = { target: given.target ?? process.cwd(), needs, prefer: given.prefer ?? null, job: deps.newJob() };
-      answer({ ...(await catalog({ ...deps, ...deps.discovery() }, request)), log: deps.log.path() });
+      const all = { ...deps, ...deps.discovery() };
+      const request = { target: given.target ?? process.cwd(), look: given.look ?? null, job: deps.newJob() };
+      const result = {
+        needs: async () => (await import("./core/catalog.mjs")).catalog(all, { ...request, needs: names, prefer: given.prefer ?? null }),
+        take: async () => (await import("./core/take.mjs")).takeOwn(all, { ...request, names }),
+        forget: async () => (await import("./core/components.mjs")).forgetOwn(all, { ...request, names }),
+      }[asked[0] ?? "needs"];
+      answer({ ...(await result()), log: deps.log.path() });
     } else if (command === "kit") {
       const { addKit } = await import("./core/kit.mjs");
       answer({ ...(await addKit({ ...deps, ...deps.discovery() }, { target: given.target ?? process.cwd() })), log: deps.log.path() });

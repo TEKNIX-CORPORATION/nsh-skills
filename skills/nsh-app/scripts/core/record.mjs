@@ -26,11 +26,11 @@ export function changeRecord(store, appKey, change) {
  */
 export async function shelfKey(deps, appKey, range, host) {
   const found = await locateToolchain(deps.toolchains);
-  if (!found) return { key: null, info: null, older: false };
+  if (!found) return { key: null, info: null, older: false, version: null };
   const used = await toolchainFor(deps, appKey, range);
-  if (!used?.fallback) return { key: keyFor(found.info, host), info: found.info, older: false };
+  if (!used?.fallback) return { key: keyFor(found.info, host), info: found.info, older: false, version: found.info.version };
   const kept = readUpdate(deps.store).kept.find((item) => item.id === used.build);
-  return { key: kept?.version && kept.build ? keyFor(kept, host) : null, info: null, older: true };
+  return { key: kept?.version && kept.build ? keyFor(kept, host) : null, info: null, older: true, version: used.version };
 }
 
 /** Whether an app that declares this range may be used with a version it was on before. */

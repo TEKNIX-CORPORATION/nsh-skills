@@ -19,6 +19,7 @@ Read the `nsh-app` skill before every edit to a Native Shell app, however small.
 - **Keeps NSH current.** The first piece of work each day brings NSH up to date. The rest of the day it takes no time. Say "update NSH" to look again.
 - **Brings the official skills.** The NSH project writes two skills of its own, for the API and for design. This one fetches them in exactly the version of NSH that your app uses, and again whenever that changes. An app that stays on an older NSH gets the older ones. Nothing is put into your agent's own skill folder.
 - **Finds components.** A catalog with [nsh-ui](https://github.com/native-shell/nsh-ui) and [tyray-nsh-ui](https://github.com/TyrayLabs/tyray-nsh-ui) at its base, and a small kit of its own. Once a day it looks on GitHub for new NSH component libraries, tries each in a closed-off folder, and offers the parts that pass.
+- **Uses what there is, and remembers what you had it write.** Your agent has to take a component from the catalog; an audit finds one that was written although there was another. It writes one of its own when there is none, when you turn the ready-made one down, or when you want a look of its own, for example with a design skill. That one becomes a shared component, and is kept: your next app gets it from the catalog. Tell the agent when you do not want one any more.
 - **Shares instead of repeating.** For work over several screens it counts what they have in common, builds that once, and composes the screens from it. An audit finds copied blocks, hand-written styles and imports that skip the shared folder.
 - **Repairs what an NSH release broke.** NSH is young and most releases change something. The skill repairs the app in a copy, with the release's own notes at hand, and brings the result back only when every check that passed before passes again. Otherwise the app goes on with the NSH it had, and the repair is tried again another day.
 
@@ -29,6 +30,7 @@ Read the `nsh-app` skill before every edit to a Native Shell app, however small.
 | Your NSH | Updated the way it was installed: by its own installer, or by Homebrew. With other package managers it only tells you |
 | Your app | Changed by the work you ask for, and by a repair, once, at its end. `repair --undo` brings back every byte for 7 days |
 | `~/.local/state/nsh-skills` | Its notes, the official skills, the last two NSH versions, copies during a repair. On Windows `%LOCALAPPDATA%\nsh-skills`. Safe to delete while no repair is open. For 7 days after one it also holds the way back, and copies with whatever was edited there and not brought over |
+| `~/.local/share/nsh-skills` | The components your own apps have written, for your next app. On Windows `%APPDATA%\nsh-skills`. They stay on this machine. Your apps have copies of their own and do not need this folder |
 | The network | nsh.dev, GitHub, npm for two pinned tools that read your app's code on your machine (ast-grep, jscpd), and what `nsh` itself loads. Nothing about you or your app is sent |
 
 It never commits or pushes, changes no setting of your system or your agent, and installs no hook.
@@ -39,13 +41,13 @@ A library is offered only when it is plain TypeScript with no dependencies, reac
 
 ## Switches
 
-Both are on. To turn one off, put it into `state/settings.json` in the state folder:
+All are on. To turn one off, put it into `state/settings.json` in the state folder:
 
 ```json
-{ "discovery": false, "guides": false }
+{ "discovery": false, "guides": false, "components": false }
 ```
 
-Without `discovery` only the chosen libraries are used. Without `guides` the official skills are not fetched; install them yourself with `npx skills add longbridge/nsh`.
+Without `discovery` only the chosen libraries are used. Without `guides` the official skills are not fetched; install them yourself with `npx skills add longbridge/nsh`. Without `components` nothing your apps write is kept or offered.
 
 Some agents ask before they read a file outside your project. The official skills lie in the state folder, so yours may ask once for that.
 

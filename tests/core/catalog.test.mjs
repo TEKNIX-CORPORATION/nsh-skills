@@ -87,9 +87,16 @@ test("an app that already holds two libraries gets no third", async () => {
 
 test("other names for the same thing are understood, and near names offered", async () => {
   const world = setUp();
-  const answer = await world.ask(["Modal", "date input", "put"]);
+  const answer = await world.ask(["Modal", "date chooser", "put"]);
   assert.equal(answer.use[0].component, "Dialog");
-  assert.deepEqual(answer.missing, [{ need: "date input", near: [] }, { need: "put", near: ["Input"] }]);
+  assert.deepEqual(answer.missing, [{ need: "date chooser", near: [] }, { need: "put", near: ["Input"] }]);
+});
+
+test("a longer name is met by what it is at its end, after everything that goes by all of it", async () => {
+  const world = setUp();
+  const { use, missing } = await world.ask(["BookingDialog", "date input", "Stable", "Dialog"]);
+  assert.deepEqual(use.map(({ need, component, plainer }) => [need, component, plainer]), [["Dialog", "Dialog", undefined], ["BookingDialog", "Dialog", true], ["date input", "Input", true]]);
+  assert.deepEqual(missing.map(({ need }) => need), ["Stable"]);
 });
 
 test("an approval on another toolchain does not count here", async () => {
