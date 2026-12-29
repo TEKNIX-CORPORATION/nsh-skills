@@ -322,7 +322,7 @@ test("a module that is loaded later is read as it is written, or not at all", ()
   const found = (id, words) => ({ id, text: words, start: at(words), end: at(words) + Buffer.byteLength(words), line: 1, lastLine: 1 });
   const facts = factsOf([found("part", 'import { a } from "./đ";'), found("dynamic", 'import("./b")'), found("part", 'import { c } from "./c";')], Buffer.from(text));
   for (const link of [...facts.links, ...facts.loads]) assert.equal(text.slice(link.at, link.at + link.from.length), link.from);
-  assert.deepEqual(read('import("./" + name)', "import(`./${name}`)", 'import("./a" ?? b)', "import(name)", 'import("./\\u0061")').loads, []);
+  assert.deepEqual(read('import("./" + name)', 'import(// one\r  prefix + // two\n  "./helper")', "import(`./${name}`)", 'import("./a" ?? b)', "import(name)", 'import("./\\u0061")').loads, []);
 });
 
 test("many modules loaded later are read as fast as a few", () => {

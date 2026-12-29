@@ -672,3 +672,7 @@ Không nhận:
 - Bản cất đã 7 ngày không dùng bị dọn đúng vài phần nghìn giây trước khi có người gọi lại: chỉ phải gọi lại lệnh.
 - Kết quả chưa ai lấy bị lần kiểm khác của phiên khác ghi đè (một phần của một mục đã nhận): có từ trước, chỉ tốn thêm một lần chạy.
 - Mốc bị quên sau 24 giờ khi có phiên khác làm việc trên cùng app: giữ lâu hơn thì phiên quên `lease` phải so với cả các mốc cũ. README không còn nói bản cất giữ được việc trong 7 ngày.
+
+Lượt 2 (chỉ phần sửa của lượt 1): 7 mục, không có P1. Nhận 5: phiên bản đã bắt đầu một việc không bị đổi khi bản khác trả lời thay; việc chưa có mốc mà bản của nó đã mất thì cũng không mượn mốc; `fit` chạy riêng cũng cất bản đang dùng; nút trong menu bị mép cửa sổ cắt mất tiêu đề; CR đứng một mình trong chú thích. Đo bằng NSH thật để phân biệt menu đó với dòng ẩn dùng để đo: dòng ẩn luôn có một dòng cùng kích thước đang hiện.
+
+Không nhận hai mục chỉ xảy ra với bản skill cũ hơn thay đổi này (chờ `before` đầu tiên đúng lúc cập nhật lên; cài lùi về bản cũ đúng lúc tiến trình nền sắp chạy): bản đó không tự cất lại nên không có gì để giao, và chỉ gặp một lần lúc chuyển.

@@ -114,8 +114,21 @@ test("a button without a word is told although the list beside it is laid out wi
   assert.deepEqual(found.map(({ rule, text }) => [rule, text.includes("close")]), [["out_of_window", true]]);
 });
 
+test("a button without a word is told although the title of its own popup is out of sight", () => {
+  const popup = (x) => view([x, 40, 0, 0], {}, view([x, 40, 200, 100], { clipped: true }, view([x, 40, 60, 30], { id: "close", clipped: true }), text([x + 80, 50, 100, 14], { clipped: true })));
+  const page = (x) => [view([0, 0, 400, 300], { id: "page" }, text([10, 10, 60, 14]), popup(x))];
+  const found = misfits([screen(USUAL, page(100), ["Page", "Title"]), screen(SMALL, page(370), ["Page"])]);
+  assert.deepEqual(found.map(({ rule }) => rule), ["out_of_window"]);
+});
+
+test("the copy that gives a list its width is not told where it hangs out of the window, whatever its rows are called", () => {
+  const row = (y, extra) => view([10, y, 300, 36], { id: "row", ...extra }, text([20, y + 8, 200, 20], extra));
+  const list = (bottom) => [view([5, bottom - 80, 310, 80], {}, row(bottom - 40), view([10, bottom, 300, 0], {}, row(bottom, { clipped: true })))];
+  assert.deepEqual(ruled(screen(USUAL, list(400), ["Longest"]), screen(SMALL, list(300), ["Longest"])), []);
+});
+
 test("what hangs on a point and is cut off is only left out where the toolchain says that it does not show", () => {
-  const menu = (x) => view([x, 40, 0, 0], {}, view([x, 40, 200, 100], { id: "menu", clipped: true }, text([x + 10, 50, 100, 14], { clipped: true })));
+  const menu = (x) => view([x, 40, 0, 0], {}, view([x, 40, 200, 100], { clipped: true }, text([x + 10, 50, 100, 14], { clipped: true })));
   const page = (x) => [view([0, 0, 400, 300], { id: "page" }, text([10, 10, 60, 14]), menu(x))];
   assert.deepEqual(ruled(screen(USUAL, page(100), ["Title", "Copy"]), screen(SMALL, page(350), ["Title", "Copy"])), ["out_of_window"], "it shows, and the window cuts it");
   assert.deepEqual(ruled(screen(USUAL, page(100), ["Title"]), screen(SMALL, page(350), ["Title"])), [], "it does not");

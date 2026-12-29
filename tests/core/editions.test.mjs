@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { askedBy, begunWith } from "../../skills/nsh-app/scripts/core/editions.mjs";
-import { runVerify, verify } from "../../skills/nsh-app/scripts/core/verify.mjs";
+import { lookAtSizes, runVerify, verify } from "../../skills/nsh-app/scripts/core/verify.mjs";
 import { createWorld } from "../fakes/world.mjs";
 
 const ENTRY = "scripts/nsh-app.mjs";
@@ -116,6 +116,52 @@ test("the version is known from the beginning, also while the first look is stil
   assert.ok((await other(newer, lease)).includes("e1"));
   await world.settle();
   assert.equal((await ask(world, "before", lease)).code, "noted", "its answer has waited for it");
+});
+
+test("work whose version cannot be run for a while stays its own, and its mistakes are not noted as old ones", async () => {
+  const world = createWorld();
+  const { lease } = await ask(world, "before");
+  const newer = updated(world);
+  const kept = world.editions.sets.get("e1");
+  world.editions.sets.delete("e1");
+  assert.equal(await other(newer, lease), null);
+  world.checks.results.check = { ran: true, code: null, findings: [{ rule: "TS1", severity: "error", file: "App.tsx", line: 3, text: "of its own" }] };
+  assert.equal((await ask(world, "after", lease, newer)).note_lost, "other_version");
+  const again = await ask(world, "before", lease, newer);
+  assert.deepEqual([again.code, again.note_lost], ["already_noted", "other_version"]);
+  assert.deepEqual((await ask(world, "after", lease, newer)).new.map(({ text }) => text), ["of its own"]);
+  world.editions.sets.set("e1", kept);
+  assert.ok((await other(newer, lease)).includes("e1"));
+  // The copy that is run is e1 itself, and so is the worker it starts.
+  world.edition = "e1";
+  assert.equal((await ask(world, "after", lease)).compared, true);
+});
+
+test("work that has no note yet and whose version is gone borrows none, and may begin anew", async () => {
+  const world = createWorld();
+  world.checks.ms = 60_000;
+  const { code, lease } = await ask(world, "before");
+  await world.settle();
+  world.checks.ms = 0;
+  const newer = updated(world);
+  await ask(world, "before", null, newer);
+  const after = await ask(world, "after", lease, newer);
+  assert.deepEqual([code, after.compared, after.note_lost], ["running", false, "other_version"]);
+  const other = createWorld();
+  other.checks.ms = 60_000;
+  const first = await ask(other, "before");
+  await other.settle();
+  other.checks.ms = 0;
+  const second = updated(other);
+  assert.equal((await ask(other, "before", first.lease, second)).code, "noted");
+  const compared = await ask(other, "after", first.lease, second);
+  assert.deepEqual([compared.compared, "note_lost" in compared], [true, false]);
+});
+
+test("a look by itself keeps its version as well: its worker may come up when another one lies there", async () => {
+  const world = createWorld();
+  await lookAtSizes(world.deps, { target: "/work/app-a", job: "look" });
+  assert.deepEqual([...world.editions.sets.keys()], ["e1"]);
 });
 
 test("work that was found clean and goes on under the same lease stays with its version", async () => {

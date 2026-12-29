@@ -46,15 +46,15 @@ async function insteadFor({ clock, edition, editions, log }, other) {
   return (await shelf.look(other))?.place(ENTRY) ?? null;
 }
 
-/** For a piece of work that was begun with another version. Its lease says so from the start, its note only once there is one. */
+/** The version a piece of work was begun with. Its note says so, and as long as there is none its lease. */
+const beganIt = ({ store, leases }, appKey, work) => store.read(noteName(appKey, work))?.edition ?? leases.editionOf(appKey, work);
+
+/** For a piece of work that was begun with another version. */
 export async function begunWith(deps, { target, lease }) {
   if (lease === null) return null;
-  const { apps, store, leases, keyOf } = deps;
   const find = async () => {
-    const { app } = await appAt(apps, target);
-    if (app.kind !== "app") return null;
-    const appKey = keyOf(app.root);
-    return insteadFor(deps, leases.editionOf(appKey, lease) ?? store.read(noteName(appKey, lease))?.edition);
+    const { app } = await appAt(deps.apps, target);
+    return app.kind === "app" ? insteadFor(deps, beganIt(deps, deps.keyOf(app.root), lease)) : null;
   };
   return find().catch(wrong(deps));
 }
@@ -65,9 +65,10 @@ export async function askedBy(deps, { app, job }) {
   return asked?.job === job ? insteadFor(deps, asked.edition).catch(wrong(deps)) : null;
 }
 
-/** Why a piece of work can no longer be held against its own note, or null. */
-export function lostNote({ store, edition }, appKey, work, build) {
-  const note = store.read(noteName(appKey, work));
-  if (!note) return null;
-  return note.edition !== edition ? "other_version" : note.build !== build ? "other_toolchain" : null;
+/** Why a piece of work cannot be held against what was noted for it, or null. */
+export function lostNote(deps, appKey, work, build) {
+  const began = beganIt(deps, appKey, work);
+  if (began !== null && began !== deps.edition) return "other_version";
+  const note = deps.store.read(noteName(appKey, work));
+  return note !== null && note.build !== build ? "other_toolchain" : null;
 }

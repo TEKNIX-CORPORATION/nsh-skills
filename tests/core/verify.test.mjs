@@ -223,11 +223,11 @@ test("another version of this skill may look for other things: what it notes is 
   const other = await ask(world, "after", { as: newer, lease });
   assert.deepEqual([other.code, other.compared], ["new_problems", false]);
   // It notes for itself, though the app is in use by now.
-  assert.equal((await ask(world, "before", { as: newer, lease })).code, "noted");
-  const mine = await ask(world, "after", { as: newer, only: "check", lease });
+  const { code, lease: own } = await ask(world, "before", { as: newer });
+  const mine = await ask(world, "after", { as: newer, only: "check", lease: own });
   world.edition = "e1";
-  const theirs = await ask(world, "after", { only: "check", lease });
-  assert.deepEqual([mine.compared, theirs.compared], [true, false]);
+  const theirs = await ask(world, "after", { only: "check", lease: own });
+  assert.deepEqual([code, mine.compared, theirs.compared], ["noted", true, false]);
 });
 
 test("an app too large to be looked at whole is checked again each time", async () => {

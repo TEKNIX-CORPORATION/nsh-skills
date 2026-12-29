@@ -316,7 +316,6 @@ export async function verify(deps, { target, phase, only, lease = null, job }) {
   if (app.kind === "none") return { status: "ok", code: "nothing_to_do" };
   if (app.kind !== "app") return { status: "degraded", code: "fix_manifest" };
   if (!store.writable()) return { status: "failed", code: "state_unwritable" };
-  await keepEdition(deps);
   const appKey = keyOf(app.root);
   const work = lease ?? job;
   const begun = lease !== null && leases.known(appKey, lease);
@@ -352,6 +351,7 @@ export async function lookAtSizes(deps, { target, job }) {
 async function answerFor(deps, { app, appKey, phase, only, work, begun, job }) {
   const { apps, store, clock, processes, updating, leases, edition, whenTold } = deps;
   if (beingRepaired(deps, appKey)) return { status: "degraded", code: "repair_open" };
+  await keepEdition(deps);
   const until = clock.now() + WAIT_MS;
   while (updating()) {
     if (clock.now() >= until) return { status: "degraded", code: "update_running" };
@@ -364,9 +364,10 @@ async function answerFor(deps, { app, appKey, phase, only, work, begun, job }) {
   const name = `verify-${appKey}`;
   const lock = deps.lockFor(name, { expires: false });
   const others = () => notesOf(deps, appKey, build).filter((item) => item.work !== work);
+  const lost = phase === LOOK ? null : lostNote(deps, appKey, work, build);
   // Noted again in the middle of the work, the work's own mistakes would pass for old ones.
-  if (phase === "before" && begun && notesOf(deps, appKey, build).some((item) => item.work === work)) return { status: "ok", code: "already_noted", toolchain: { path } };
-  const parted = phase === "after" ? lostNote(deps, appKey, work, build) : null;
+  if (phase === "before" && begun && lost !== "other_toolchain" && store.read(noteName(appKey, work)) !== null) return { status: "ok", code: "already_noted", ...(lost && { note_lost: lost }), toolchain: { path } };
+  const parted = phase === "after" ? lost : null;
   // What others have noted since may hold this work's own mistakes.
   const note = phase === "after" && parted === null ? noteFor(deps, appKey, work, build) : null;
   if (note) remember(deps, appKey, work, note);
@@ -396,7 +397,7 @@ async function answerFor(deps, { app, appKey, phase, only, work, begun, job }) {
 
   let mine = null;
   let worker = null;
-  let lost = 0;
+  let gone = 0;
   const underWay = (record) => {
     if (lock.holder() !== null) return true;
     if (!record || record.done) return false;
@@ -409,8 +410,8 @@ async function answerFor(deps, { app, appKey, phase, only, work, begun, job }) {
     const record = store.read(name);
     if (underWay(record) || (record?.done && record.job === mine)) return null;
     if (record && !record.done) {
-      if (record.job === job) lost += 1;
-      if (lost === 2) return { status: "failed", code: "worker_lost" };
+      if (record.job === job) gone += 1;
+      if (gone === 2) return { status: "failed", code: "worker_lost" };
       // One that died has not said that it is over.
       leases.release(`check-${appKey}`, record.job);
     }

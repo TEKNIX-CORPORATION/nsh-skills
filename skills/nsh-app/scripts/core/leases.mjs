@@ -20,11 +20,12 @@ export function createLeases({ store, clock }) {
   };
 
   return {
-    /** Begins it, or says that it goes on. `edition` is the version of this skill that does the work. */
+    /** Begins it, or says that it goes on. `edition` is the version of this skill that is at it; the one that began it stays. */
     hold(work, token, root, edition = null) {
       // What was never given back is cleared away by whoever comes next.
       for (const name of store.list(PREFIX)) if (!within(store.read(name), FORGOTTEN_MS)) store.remove(name);
-      store.write(nameOf(work, token), { at: clock.now(), root, edition });
+      const name = nameOf(work, token);
+      store.write(name, { at: clock.now(), root, edition: store.read(name)?.edition ?? edition });
     },
     release(work, token) {
       store.remove(nameOf(work, token));

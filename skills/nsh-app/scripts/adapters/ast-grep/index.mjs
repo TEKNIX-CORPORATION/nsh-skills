@@ -14,7 +14,7 @@ const MOST_OUTPUT = 200 * 1024 * 1024;
 /** `import("x").Name`, a type written where it is used; the scanner's grammar does not know all of its forms. */
 const INLINE_TYPE = /\bimport\((["'])([\w@./-]+)\1\)(?=\.[A-Z])/g;
 /** What may stand between two words of the code. There is one way only to read each comment, or a long row of them would be read in all ways there are. */
-const BETWEEN = String.raw`(?:\s|/\*[^*]*\*+(?:[^/*][^*]*\*+)*/|//[^\n]*\n)*`;
+const BETWEEN = String.raw`(?:\s|/\*[^*]*\*+(?:[^/*][^*]*\*+)*/|//[^\n\r\u2028\u2029]*[\n\r\u2028\u2029])*`;
 /** `import("x")` up to the name of what it loads, and that name. One that is put together as it runs is none. */
 const LATER = new RegExp(String.raw`^(import${BETWEEN}\(${BETWEEN}(["'\x60]))((?:(?!\2|\$\{)[^\\\n])+)\2${BETWEEN}[,)]`);
 const WORDS = /[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*/gu;

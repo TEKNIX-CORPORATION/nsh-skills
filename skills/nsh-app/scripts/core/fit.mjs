@@ -142,19 +142,21 @@ export function leaving({ tree, texts, window }) {
   const words = [];
   /** Texts below something without a size of its own, cut off by what is around them. They may hang there for everybody to see, or lie there only to be measured. */
   const doubtful = new Set();
-  /** The parts that hold such texts and no other ones. */
-  const copies = new Set();
+  /** The parts that hold such texts and no other ones: which ones, and whether anything in there has a name. */
+  const hanging = [];
+  let withId = 0;
   /** Whether there is anything to read or to use in it: nobody misses the rest. */
   const says = new Map();
   const collect = (node, hung) => {
     if (node.hidden) return false;
-    const before = [words.length, doubtful.size];
+    const before = [words.length, doubtful.size, withId];
+    if (node.id !== null) withId += 1;
     if (node.type === "text" && seen(node)) {
       words.push(node);
       if (hung && node.clipped) doubtful.add(node);
     }
     const inside = node.children.map((child) => collect(child, hung || !seen(node))).some(Boolean);
-    if (hung && node.clipped && doubtful.size > before[1] && doubtful.size - before[1] === words.length - before[0]) copies.add(node);
+    if (hung && node.clipped && doubtful.size > before[1] && doubtful.size - before[1] === words.length - before[0]) hanging.push({ node, texts: words.slice(before[0]), named: withId > before[2] });
     says.set(node, !PICTURES.has(node.type) && (WORDS.has(node.type) || node.id !== null || inside));
     return says.get(node);
   };
@@ -162,14 +164,16 @@ export function leaving({ tree, texts, window }) {
   // Which text is which is only known while there are as many as the screen says it has. One that is off the screen may not be among those.
   const showing = words.filter((node) => !doubtful.has(node));
   const named = [words, showing, words.filter((node) => !apartFrom(node, window))].find((list) => list.length === texts.length) ?? [];
-  // The screen has just the others: these do not show.
-  const unseen = named === showing && doubtful.size > 0;
+  const sizeOf = ({ width, height }) => `${width} ${height}`;
+  const sizes = new Set(showing.map(sizeOf));
+  // Where the screen has just the others, these do not show. One that is there to be measured is a copy of something that does; a menu that lost its title to the edge of the window is none, and may hold a button.
+  const copies = new Set(named === showing ? hanging.filter((part) => !part.named || part.texts.every((node) => sizes.has(sizeOf(node)))).map(({ node }) => node) : []);
   const saying = new Map(named.map((node, index) => [node, texts[index].replace(/\s+/g, " ").trim()]));
   /** What a person would know a part of the screen by. */
   const within = (node) => (saying.has(node) ? [saying.get(node)] : node.children.flatMap(within)).filter(Boolean).slice(0, MOST_NAMED);
 
   const walk = (node, { box, inWindow, told, ids, kinds, listed }) => {
-    if (node.hidden || (unseen && copies.has(node))) return;
+    if (node.hidden || copies.has(node)) return;
     const apart = APART.has(node.type);
     const path = node.id === null ? ids : [...ids, nameIn(node.id, listed)];
     const below = node.id === null ? [...kinds, node.type] : [node.type];
