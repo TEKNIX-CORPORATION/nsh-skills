@@ -186,3 +186,16 @@ Bốn chỗ hụt, đã sửa trong trang:
 | Lượt Bình thường thứ hai ghi đè lượt đầu | Danh sách theo thứ tự đo, không theo tên |
 | Không có prop `slow` vì app không có Rust, nên app sau có Rust không dùng lại được | Prop luôn có |
 | Bỏ qua máy yếu và bộ nhớ | Đi đủ mọi dòng của bảng; có sẵn lệnh giới hạn từ terminal cho app không có Rust (đo: tốc độ còn 28–36%, thả ra về 100%) |
+
+**Lượt hai, cùng app, chỉ làm lại bước panel theo trang đã sửa:** cả bốn chỗ trên đều hết. Agent đi đủ mọi trường hợp:
+
+| Trường hợp | Đo được |
+|---|---|
+| Thường | request 17 ms, trễ nhất 3–42 ms, khung trễ 0–2% |
+| 4G chậm / 3G chậm | request 619 ms / 2,1 giây; bảng cũ vẫn còn |
+| Mất mạng | 1 lỗi, có thông báo, bảng cũ vẫn còn, có mạng lại thì tải được |
+| Máy yếu | tốc độ 33%, trễ nhất 97 ms, khung trễ 1% |
+| Máy yếu và 3G chậm | trễ nhất 95 ms, request 2,3 giây |
+| Đổi màn 60 lần | bộ nhớ 55 → 67 MB rồi gần như đứng yên |
+
+Lượt này lộ thêm ba điều, đã ghi vào trang và thử lại: NSH dừng một lượt chạy từng bước sau 30 giây, nên việc đi qua các trường hợp là một file test tạm có thời hạn riêng (7 trường hợp, 72 giây); giới hạn app khi nó in ra dòng báo chứ không canh theo giây; `Tabs` vỡ khi xuống dòng.

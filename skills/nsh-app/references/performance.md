@@ -237,8 +237,8 @@ impl Machine {
 ## The panel
 
 - **It is in nobody's way.** An `Overlay` without `anchor`, at the bottom right, at most 320 wide. It has no `onPressOutside` and no `onCancel`: a press beside it and the Escape key belong to the app. It is no higher than the window and scrolls inside. It folds into a pill with the name of the case, and starts folded in a window below 1024 or with text above 130 %, where it would lie on the app's own buttons.
-- **Two choices that go together:** the connection (Normal, Slow 4G, Slow 3G, Offline) and, where there is `slow`, a switch for the weak machine. Its state is what `slow` gave back, not what was pressed: on `false` it stays off and says that this system cannot do it.
-- **Every case keeps its figures.** With each change they begin anew: `countAgain()`, and `setFpsEnabled(false)` and `true` right after each other. `late` leaves out the first second, which belongs to the change itself. Pressing the case that is on begins them anew, too. What a case ended with goes to the end of a list, by the order in which they were taken and not by name: Normal is taken twice, and both stay. The list is kept outside the component, until the app is closed. That is what the panel is for: one app, one build, one machine, with and without.
+- **Two choices that go together:** the connection (Normal, Slow 4G, Slow 3G, Offline) and, where there is `slow`, a switch for the weak machine. Its state is what `slow` gave back, not what was pressed: on `false` it stays off and says that this system cannot do it. The connection is a `RadioGroup` like the one in the kit's `ThemePicker`: it wraps, and a screen reader hears which one is on. `Tabs` come apart on a second line.
+- **Every case keeps its figures.** With each change they begin anew: `countAgain()`, and `setFpsEnabled(false)` and `true` right after each other. `late` leaves out the first second, which belongs to the change itself. A button does the same without a change. What a case ended with goes to the end of a list, by the order in which they were taken and not by name: Normal is taken twice, and both stay. One that was left within two seconds has no figures yet and is not kept. The list is kept outside the component, until the app is closed. That is what the panel is for: one app, one build, one machine, with and without.
 - **Figures to compare, no sentence to read.** Each has a row of its own: its name, the value now, and beside it the one of the first Normal. In the list a case shows only what the table of cases tells to look at.
 - **Nothing stays behind.** Only on or off is stored, never what is emulated. `slow?.(false)` and `setLink("normal")` are called at three moments: when `PerformancePanel` is made, also while it is off, for a hot reload keeps the app running and with it whatever held it back; each time the panel is switched off; and in `cleanup`.
 - **It shows numbers alone,** no address, no header and no content of a request. They would end up in a screenshot.
@@ -262,7 +262,7 @@ Do the same in every case: open each screen, scroll the longest list from end to
 | Slow 3G | `waiting` | Back to 0 when the screen is left; after ten seconds the app says that it goes on, and can be stopped | Hand the `signal` of the `resource` on to `fetch` |
 | Offline | `failed` | What was there stays; a message says what did not work, with a retry; nothing typed is lost; back at Normal the retry works | `DataState` does this for what a `resource` loads. A form keeps its text until the answer is there |
 | Weak machine and Slow 3G | `late`, `slowest` | Nothing breaks that held in the cases alone | What takes in the answer is too much at a time |
-| Any, after opening and closing every screen ten times | `memory` | Near where it was after the first round | Something is not let go: a timer, a listener, a request without `cleanup` |
+| Normal, while every screen is opened and closed sixty times | `memory`, after every tenth time | It levels off. At first it rises in a sound app, too, which fills its stores | It goes on rising by as much each time. Something is not let go: a timer, a listener, a request without `cleanup` |
 
 The limits are a start. Those the person names come before them. A development build is slower than what people get, so the figures are for comparing with Normal; for how fast the app really is, `nsh run --release --fps`.
 
@@ -276,21 +276,34 @@ With them the step `fit` measures the panel, too. Look at it once in a screensho
 
 ## At the end: go through the cases once
 
-Every row of the table, the last one too. Do it yourself, hidden, with steps from standard input, on a platform that the app is for and this machine can run:
+Every row of the table, the last one too. Do it yourself, hidden, on a platform that the app is for and this machine can run. The walk is a test file beside the entry, `performance-walk.test.tsx`, which you delete before the last `verify`:
 
-```sh
-echo '<steps>' | <toolchain.path> test <entry> --target <platform> --headless
+```tsx
+import { open, test } from "nsh/test";
+
+test("the cases", async () => {
+  const app = await open("./App.tsx", { network: "live", width: 1280, height: 800 });
+  // Settings, and the panel on. Then for each case: choose it, wait a second, do the same in it,
+  // wait until `waiting` is 0, and console.log its figures: app.texts("id:…").
+}, 600_000);
 ```
 
-The steps are those of a test (`app.press`, `app.scroll`, `app.wait(ms)`, `app.texts("id:…")`): switch the panel on in Settings, take each case, wait a second, do the same in it, wait until `waiting` is 0 and read the figures. Wait for half a minute at most: a stream that stays open never gets to 0. Two things differ from a test: the app is on the **real network**, so use a test server or a test account, and leave out saving where there is none. And what is emulated ends with the run.
-
-On a Mac an app without `slow` goes through the weak machine as well, in a run of its own. It is held back from outside while the steps wait:
-
 ```sh
-echo '<steps>' | <toolchain.path> test <entry> --target macos --headless &
-sleep 15; taskpolicy -b -p "$(pgrep -P $! nsh-macos-host)"; wait
+<toolchain.path> test performance-walk.test.tsx --target <platform> --headless
 ```
 
-Its steps switch the panel on, stay at Normal for twenty seconds, press Normal again, and then do the same as in every case. `speed` well below 100 % shows that it took hold.
+- `"live"` is the **real network**: use a test server or a test account, and leave out saving where there is none.
+- Wait for `waiting` half a minute at most: a stream that stays open never gets to 0.
+- Without the number at the end the test is stopped after thirty seconds. What is emulated ends with it.
+
+On a Mac an app without `slow` goes through the weak machine as well, held back from outside in the same walk. After the other cases it logs `hold me back`, waits ten seconds, begins the figures anew, and does the same at Normal and at Slow 3G:
+
+```sh
+log=$(mktemp); <toolchain.path> test performance-walk.test.tsx --target macos --headless > $log 2>&1 &
+while kill -0 $! 2>/dev/null && ! grep -q "hold me back" $log; do sleep 1; done
+taskpolicy -b -p "$(pgrep -P $! nsh-macos-host)"; wait; cat $log
+```
+
+`speed` well below 100 % shows that it took hold.
 
 Mend what does not hold, then run `verify --phase after --lease <lease>` until it is `clean`. Tell the person in their words how the app does in each case, the figures beside it, and what could not be tried. Do not say that a system holds that you have not measured on.
