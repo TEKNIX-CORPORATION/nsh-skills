@@ -283,6 +283,31 @@ test("only the app's own files are read, layer by layer, whatever else lies in t
   assert.equal(asked.flat().includes("lib/rows.ts"), false);
 });
 
+test("what is only loaded later is told with its place in the text, and what cannot be known is left out", async (t) => {
+  if (!scanner.capabilities().look) return t.skip("no build of the reader for this machine");
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "nsh later ")));
+  try {
+    const text = [
+      'import { a } from "./a";',
+      "const chữ = \"đèn\";",
+      'type Kind = import("./types").Kind;',
+      'const b = await import("../src/b");',
+      "const c = () => import(/* later */ './c', { with: {} }).then((all) => all.c);",
+      "const d = import(`./d`);",
+      "const e = (name: string) => import(`./${name}`);",
+      "const f = import(chữ);",
+      'const g = `import("./g")`;',
+    ].join("\n");
+    writeFileSync(path.join(root, "a.test.tsx"), text);
+    const { links, loads } = (await scanner.look(root, ["a.test.tsx"])).value.get("a.test.tsx");
+    assert.deepEqual(loads.map(({ from }) => from), ["../src/b", "./c", "./d"]);
+    for (const { from, at } of loads) assert.equal(text.slice(at, at + from.length), from);
+    assert.deepEqual(links.filter(({ at }) => at !== undefined).map(({ from }) => from), ["./a"], "they are no imports of the file itself");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("a file too long to be read is not searched for repeats either", () => {
   const facts = new Map([["a.tsx", { look: { codeFrom: 3 } }], ["b.tsx", { long: true, look: { codeFrom: 1 } }], ["c.ts", { look: { codeFrom: 1 } }]]);
   assert.deepEqual(repeatable(facts), [{ name: "a.tsx", from: 3 }]);

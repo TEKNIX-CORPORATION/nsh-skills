@@ -120,7 +120,7 @@
  * @typedef {object} Boxes                        unknown sources, laid out for reading
  * @property {(snapshot: unknown) => Promise<Result<{ root: string, names: string[], digest: (name: string) => string, close: () => void }>>} open
  *
- * @typedef {object} Shelf                        sets of files that are never changed: what the toolchain's maker tells agents, one for each build, and what the person's own apps have written
+ * @typedef {object} Shelf                        sets of files that are never changed: what the toolchain's maker tells agents, one for each build, what the person's own apps have written, and versions of this skill that work was begun with
  * @property {(id: string) => Promise<{ names: string[], place: (name: string) => string } | null>} look  only a set of which every file is as it was put there, with none missing and none added
  * @property {(id: string, files: Map<string, Uint8Array>) => Promise<{ ok: true } | { ok: false, code: string }>} put  all of it or nothing; no set that is there is touched, and one that is whole is enough
  * @property {(id: string) => Promise<Map<string, Uint8Array> | null>} read  the files of a set that `look` knows, each as it was put there
@@ -133,7 +133,7 @@
  * @property {() => { scan: boolean, look: boolean }} capabilities
  * @property {(root: string, names: string[]) => Promise<Result<Map<string, FileFacts>>>} scan  of unknown code, confined
  * @property {(root: string, names: string[]) => Promise<Result<Map<string, FileFacts & { look: Look, text: string }>>>} look  of the user's own app; `text` is what all the rest was read in
- * @typedef {{ complete: boolean, odd: boolean, links: object[], exports: object[], imported: Record<string, { from: string, original: string }>, parts: object[] }} FileFacts  a part has its `line` and `lastLine`; a link says `at` which character of the file the name of what it loads begins, unless that is a type named in the middle of the code
+ * @typedef {{ complete: boolean, odd: boolean, links: object[], loads: { from: string, at: number }[], exports: object[], imported: Record<string, { from: string, original: string }>, parts: object[] }} FileFacts  a part has its `line` and `lastLine`; a link says `at` which character of the file the name of what it loads begins, unless that is a type named in the middle of the code; `loads` are the modules that are only loaded while it runs, in the same way
  * @typedef {{ tags: Spot[], pressed: Spot[], texts: object[], joined: object[], pairs: object[], notes: object[], codeFrom: number, moves: { call: string, first: string, line: number }[], timed: { text: string, line: number }[], loads: { name: string, line: number }[], wide: { text: string, width: number, line: number }[] }} Look  `moves` are the calls that move something whatever the person's settings are
  * @typedef {{ name: string, line: number }} Spot
  *
@@ -156,7 +156,7 @@
  *
  * @typedef {object} Fit                          the app's own tests, run again without a window at each of several sizes
  * @property {() => { measure: boolean, untouched: boolean }} capabilities  `untouched` where the machine can see to it that nothing in the app is written meanwhile
- * @property {(request: { toolchain: string, root: string, job: string, tests: TestCopy[], sizes: Size[], untouched?: boolean, onChild?: (pid: number) => void }) => Promise<{ ran: boolean, code: string | null, screens: Screen[], files: { size: number, test: number, failed: boolean, tests: number, stopped: number }[], other: number }>} measure  what was seen before it had to end comes with `ran: false` as well; `other` counts what was opened for other kinds of device
+ * @property {(request: { toolchain: string, root: string, job: string, tests: TestCopy[], sizes: Size[], untouched?: boolean, onChild?: (pid: number) => void }) => Promise<{ ran: boolean, code: string | null, screens: Screen[], files: { size: number, test: number, failed: boolean, tests: number, stopped: number, ends: string[] }[], other: number }>} measure  `ends` says of the tests that stopped why they did, each in one line; what was seen before it had to end comes with `ran: false` as well; `other` counts what was opened for other kinds of device
  * @typedef {{ name: string, files: { name: string, text: string, turns: object[] }[] }} TestCopy  a test and the helpers it opens the app through; each of `turns` is a name in the text that leads elsewhere from a copy: `{ at, length, to: "harness" | "copy" | "original" }`
  * @typedef {{ width: number, height: number, text: number, safe: object | null, as: string, names: string[] }} Size  `names` are what tests may call this kind of device, `as` the one for those that do not say
  * @typedef {{ size: number, test: number, step: string, tree: Frame[], texts: string[] }} Screen

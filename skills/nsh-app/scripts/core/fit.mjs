@@ -18,6 +18,8 @@ const SPARE = 2;
 const SPARE_BELOW_TEXT = 4;
 const LONGEST_EXCERPT = 40;
 const MOST_NAMED = 3;
+/** Of all the reasons for which tests end early, those that end most of them. */
+const MOST_ENDS = 5;
 /** So many runs of a test file take a few minutes; an app with more files is measured at fewer sizes. */
 const MOST_RUNS = 240;
 const FEWEST_SIZES = 3;
@@ -86,8 +88,8 @@ export function chosen(perFamily, files) {
  */
 export function copiesOf({ tests, facts, aliases, module }) {
   const names = { files: new Map([...facts.keys()].map((name) => [name, true])), manifest: { exports: {} }, aliases };
-  const linked = new Map([...facts].map(([name, { links }]) => [name, links.map((link) => ({ link, file: lead(names, name, link.from).file }))]));
-  const reaches = new Set([...facts].filter(([, { links }]) => links.some(({ from }) => from === module)).map(([name]) => name));
+  const linked = new Map([...facts].map(([name, { links, loads }]) => [name, [...links, ...loads].map((link) => ({ link, file: lead(names, name, link.from).file }))]));
+  const reaches = new Set([...linked].filter(([, links]) => links.some(({ link }) => link.from === module)).map(([name]) => name));
   for (let before = -1; before !== reaches.size; ) {
     before = reaches.size;
     for (const [name, links] of linked) if (links.some(({ file }) => reaches.has(file))) reaches.add(name);
@@ -138,24 +140,32 @@ export function leaving({ tree, texts, window }) {
   const found = [];
   const inView = new Set();
   const words = [];
+  /** Texts below something without a size of its own, cut off by what is around them. They may hang there for everybody to see, or lie there only to be measured. */
+  const doubtful = new Set();
   /** Whether there is anything to read or to use in it: nobody misses the rest. */
   const says = new Map();
-  const collect = (node) => {
+  const collect = (node, hung) => {
     if (node.hidden) return false;
-    if (node.type === "text" && seen(node)) words.push(node);
-    const inside = node.children.map(collect).some(Boolean);
+    if (node.type === "text" && seen(node)) {
+      words.push(node);
+      if (hung && node.clipped) doubtful.add(node);
+    }
+    const inside = node.children.map((child) => collect(child, hung || !seen(node))).some(Boolean);
     says.set(node, !PICTURES.has(node.type) && (WORDS.has(node.type) || node.id !== null || inside));
     return says.get(node);
   };
-  tree.forEach(collect);
+  tree.forEach((node) => collect(node, false));
   // Which text is which is only known while there are as many as the screen says it has. One that is off the screen may not be among those.
-  const named = [words, words.filter((node) => !apartFrom(node, window))].find((list) => list.length === texts.length) ?? [];
+  const showing = words.filter((node) => !doubtful.has(node));
+  const named = [words, showing, words.filter((node) => !apartFrom(node, window))].find((list) => list.length === texts.length) ?? [];
+  // The screen has just the others: these do not show.
+  const unseen = named === showing && doubtful.size > 0;
   const saying = new Map(named.map((node, index) => [node, texts[index].replace(/\s+/g, " ").trim()]));
   /** What a person would know a part of the screen by. */
   const within = (node) => (saying.has(node) ? [saying.get(node)] : node.children.flatMap(within)).filter(Boolean).slice(0, MOST_NAMED);
 
-  const walk = (node, { box, inWindow, told, ids, kinds, listed }) => {
-    if (node.hidden) return;
+  const walk = (node, { box, inWindow, told, ids, kinds, listed, hung }) => {
+    if (node.hidden || (unseen && hung && node.clipped)) return;
     const apart = APART.has(node.type);
     const path = node.id === null ? ids : [...ids, nameIn(node.id, listed)];
     const below = node.id === null ? [...kinds, node.type] : [node.type];
@@ -177,10 +187,10 @@ export function leaving({ tree, texts, window }) {
     }
     const moves = MOVES.has(node.type);
     // What hangs on a point without a size of its own is meant to stand out from it.
-    const inside = { box: moves || !seen(node) ? null : node, inWindow: (inWindow || apart) && !moves, told: known, ids: path, kinds: node.id === null ? below : [], listed: listed || moves };
+    const inside = { box: moves || !seen(node) ? null : node, inWindow: (inWindow || apart) && !moves, told: known, ids: path, kinds: node.id === null ? below : [], listed: listed || moves, hung: hung || !seen(node) };
     for (const child of node.children) walk(child, inside);
   };
-  for (const node of tree) walk(node, { box: null, inWindow: true, told: {}, ids: [], kinds: [], listed: false });
+  for (const node of tree) walk(node, { box: null, inWindow: true, told: {}, ids: [], kinds: [], listed: false, hung: false });
   return { found, inView };
 }
 
@@ -279,6 +289,20 @@ function namesFor({ family, as }, sizes, families) {
   return families[family].names.filter((name) => !others.has(name));
 }
 
+/** Where tests end early, and at which sizes: what comes after that nobody has seen there. */
+function endsOf(files, sizes) {
+  const reasons = new Map();
+  for (const { size, ends } of files) {
+    for (const why of ends) {
+      const reason = reasons.get(why) ?? reasons.set(why, { why, tests: 0, at: new Set() }).get(why);
+      reason.tests += 1;
+      reason.at.add(size);
+    }
+  }
+  const most = [...reasons.values()].sort((a, b) => b.tests - a.tests || (a.why < b.why ? -1 : 1)).slice(0, MOST_ENDS);
+  return most.map(({ why, tests, at }) => ({ why, tests, sizes: sizes.filter((_, index) => at.has(index)).map(({ name }) => name) }));
+}
+
 /** Runs the app's tests at each size and says what does not hold together there. `before` is what was in view when the work began. */
 export async function fitStep(deps, { path, root, job, untouched = false, before = [], onChild }) {
   const { apps, fit, scanner, sizing, auditRules } = deps;
@@ -308,6 +332,7 @@ export async function fitStep(deps, { path, root, job, untouched = false, before
     screens: screens.length,
     tests: seenAt.files.reduce((sum, { tests: count }) => sum + count, 0),
     stopped: seenAt.files.reduce((sum, { stopped }) => sum + stopped, 0),
+    stopped_at: endsOf(seenAt.files, sizes),
     not_run: [...new Set(closed)],
     for_others: seenAt.other,
   };

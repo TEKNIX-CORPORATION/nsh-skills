@@ -66,8 +66,8 @@ test("each test is run at each size, from copies that lead back to the app's own
   ];
   const app = lay(`${DRAWS} fs.writeFileSync(${JSON.stringify(path.join(box, "seen.json"))}, JSON.stringify(runs.map((run) => [run, fs.readFileSync(run.name, "utf8"), fs.readFileSync(run.home + "/tests/help/go.ts", "utf8")])));`);
   const seen = await measure(app, { tests: [{ name: "tests/a.test.tsx", files }] });
-  assert.deepEqual([seen.ran, seen.code, seen.screens.length, seen.files], [true, null, 2, [{ size: 0, test: 0, again: false, failed: false, tests: 1, stopped: 0 }, { size: 1, test: 0, again: false, failed: false, tests: 1, stopped: 0 }]]);
-  assert.deepEqual(seen.screens[1], { size: 1, test: 0, step: "open", at: null, texts: ["Hi"], tree: [{ type: "view", id: "page", x: 0, y: 0, width: 10, height: 10, hidden: false, children: [{ type: "text", id: null, x: 1, y: 1, width: 5, height: 5, hidden: true, children: [] }] }] });
+  assert.deepEqual([seen.ran, seen.code, seen.screens.length, seen.files], [true, null, 2, [{ size: 0, test: 0, again: false, failed: false, tests: 1, stopped: 0, ends: [] }, { size: 1, test: 0, again: false, failed: false, tests: 1, stopped: 0, ends: [] }]]);
+  assert.deepEqual(seen.screens[1], { size: 1, test: 0, step: "open", at: null, texts: ["Hi"], tree: [{ type: "view", id: "page", x: 0, y: 0, width: 10, height: 10, hidden: false, clipped: false, children: [{ type: "text", id: null, x: 1, y: 1, width: 5, height: 5, hidden: true, clipped: false, children: [] }] }] });
   const [[run, copy, helper]] = JSON.parse(readFileSync(path.join(box, "seen.json"), "utf8"));
   assert.deepEqual([run.width, run.text, run.beside], [1000, 1, path.join(app.root, "tests")]);
   const leads = [...copy.matchAll(/from "([^"]+)"/g)].map((match) => path.posix.relative(app.root, path.posix.resolve(app.root, path.posix.dirname(run.name), match[1])));
@@ -198,6 +198,12 @@ test("where the toolchain would remember it through a link it is not run at all"
   }
 });
 
+test("a part comes with whether it is hidden and whether something around it cuts it off", async () => {
+  const flagged = [0, 1, 2, 3].map((flags) => ["view", 0, 0, 0, 1, 1, flags, []]);
+  const { screens } = await measure(lay(`say(runs[0], { step: 'open', tree: ${JSON.stringify(flagged)}, texts: [] }); report();`));
+  assert.deepEqual(screens[0].tree.map(({ hidden, clipped }) => [hidden, clipped]), [[false, false], [true, false], [false, true], [true, true]]);
+});
+
 test("words of the app's own, and a line that was cut short, are not taken for screens", async () => {
   const app = lay(`process.stderr.write('fit-${JOB} {"tree": 1}\\n\\u0002fit-ffffffff {"size":0,"test":0,"tree":[]}\\n'); say(runs[0], { step: "open", tree: [frame], texts: [] }); say(runs[1], { other: true }); process.stderr.write(runs[0].mark + '{"size":0,"te'); report();`);
   const seen = await measure(app);
@@ -209,10 +215,19 @@ test("words of the app's own, and a line that was cut short, are not taken for s
 test("tests that end early and files that cannot be run are counted, by size", async () => {
   const app = lay("say(runs[0], { step: 'open', tree: [frame], texts: [] }); report((run) => run.size === 1 ? [{ status: 'failed' }, { status: 'passed' }] : [], (run) => run.size === 0 ? 'boom' : null); process.exitCode = 1;");
   const seen = await measure(app);
-  assert.deepEqual([seen.ran, seen.files], [true, [{ size: 0, test: 0, again: false, failed: true, tests: 0, stopped: 0 }, { size: 1, test: 0, again: false, failed: false, tests: 2, stopped: 1 }]]);
+  assert.deepEqual([seen.ran, seen.files], [true, [{ size: 0, test: 0, again: false, failed: true, tests: 0, stopped: 0, ends: [] }, { size: 1, test: 0, again: false, failed: false, tests: 2, stopped: 1, ends: [] }]]);
   const later = lay("for (const run of runs) if (!run.again) say(run, { resized: true }); report(() => [], (run) => run.again ? 'boom' : null);");
   assert.deepEqual((await measure(later)).files.map(({ size, again, failed }) => [size, again, failed]), [[0, false, false], [1, false, false], [0, true, true]]);
   assert.match(logged.at(-1)[1], /^tests\/a\.test\.tsx: boom/);
+});
+
+test("why a test has ended is told in one short line, without all that was on the screen", async () => {
+  const failed = (message) => `{ status: "failed", failure: { message: ${JSON.stringify(message)}, code: "E" } }`;
+  const messages = ['no pressable view matches `id:nav-log`; on screen: ["Nick", "; on screen: x"]', "own words\nsecond line", `${"long ".repeat(100)}`, "  "];
+  const app = lay(`for (const run of runs) say(run, { step: 'open', tree: [frame], texts: [] }); report(() => [{ status: "passed" }, ${messages.map(failed).join(", ")}, { status: "failed", failure: null }]); process.exitCode = 1;`);
+  const { files } = await measure(app);
+  assert.deepEqual([files[0].stopped, files[0].ends.map((line) => line.slice(0, 41))], [5, ["no pressable view matches `id:nav-log`", "own words", "long ".repeat(9).slice(0, 41)]]);
+  assert.ok(files[0].ends.every((line) => line.length <= 160));
 });
 
 test("a run without a report is not taken for one, and what it showed before is kept", async () => {

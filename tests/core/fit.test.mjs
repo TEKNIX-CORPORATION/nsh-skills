@@ -5,7 +5,7 @@ import { chosen, copiesOf, familiesOf, fitStep, judged, leaving, roomOf, sizesFo
 import { createWorld } from "../fakes/world.mjs";
 
 const { families } = JSON.parse(readFileSync(new URL("../../skills/nsh-app/data/platforms.json", import.meta.url), "utf8"));
-const node = (type, [x, y, width, height], { id = null, hidden = false } = {}, ...children) => ({ type, id, x, y, width, height, hidden, children });
+const node = (type, [x, y, width, height], { id = null, hidden = false, clipped = false } = {}, ...children) => ({ type, id, x, y, width, height, hidden, clipped, children });
 const view = (...rest) => node("view", ...rest);
 const text = (...rest) => node("text", ...rest);
 const USUAL = { name: "1000x800", width: 1000, height: 800, text: 1, family: "desktop", as: "macos", usual: true };
@@ -92,6 +92,27 @@ test("hidden parts count for nothing, and words are only given to a text that is
   const off = view([450, 0, 50, 20], { id: "off" }, text([450, 0, 40, 14]));
   assert.match(told(screen(SMALL, [cut, off], ["Mine"]))[0], /the text "Mine" in chip/, "one that is off the screen is not among what it shows");
   assert.match(told(screen(SMALL, [cut], [`${"long ".repeat(20)}\n end`]))[0], /the text "long long long long long long long long…" in chip/);
+});
+
+/** The open list of a field as the toolchain lays it out, 360 wide: the list itself, and a copy of its longest row in a box without a height, which only gives it its width. */
+const LONGEST = "Customer care of the whole middle region, branch eighty";
+const choices = (width, wanted) => {
+  const row = (y, wide) => view([13, y, width - 26, 36], {}, text([23, y + 8, wide, 20], { clipped: wide > width - 36 }));
+  return view([8, 113, width - 16, 82], {}, node("scroll", [13, 118, width - 26, 72], {}, row(118, 82), row(154, wanted)), view([13, 190, width - 26, 0], {}, view([13, 190, 0, 0]), view([13, 190, width - 26, 36], { clipped: true }, text([23, 198, wanted, 20], { clipped: true }))));
+};
+
+test("a name cut in an open list is told once and by itself, not by the copy that gives the list its width", () => {
+  const found = misfits([screen(USUAL, [choices(1000, 587)], ["All", LONGEST]), screen(SMALL, [choices(400, 587)], ["All", LONGEST])]);
+  assert.deepEqual(found.map(({ rule }) => rule), ["text_cut"]);
+  assert.match(found[0].text, /^the text "Customer care of the whole middle regio…" is \d+ pt too wide for its box at 400x300\./);
+});
+
+test("what hangs on a point and is cut off is only left out where the toolchain says that it does not show", () => {
+  const menu = (x) => view([x, 40, 0, 0], {}, view([x, 40, 200, 100], { id: "menu", clipped: true }, text([x + 10, 50, 100, 14], { clipped: true })));
+  const page = (x) => [view([0, 0, 400, 300], { id: "page" }, text([10, 10, 60, 14]), menu(x))];
+  assert.deepEqual(ruled(screen(USUAL, page(100), ["Title", "Copy"]), screen(SMALL, page(350), ["Title", "Copy"])), ["out_of_window"], "it shows, and the window cuts it");
+  assert.deepEqual(ruled(screen(USUAL, page(100), ["Title"]), screen(SMALL, page(350), ["Title"])), [], "it does not");
+  assert.deepEqual(ruled(screen(USUAL, page(100)), screen(SMALL, page(350), ["a", "b", "c", "d"])), ["out_of_window"], "nobody can tell");
 });
 
 test("the same mistake has the same name whatever the sizes, the points and the row, and another one where it reaches the usual size", () => {
@@ -195,17 +216,31 @@ test("a second system with the same sizes is measured at the usual one, the smal
 test("a helper that opens the app is copied with the test, all else is loaded from where it is", () => {
   const link = (from, at = 1) => ({ from, at });
   const facts = new Map([
-    ["tests/a.test.tsx", { text: "a", links: [link("nsh/test"), link("./help/open"), link("../src/state"), link("nsh"), { from: "./types" }] }],
-    ["tests/b.test.tsx", { text: "b", links: [link("@/tests/help/round")] }],
-    ["tests/plain.test.ts", { text: "p", links: [link("../src/state")] }],
-    ["tests/help/open.ts", { text: "o", links: [link("./round"), link("nsh/test")] }],
-    ["tests/help/round.ts", { text: "r", links: [link("./open"), link("../../src/state")] }],
-    ["src/state.ts", { text: "s", links: [] }],
+    ["tests/a.test.tsx", { text: "a", links: [link("nsh/test"), link("./help/open"), link("../src/state"), link("nsh"), { from: "./types" }], loads: [] }],
+    ["tests/b.test.tsx", { text: "b", links: [link("@/tests/help/round")], loads: [] }],
+    ["tests/plain.test.ts", { text: "p", links: [link("../src/state")], loads: [] }],
+    ["tests/help/open.ts", { text: "o", links: [link("./round"), link("nsh/test")], loads: [] }],
+    ["tests/help/round.ts", { text: "r", links: [link("./open"), link("../../src/state")], loads: [] }],
+    ["src/state.ts", { text: "s", links: [], loads: [] }],
   ]);
   const copies = copiesOf({ tests: ["tests/a.test.tsx", "tests/b.test.tsx", "tests/plain.test.ts"], facts, aliases: [{ short: "@/", place: "", open: true }], module: "nsh/test" });
   assert.deepEqual(copies.map(({ name, files }) => [name, files.map((file) => file.name)]), [["tests/a.test.tsx", ["tests/a.test.tsx", "tests/help/open.ts", "tests/help/round.ts"]], ["tests/b.test.tsx", ["tests/b.test.tsx", "tests/help/round.ts", "tests/help/open.ts"]]]);
   assert.deepEqual(copies[0].files[0].turns.map(({ to, file, spelled }) => [to, file ?? spelled]), [["harness", undefined], ["copy", "tests/help/open.ts"], ["original", "../src/state"]]);
   assert.deepEqual(copies[1].files[0].turns, [{ at: 1, length: 18, to: "copy", file: "tests/help/round.ts" }]);
+});
+
+test("what a test loads later is loaded from where it is, too, and a helper that opens the app is a helper however it is loaded", () => {
+  const facts = new Map([
+    ["tests/a.test.tsx", { text: "a", links: [{ from: "tool/test", at: 1 }], loads: [{ from: "../src/state", at: 30 }, { from: "./help/open", at: 60 }, { from: "tool/test", at: 90 }] }],
+    ["tests/later.test.tsx", { text: "l", links: [], loads: [{ from: "./help/open", at: 5 }] }],
+    ["tests/plain.test.tsx", { text: "p", links: [], loads: [{ from: "../src/state", at: 5 }] }],
+    ["tests/help/open.ts", { text: "o", links: [{ from: "tool/test", at: 1 }], loads: [{ from: "../../src/state", at: 9 }] }],
+    ["src/state.ts", { text: "s", links: [], loads: [] }],
+  ]);
+  const copies = copiesOf({ tests: ["tests/a.test.tsx", "tests/later.test.tsx", "tests/plain.test.tsx"], facts, aliases: [], module: "tool/test" });
+  assert.deepEqual(copies.map(({ name, files }) => [name, files.map((file) => file.name)]), [["tests/a.test.tsx", ["tests/a.test.tsx", "tests/help/open.ts"]], ["tests/later.test.tsx", ["tests/later.test.tsx", "tests/help/open.ts"]]]);
+  assert.deepEqual(copies[0].files[0].turns, [{ at: 1, length: 9, to: "harness" }, { at: 30, length: 12, to: "original", spelled: "../src/state" }, { at: 60, length: 11, to: "copy", file: "tests/help/open.ts" }, { at: 90, length: 9, to: "harness" }]);
+  assert.deepEqual(copies[0].files[1].turns.at(-1), { at: 9, length: 15, to: "original", spelled: "../../src/state" });
 });
 
 /** A world whose app has one test that opens it. */
@@ -233,7 +268,7 @@ test("why nothing was measured is said, each reason by its name", async () => {
   assert.deepEqual(await code({}, ({ checks }) => (checks.ports.fit.capabilities = () => ({ measure: false }))), [false, "unsupported", 0]);
   assert.deepEqual(await code({}, ({ checks }) => (checks.ports.scanner.look = async () => ({ ok: false, code: "offline" }))), [false, "offline", 0]);
   assert.deepEqual(await code({ large: ["App.test.tsx"] }), [false, "no_screens", 0], "a test too long to be read");
-  const broken = ({ checks }) => Object.assign(checks, { screens: () => [], fit: { ran: true, code: null, files: [{ size: 0, test: 0, failed: true, tests: 0, stopped: 0 }] } });
+  const broken = ({ checks }) => Object.assign(checks, { screens: () => [], fit: { ran: true, code: null, files: [{ size: 0, test: 0, failed: true, tests: 0, stopped: 0, ends: [] }] } });
   assert.deepEqual(await code({}, broken), [false, "failed", 1], "an app that cannot be opened at all has no clean bill");
 });
 
@@ -261,20 +296,34 @@ test("a size that a test has chosen is its own system's, also where another one 
 
 test("a test that ends when its window really changes has been run all the same", async () => {
   const world = app();
-  const file = { size: 0, test: 0, tests: 1, stopped: 0 };
+  const file = { size: 0, test: 0, tests: 1, stopped: 0, ends: [] };
   world.checks.fit = { ran: true, code: null, files: [{ ...file, again: false, failed: false }, { ...file, again: true, failed: true }] };
   assert.deepEqual((await step(world)).seen.not_run, []);
 });
 
 test("the request names each size once, the devices its tests may be written for, and what could not be run", async () => {
   const world = app({ design: { platforms: ["phone", "desk"], window: { minSize: { width: 500 } } } });
-  world.checks.fit = { ran: true, code: null, files: [{ size: 0, test: 0, failed: false, tests: 4, stopped: 0 }, { size: 1, test: 0, failed: true, tests: 0, stopped: 0 }, { size: 2, test: 0, failed: false, tests: 4, stopped: 3 }], other: 2 };
+  world.checks.fit = { ran: true, code: null, files: [{ size: 0, test: 0, failed: false, tests: 4, stopped: 0, ends: [] }, { size: 1, test: 0, failed: true, tests: 0, stopped: 0, ends: [] }, { size: 2, test: 0, failed: false, tests: 4, stopped: 3, ends: [] }], other: 2 };
   const { ran, seen } = await step(world);
   const [{ sizes, tests, toolchain, untouched }] = world.checks.fits;
   assert.deepEqual([toolchain, untouched, tests[0].files[0].turns[0].to], ["/tool", false, "harness"]);
   assert.deepEqual(sizes.map(({ name, names, as }) => [name, names, as]), [["1000x800", ["desk"], "desk"], ["390x800", ["phone"], "phone"], ["500x300", ["desk"], "desk"], ["320x600, text 200 %", ["phone"], "phone"], ["1000x800, text 150 %", ["desk"], "desk"]]);
   assert.equal(sizes.filter(({ usual }) => usual).length, 2);
   assert.deepEqual([ran, seen.tests, seen.stopped, seen.not_run, seen.for_others, seen.left], [true, 8, 3, ["App.test.tsx"], 2, []]);
+});
+
+test("where tests end early is told, what ends most of them first, with the sizes it does so at", async () => {
+  const world = app();
+  const ended = (size, ...ends) => ({ size, test: 0, again: false, failed: false, tests: 9, stopped: ends.length, ends });
+  world.checks.fit = { ran: true, code: null, files: [ended(0, "own words"), ended(1, "no `id:nav`", "no `id:nav`", "own words"), ended(2, "no `id:nav`"), { ...ended(1, "no `id:nav`"), again: true }] };
+  assert.deepEqual((await step(world)).seen.stopped_at, [{ why: "no `id:nav`", tests: 4, sizes: ["400x300", "1000x800, text 150 %"] }, { why: "own words", tests: 2, sizes: ["1000x800", "400x300"] }]);
+  world.checks.fit.files = [ended(1, ...Array.from({ length: 12 }, (_, at) => `reason ${at}`), "reason 11")];
+  const { seen } = await step(world);
+  assert.deepEqual([seen.stopped, seen.stopped_at.length, seen.stopped_at[0]], [13, 5, { why: "reason 11", tests: 2, sizes: ["400x300"] }]);
+  world.checks.fit.files = [{ size: 1, test: 0, failed: false, tests: 2, stopped: 1, ends: [] }];
+  assert.deepEqual((await step(world)).seen.stopped_at, [], "a reason that nobody gave is none");
+  world.checks.fit.files = [ended(1, "b", "a")];
+  assert.deepEqual((await step(world)).seen.stopped_at.map(({ why }) => why), ["a", "b"], "the same answer each time, whichever test was faster");
 });
 
 test("a window that a test has made smaller is judged by the size it had, unless it cannot be made so small", async () => {

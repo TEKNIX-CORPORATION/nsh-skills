@@ -15,7 +15,7 @@ const RUN = { mark: "", size: 0, test: 0, width: 900, height: 600, text: 1, safe
 let count = 0;
 
 /** Opens a pretended app through the harness: `calls` is what reached it, `said` what the harness told. */
-async function opened(run = {}, options = {}) {
+async function opened(run = {}, options = {}, parts = null) {
   const said = [];
   const calls = [];
   let width = 0;
@@ -25,7 +25,7 @@ async function opened(run = {}, options = {}) {
     return Promise.resolve(name);
   };
   const app = {
-    layoutTree: () => [{ type: "view", frame: { x: 0, y: 0, width, height: 1 } }],
+    layoutTree: () => parts ?? [{ type: "view", frame: { x: 0, y: 0, width, height: 1 } }],
     texts: () => [],
     press: step("press"),
     setViewport: step("setViewport"),
@@ -82,4 +82,11 @@ test("harness: a test without an end is cut off, and that is said once", { skip 
   const { app, said } = await opened();
   for (let at = 0; at < 2005; at += 1) await app.press("id:a");
   assert.deepEqual([said.filter((line) => line.tree).length, said.filter((line) => line.cut).length], [2000, 1]);
+});
+
+test("harness: what is hidden and what is cut off is said of each part", { skip }, async () => {
+  const frame = { x: 0, y: 0, width: 5, height: 5 };
+  const { said } = await opened({}, {}, [{ type: "view", frame, hidden: true, clipped: false }, { type: "view", frame, hidden: false, clipped: true, children: [{ type: "text", frame, hidden: true, clipped: true }] }]);
+  const flags = ([, , , , , , flag, children]) => [flag, ...children.map(flags)];
+  assert.deepEqual(said.find((line) => line.tree).tree.map(flags), [[1], [2, [3]]]);
 });

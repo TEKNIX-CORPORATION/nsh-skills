@@ -3,6 +3,8 @@
  * The skill's one entry point. It prints exactly one JSON object, whatever
  * happens, and exits 0: the answer is in "status" and "code".
  */
+import { pathToFileURL } from "node:url";
+
 const VERSION = 1;
 const OLDEST_NODE = 18;
 
@@ -29,6 +31,17 @@ function attempt(work, log) {
     work();
   } catch (error) {
     log.write("told", String(error?.stack ?? error));
+  }
+}
+
+/** Leaves the answer to another version of this skill, which is run as if it had been called itself. False when that cannot be. */
+async function handedTo(entry, log) {
+  try {
+    await import(pathToFileURL(entry).href);
+    return true;
+  } catch (error) {
+    log.write("editions", String(error?.stack ?? error));
+    return false;
   }
 }
 
@@ -106,7 +119,11 @@ async function main() {
         return;
       }
       const request = { target: given.target ?? process.cwd(), phase: given.phase, only: given.only ?? null, lease: given.lease ?? null, job: deps.newJob() };
-      say(await verify({ ...deps, ...deps.checking() }, request));
+      const { begunWith } = await import("./core/editions.mjs");
+      const checking = { ...deps, ...deps.checking() };
+      const other = await begunWith(checking, request);
+      if (other !== null && (await handedTo(other, deps.log))) return;
+      say(await verify(checking, request));
     } else if (command === "repair") {
       const asked = ["give-up", "undo", "settled"].filter((name) => given[name]);
       if (asked.length > 1 || (given.turn !== undefined && !/^[a-z0-9-]{1,64}$/.test(given.turn))) {

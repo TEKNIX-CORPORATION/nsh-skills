@@ -133,6 +133,9 @@ test("every answer of a command has a line that says what to do", () => {
   assert.ok(reasons.length >= 6, String(reasons));
   assert.deepEqual(reasons.filter((code) => !said(read(SKILL, "references/catalog.md")).has(code)), []);
   // What an answer is called by the script's entry, or by the adapter that adds files.
+  const [, lost] = /export function lostNote([\s\S]*?)\n}\n/.exec(scripts("core/editions.mjs"));
+  const why = [...lost.matchAll(/"([a-z_]+)"/g)].map((match) => match[1]);
+  assert.deepEqual([why.length, ["note_lost", ...why].filter((code) => !said(read(SKILL, "SKILL.md")).has(code))], [2, []]);
   for (const code of ["node_too_old", "bad_request", "internal_error"]) assert.ok(said(read(SKILL, "SKILL.md")).has(code), code);
   for (const code of ["exists", "outside", "denied", "failed"]) assert.ok(said(read(SKILL, "references/catalog.md")).has(code), code);
 });
@@ -213,7 +216,7 @@ test("each kind of device has a page, which start leads to and which names the s
   const [, list] = /NOT_MEASURED = (\[[^\]]*\])/.exec(scripts("core/fit.mjs"));
   const codes = [...JSON.parse(list), ...codesIn(scripts("core/fit.mjs", "adapters/local-fit/index.mjs")), "timeout", "done", "found", "nothing_found", "partly_looked", "changed_meanwhile", "running"];
   assert.deepEqual(codes.filter((code) => !said(common).has(code)), []);
-  for (const field of ["sizes", "left", "screens", "tests", "stopped", "not_run", "for_others"]) assert.ok(said(common).has(field) && scripts("core/fit.mjs").includes(`${field}:`), field);
+  for (const field of ["sizes", "left", "screens", "tests", "stopped", "stopped_at", "not_run", "for_others"]) assert.ok(said(common).has(field) && scripts("core/fit.mjs").includes(`${field}:`), field);
 });
 
 test("what the kit has is named where it is described", () => {

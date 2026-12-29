@@ -58,17 +58,26 @@ function dataDirectory() {
 const ASSETS = new URL("../assets/ui/", import.meta.url);
 const data = (name) => JSON.parse(readFileSync(new URL(`../data/${name}.json`, import.meta.url), "utf8"));
 
-/** Which version of this skill this is, by everything it decides with. */
-function editionOf() {
-  const hash = createHash("sha256");
-  for (const waiting = [fileURLToPath(new URL("../data", import.meta.url)), fileURLToPath(new URL(".", import.meta.url))]; waiting.length > 0; ) {
+/** Everything this skill runs and decides with, by name. What a system puts beside it, such as `.DS_Store`, is no part of it. */
+function ownFiles() {
+  const home = fileURLToPath(new URL("..", import.meta.url));
+  const files = new Map();
+  for (const waiting = ["assets", "data", "scripts"]; waiting.length > 0; ) {
     const at = waiting.pop();
-    for (const entry of readdirSync(at, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
-      const file = path.join(at, entry.name);
-      if (entry.isDirectory()) waiting.push(file);
-      else hash.update(`${entry.name}\0`).update(readFileSync(file));
+    for (const entry of readdirSync(path.join(home, at), { withFileTypes: true })) {
+      const name = `${at}/${entry.name}`;
+      if (entry.name.startsWith(".")) continue;
+      if (entry.isDirectory()) waiting.push(name);
+      else files.set(name, readFileSync(path.join(home, name)));
     }
   }
+  return new Map([...files].sort(([one], [other]) => (one < other ? -1 : 1)));
+}
+
+/** Which version of this skill that is. */
+function editionOf(files) {
+  const hash = createHash("sha256");
+  for (const [name, bytes] of files) hash.update(`${name}\0${bytes.length}\0`).update(bytes);
   return hash.digest("hex").slice(0, 16);
 }
 
@@ -150,9 +159,11 @@ export function compose() {
     checking: () => {
       const tools = data("tools");
       const directory = path.join(root, "tools");
+      const files = ownFiles();
       return {
         ...offered(),
-        edition: editionOf(),
+        edition: editionOf(files),
+        editions: { shelf: createLocalShelf({ directory: path.join(root, "editions") }), files: () => files },
         checks: createLocalChecks({ log }),
         scanner: createAstGrep({ directory, pin: tools.scanner, log }),
         repeats: createJscpd({ directory, pin: tools.repeats, log }),

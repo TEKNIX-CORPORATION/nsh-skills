@@ -13,6 +13,8 @@ const MOST_OUTPUT = 200 * 1024 * 1024;
 
 /** `import("x").Name`, a type written where it is used; the scanner's grammar does not know all of its forms. */
 const INLINE_TYPE = /\bimport\((["'])([\w@./-]+)\1\)(?=\.[A-Z])/g;
+/** `import("x")`, from its beginning to the name of what it loads; one that is put together as it runs has none. */
+const LATER = /^import(?:\s|\/\*[\s\S]*?\*\/|\/\/.*\n)*\((?:\s|\/\*[\s\S]*?\*\/|\/\/.*\n)*(["'`])(?=([^"'`\\$\n]+)\1)/;
 const WORDS = /[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*/gu;
 
 function addExport(facts, imported, part, before) {
@@ -73,13 +75,17 @@ export function factsOf(matches, source, named = []) {
   for (const list of grouped.values()) list.sort((a, b) => a.start - b.start || b.end - a.end);
   const of = (id) => grouped.get(id) ?? [];
   const parts = of("part");
-  const facts = { complete: false, odd: false, links: [], exports: [], imported: Object.create(null), parts: [] };
+  const facts = { complete: false, odd: false, links: [], loads: [], exports: [], imported: Object.create(null), parts: [] };
   /** How much text there is before a statement. */
   const before = ({ start }) => source.subarray(0, start).toString("utf8").length;
   // A file can switch the scanner off for a line, so one that tries is not read at all.
   facts.complete = of("file").length === 1 && !source.includes("ast-grep-ignore") && covers(parts, source);
   facts.odd = ["odd", "dynamic", "escaped"].some((id) => of(id).length > 0);
 
+  for (const match of of("dynamic")) {
+    const [start, , from] = LATER.exec(match.text) ?? [];
+    if (from) facts.loads.push({ from, at: before(match) + start.length });
+  }
   // Written outside a type it would load the module, so it counts as a load.
   for (const from of new Set(named)) facts.links.push({ from, names: [], types: [], whole: false, typeOnly: false, exportsAll: false });
   for (const part of parts.filter(({ text }) => text.startsWith("import"))) {

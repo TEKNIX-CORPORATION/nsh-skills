@@ -77,7 +77,7 @@ const PAIRS = {
 };
 
 const types = (value) => Object.fromEntries(Object.entries(value).map(([key, held]) => [key, Array.isArray(held) ? "array" : typeof held]));
-const FACTS = { complete: "boolean", odd: "boolean", links: "array", exports: "array", imported: "object", parts: "array" };
+const FACTS = { complete: "boolean", odd: "boolean", links: "array", loads: "array", exports: "array", imported: "object", parts: "array" };
 
 for (const [which, make] of Object.entries(PAIRS)) {
   test(`contract from a search to the facts of a file: ${which}`, async (t) => {

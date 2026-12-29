@@ -11,6 +11,7 @@ const MOST = 256 * 1024 * 1024;
 const AT_ONCE = 100;
 /** Only younger versions of Node have the first of the two. */
 const JOBS = Math.min(40, 4 * (os.availableParallelism?.() ?? os.cpus().length));
+const LONGEST_REASON = 160;
 const NO_REPORTER = /unexpected argument '--reporter'/;
 /** The toolchain's own folder in an app: no sources lie there, and it is kept out of repositories. */
 const TOOLS = ".nsh";
@@ -102,7 +103,10 @@ function turned({ name, text, turns }, home) {
   return [...turns].sort((a, b) => b.at - a.at).reduce((out, turn) => `${out.slice(0, turn.at)}${names[turn.to](turn)}${out.slice(turn.at + turn.length)}`, text);
 }
 
-const node = ([type, id, x, y, width, height, hidden, children]) => ({ type, id: typeof id === "string" ? id : null, x, y, width, height, hidden: hidden === 1, children: children.map(node) });
+const node = ([type, id, x, y, width, height, flags, children]) => ({ type, id: typeof id === "string" ? id : null, x, y, width, height, hidden: (flags & 1) !== 0, clipped: (flags & 2) !== 0, children: children.map(node) });
+
+/** Why a test has ended, in one line: the toolchain says after it all that was on the screen. */
+const reasonOf = ({ failure }) => String(failure?.message ?? "").split("; on screen: ")[0].trim().split("\n")[0].slice(0, LONGEST_REASON);
 
 function linesOf(text, mark) {
   const found = [];
@@ -223,7 +227,8 @@ export function createLocalFit({ log, limitMs = LIMIT_MS, confines = canConfine 
               const [, size, test, again] = /\/fit\/\w+\/(\d+)-(\d+)(-again)?\//.exec(`/${String(file).split(path.sep).join("/")}`) ?? [];
               if (size === undefined) continue;
               if (error) log.write("fit", `${tests[test].name}: ${String(error.message ?? error).slice(0, 2000)}`);
-              files.push({ size: Number(size), test: Number(test), again: again !== undefined, failed: Boolean(error), tests: all.length, stopped: all.filter((item) => item.status === "failed").length });
+              const ended = all.filter((item) => item.status === "failed");
+              files.push({ size: Number(size), test: Number(test), again: again !== undefined, failed: Boolean(error), tests: all.length, stopped: ended.length, ends: ended.map(reasonOf).filter(Boolean) });
             }
             if (result.stderr.length >= MOST) return "too_large";
           }

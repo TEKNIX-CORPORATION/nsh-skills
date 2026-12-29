@@ -181,7 +181,7 @@ export function createFakeChecks(clock, files = new Map()) {
     results: { check: fine, test: fine, build: fine },
     /** What the reader finds, as the audit's own input: files and stretches found twice. */
     facts: new Map(),
-    plain: { complete: true, odd: false, links: [], exports: [], imported: {}, parts: [], look: { tags: [], pressed: [], texts: [], joined: [], pairs: [], notes: [], codeFrom: 1 } },
+    plain: { complete: true, odd: false, links: [], loads: [], exports: [], imported: {}, parts: [], look: { tags: [], pressed: [], texts: [], joined: [], pairs: [], notes: [], codeFrom: 1 } },
     repeats: { ok: true, value: [] },
     /** What the app's tests bring to the screen: `screens` for each size, by its place in the request. */
     screens: () => [],
@@ -219,7 +219,7 @@ export function createFakeChecks(clock, files = new Map()) {
         await clock.sleep(fake.ms);
         await fake.during("fit");
         const screens = request.sizes.flatMap((size, at) => fake.screens(size).map((screen) => ({ size: at, test: 0, step: "open", texts: [], ...screen })));
-        const files = request.sizes.flatMap((_, size) => request.tests.map((__, test) => ({ size, test, failed: false, tests: 1, stopped: 0 })));
+        const files = request.sizes.flatMap((_, size) => request.tests.map((__, test) => ({ size, test, failed: false, tests: 1, stopped: 0, ends: [] })));
         return { screens, files, other: 0, ...fake.fit };
       },
     },
@@ -312,6 +312,8 @@ export function createWorld(options = {}) {
   world.environment = {};
   let jobs = 0;
   world.edition = "e1";
+  /** Versions of this skill that are kept. */
+  world.editions = createFakeShelf(world.clock);
   world.pins = "p1";
   world.lock = { state: "none", packages: [] };
   world.project = { files: ["App.tsx"], tests: [], large: [], outside: [], entry: "App.tsx", aliases: [], design: { platforms: [], window: null, appearance: null, theme: { file: "app.json", both: {}, light: {}, dark: {} } } };
@@ -351,6 +353,7 @@ export function createWorld(options = {}) {
       components: { ...world.kept, lock: createLock({ store: world.kept.store, processes, clock }, "components", { expires: "never" }) },
       ...world.checks.ports,
       edition: world.edition,
+      editions: { shelf: world.editions, files: () => new Map([["scripts/nsh-app.mjs", world.edition]]) },
       pageOf: (name) => `/skill/references/${name}.md`,
       leases: createLeases({ store, clock }),
       keyOf: (text) => (text.startsWith("/") ? text.replace(/[^a-z]/g, "") : createHash("sha256").update(text).digest("hex")),

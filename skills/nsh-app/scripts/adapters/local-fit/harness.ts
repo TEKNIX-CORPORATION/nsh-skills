@@ -16,7 +16,9 @@ const known = new Set<string>();
 const say = (value: unknown) => console.log(RUN.mark + JSON.stringify({ size: RUN.size, test: RUN.test, ...(value as object) }));
 
 const tenth = (value: number) => Math.round(value * 10) / 10;
-const short = (node: any): unknown[] => [node.type, node.testID ?? 0, tenth(node.frame.x), tenth(node.frame.y), tenth(node.frame.width), tenth(node.frame.height), node.hidden ? 1 : 0, (node.children ?? []).map(short)];
+/** Hidden is 1, cut off by something around it 2. */
+const flags = (node: any) => (node.hidden ? 1 : 0) + (node.clipped ? 2 : 0);
+const short = (node: any): unknown[] => [node.type, node.testID ?? 0, tenth(node.frame.x), tenth(node.frame.y), tenth(node.frame.width), tenth(node.frame.height), flags(node), (node.children ?? []).map(short)];
 
 /** `at` is the size a test has given the window itself. */
 function look(app: any, step: string, at: unknown[] | null) {

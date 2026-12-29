@@ -112,7 +112,9 @@ Each finding names the part, by its `testID` or its words, the size, by how much
 - **The real network is never used**, not even where a test asks for it (`network: "live"`): it is the app without a connection that is measured then.
 - **It sees frames, not pictures.** Colours, things on top of each other, what lies under a notch or behind a keyboard, and whether it looks right are for the screenshot.
 
-`verify` and `fit` say in the field `fit`, or in `seen`, what was looked at: the `sizes`; those `left` out because the app has many tests; how many `screens` and `tests`; how many tests `stopped` early at another size, which is common and no error; the files that could not be run at all (`not_run`); and how many screens a test opens for another platform (`for_others`).
+`verify` and `fit` say in the field `fit`, or in `seen`, what was looked at: the `sizes`; those `left` out because the app has many tests; how many `screens` and `tests`; how many tests `stopped` early at another size; the files that could not be run at all (`not_run`); and how many screens a test opens for another platform (`for_others`).
+
+That a test stops early at another size is common and no error of the app, but **what it would have opened after that has not been measured there**, a list that opens on a press least of all. `stopped_at` names the reasons that stopped most tests, how many `tests` each stopped and at which `sizes`. Mostly the test presses something that is not there at that size, such as `id:nav-log` where a tab bar has taken the place of the sidebar. For a screen you have worked on, let the test take the way that size has, `await app.press(app.count("id:tab-log") > 0 ? "id:tab-log" : "id:nav-log")`, in a helper where several tests go there. Then run `fit` again.
 
 What became of the step stands in `steps`, or in `fit` when you asked for that alone:
 

@@ -1,7 +1,9 @@
 import { mount, Scroll, signal, Text, View, windowSize } from "nsh";
-import { Dialog } from "nsh/base";
+import { Dialog, Select } from "nsh/base";
 
 const rows = Array.from({ length: 40 }, (_, at) => `Row ${at + 1} says something that is long enough to need two lines`);
+
+const branches = ["All", "Customer care of the whole middle region and of the islands before its coast, branch eighty"].map((title, at) => ({ value: `b${at}`, title }));
 
 // Mistakes, by the testID the measuring has to name.
 function Wrong() {
@@ -70,6 +72,28 @@ function Between() {
   );
 }
 
+// The list opens above the page, where no testID leads to it: it is found by what it says.
+function Branches() {
+  const chosen = signal<string | null>(null);
+  return (
+    <View class="w-[200px]">
+      <Select
+        items={branches}
+        value={chosen()}
+        onChange={({ value }) => chosen.set(value)}
+        presentation="popover"
+        popupClass="min-w-[160px] overflow-hidden rounded-md border border-border bg-popover p-1"
+        itemClass="flex-row items-center px-2.5 py-2 text-[13px] leading-[20px]"
+        trigger={
+          <View testID="branches" class="h-[34px] border border-border px-3">
+            <Text class="text-sm text-foreground">Choose</Text>
+          </View>
+        }
+      />
+    </View>
+  );
+}
+
 function App() {
   const open = signal(false);
   const wrong = signal(false);
@@ -85,6 +109,10 @@ function App() {
         </View>
       </View>
       {between() && <Between />}
+      <Branches />
+      <View testID={windowSize().width < 500 ? "tab-ask" : "nav-ask"} role="button" onPress={() => open.set(true)}>
+        <Text class="text-sm text-foreground">Ask as well</Text>
+      </View>
       {wrong() ? <Wrong /> : <Right open={open} />}
     </View>
   );

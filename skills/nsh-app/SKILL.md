@@ -110,10 +110,10 @@ A note that begins with `[nsh-app]` when you are about to stop is this skill's o
 The other facts of an answer:
 
 - `tests_gone` may come with any code, and means the same as in the table.
-- `compared` is false when nothing was noted before the edit, and `uncompared` names single steps for which that is so. Errors there may be older than your work: do not call them yours, nor fix what the request does not touch.
+- `compared` is false when nothing was noted before the edit, and `uncompared` names single steps for which that is so. Errors there may be older than your work: do not call them yours, nor fix what the request does not touch. `note_lost` says that there was a note, but by another version of this skill or of NSH (`other_version`, `other_toolchain`); tell the person which.
 - `saved` names the components that are in the catalog from now on. `not_saved` names those that are not, with a `code` that `references/catalog.md` explains; the app is `clean` all the same.
 - `written_instead` names each component that was written although there was one, and why. Tell the person, so that they can say when that is not what they meant.
-- `fit` says at which sizes how many screens were measured. When `steps` has `no_tests`, `no_screens`, `no_platform` or `unsupported` there, nobody has: say so.
+- `fit` says at which sizes how many screens were measured. When `steps` has `no_tests`, `no_screens`, `no_platform` or `unsupported` there, nobody has: say so. `stopped_at` in it names where tests end early at a size, so that nothing after that was measured; `references/design.md` says what to do for a screen you worked on.
 - `unchecked` names libraries that came in during the work and that nobody has looked at. Tell the person which, and what added them: your edit, or NSH when it wrote `nsh.lock` anew.
 
 ### A look at an app as it is

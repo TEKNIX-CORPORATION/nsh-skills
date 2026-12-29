@@ -5,6 +5,7 @@
 import { audit, readOwn, repeatable } from "./audit.mjs";
 import { noted, sourceKeys, sourcesFor } from "./catalog.mjs";
 import { keepAll, owe, owedBy, packed, switchedOffOwn } from "./components.mjs";
+import { keepEdition, lostNote, noteName } from "./editions.mjs";
 import { fitStep, NOT_MEASURED, roomOf } from "./fit.mjs";
 import { counted, lostTests, MOST_SHOWN, newOnes, shown, shownTests } from "./findings.mjs";
 import { FORGOTTEN_MS } from "./leases.mjs";
@@ -130,8 +131,6 @@ function uncheckedIn(deps, lock, before) {
  * its own: what one session has put right must not count as an old mistake when
  * another one makes it again.
  */
-const noteName = (appKey, work) => `base-${appKey}-${work}`;
-
 function notesOf({ store, leases, edition }, appKey, build) {
   const prefix = noteName(appKey, "");
   const all = store.list(prefix).map((name) => ({ work: name.slice(prefix.length), note: store.read(name) }));
@@ -315,6 +314,7 @@ export async function verify(deps, { target, phase, only, lease = null, job }) {
   if (app.kind === "none") return { status: "ok", code: "nothing_to_do" };
   if (app.kind !== "app") return { status: "degraded", code: "fix_manifest" };
   if (!store.writable()) return { status: "failed", code: "state_unwritable" };
+  await keepEdition(deps);
   const appKey = keyOf(app.root);
   const work = lease ?? job;
   const begun = lease !== null && leases.known(appKey, lease);
@@ -364,6 +364,7 @@ async function answerFor(deps, { app, appKey, phase, only, work, begun, job }) {
   const others = () => notesOf(deps, appKey, build).filter((item) => item.work !== work);
   // Noted again in the middle of the work, the work's own mistakes would pass for old ones.
   if (phase === "before" && begun && notesOf(deps, appKey, build).some((item) => item.work === work)) return { status: "ok", code: "already_noted", toolchain: { path } };
+  const parted = phase === "after" ? lostNote(deps, appKey, work, build) : null;
   const note = phase === "after" ? noteFor(deps, appKey, work, build) : null;
   if (note) remember(deps, appKey, work, note);
   const measure = measureOf(deps, note);
@@ -384,7 +385,7 @@ async function answerFor(deps, { app, appKey, phase, only, work, begun, job }) {
       if (record.noted && ["clean", "tests_gone"].includes(record.result.code)) remember(deps, appKey, work, record.noted);
       if (record.result.code === "clean") return settle(deps, app.root, record.written);
     });
-    return { ...record.result, toolchain: { path: record.path } };
+    return { ...record.result, ...(parted && record.result.compared === false && { note_lost: parted }), toolchain: { path: record.path } };
   };
   // An answer that came after everyone stopped waiting still holds while the app is as it was.
   const last = store.read(name);

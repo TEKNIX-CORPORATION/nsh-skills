@@ -28,12 +28,16 @@ test("the known mistakes are found, and nothing else is", { skip: !toolchain }, 
     const { ran, code, findings, seen } = await fitStep(deps, { path: toolchain, root, job: "real-run", untouched: canConfine() });
     assert.deepEqual([ran, code], [true, null], said.join("\n"));
     const places = findings.map(({ rule, text }) => `${rule} ${/ in (?:[\w-]+ > )?([\w-]+) /.exec(text)?.[1]}`).sort();
-    assert.deepEqual([...new Set(places)], ["out_of_window wrong-late", "out_of_window wrong-tabs", "text_cut wrong-title"], JSON.stringify(findings, null, 1));
+    assert.deepEqual([...new Set(places)], ["out_of_window wrong-late", "out_of_window wrong-tabs", "text_cut undefined", "text_cut wrong-title"], JSON.stringify(findings, null, 1));
     assert.ok(findings.some(({ text }) => text.startsWith('the text "Automation tools" in page > wrong-title is ')), "by what it says");
+    const inList = findings.filter(({ text }) => !text.includes(" in page"));
+    assert.deepEqual([inList.length, /^the text "Customer care of the whole middle regio…" is .* after press id:branches$/.test(inList[0].text)], [1, true], "once, though the list is laid out with a copy of its longest row");
     assert.equal(findings.some(({ key }) => key.endsWith("usual")), false, "at its usual size it is as it should be");
     assert.ok(findings.some(({ text }) => / at 440x500\. .* after clock\.runFor$/.test(text)), "at the size the test has made, after a while on its clock");
     // The narrowest pushes a tab off the screen that one of the tests looks for, and another one presses what is only there in its own size.
-    assert.deepEqual([seen.stopped, seen.not_run, seen.for_others, seen.sizes.length], [2 + 8, [], seen.sizes.length, 8]);
+    assert.deepEqual([seen.stopped, seen.not_run, seen.for_others, seen.sizes.length], [2 + 8 + 2, [], seen.sizes.length, 8]);
+    const narrow = ["360x400", "360x400, text 150 %"];
+    assert.deepEqual(seen.stopped_at.map(({ why, tests, sizes }) => [/`id:([\w-]+)`$|"Unknown"$/.exec(why)?.[1], tests, sizes.length === 8 ? "each" : sizes]), [["more", 8, "each"], [undefined, 2, narrow], ["nav-ask", 2, narrow]]);
     assert.deepEqual(readdirSync(root).sort(), [".nsh", "App.tsx", "nsh.json", "tests"]);
     assert.equal(readdirSync(path.join(root, ".nsh")).includes("fit"), false);
   } finally {

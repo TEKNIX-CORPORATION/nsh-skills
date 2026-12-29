@@ -10,6 +10,7 @@ export function fileOf(names, extra = {}) {
     complete: true,
     odd: false,
     links: [{ from: "kit", names: ["View"], types: [], whole: false, typeOnly: false, exportsAll: false }],
+    loads: [],
     exports: names.map((name) => ({ name, original: name })),
     imported: { View: { from: "kit", original: "View" }, setTheme: { from: "kit", original: "setTheme" } },
     parts: names.map((name) => part(name, extra)),
