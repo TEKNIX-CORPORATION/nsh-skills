@@ -6,7 +6,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { createHomebrew } from "../../skills/nsh-app/scripts/adapters/homebrew/index.mjs";
 import { createOfficialInstall } from "../../skills/nsh-app/scripts/adapters/official-install/index.mjs";
 import { createReportOnly } from "../../skills/nsh-app/scripts/adapters/report-only/index.mjs";
-import { createArchive, readVersion } from "../../skills/nsh-app/scripts/lib/distribution.mjs";
+import { createArchive, findDistribution, isAbsent, readVersion } from "../../skills/nsh-app/scripts/lib/distribution.mjs";
 import { createFakeClock, createFakeToolchain } from "../fakes/world.mjs";
 import { layDistribution, linkInto } from "../fakes/stub-toolchain.mjs";
 
@@ -49,12 +49,17 @@ async function honoursContract(adapter) {
   for (const key of ["path", "root", "version", "build", "channel", "manager"]) assert.equal(typeof info[key], "string", key);
   assert.ok(Array.isArray(info.components));
   assert.match(info.version, /^\d+\.\d+\.\d+$/);
+  const newest = await adapter.newest({ within: 5000 });
+  if (can.upgrade) assert.deepEqual(newest, { ok: true, value: "0.11.1" });
+  else assert.deepEqual(newest, { ok: false, code: "unsupported" });
   if (!can.upgrade) assert.deepEqual(await adapter.upgrade({ channel: "stable", onChild() {} }), { ok: false, code: "unsupported" });
   if (!can.keep) assert.equal((await adapter.keep(info, "x")).ok, false);
+  for (const other of [info.path, "/tmp/anybody/bin/nsh", "nsh", "", null, undefined, 7]) assert.equal(adapter.keeps(other), false, String(other));
   if (can.keep) {
     const kept = await adapter.keep(info, `${info.version}-${info.build}`);
     assert.equal(kept.ok, true);
     assert.equal(await adapter.runs(kept.path), true);
+    assert.equal(adapter.keeps(kept.path), true);
     await adapter.discard(`${info.version}-${info.build}`);
   }
 }
@@ -72,7 +77,8 @@ for (const [name, kind] of Object.entries(KINDS)) {
     const info = await taken[0].locate();
     assert.deepEqual([info.manager, info.components], [kind.manager, ["android", "web"]]);
     assert.equal(info.path, path.join(box, "bin", "nsh"));
-    await honoursContract(kind.create({ log, workDir, archive }));
+    const request = async (url) => new Response(null, { status: 302, headers: { location: String(url).replace("/latest", "/tag/v0.11.1") } });
+    await honoursContract(kind.create({ log, workDir, archive, request }));
   });
 }
 
@@ -131,6 +137,37 @@ test("Homebrew is asked with fixed words, by its own path", async () => {
   assert.deepEqual(calls, [[path.join(box, "brew", "bin", "brew"), "upgrade", "nsh"]]);
 });
 
+test("only the executable of a kept copy itself is one: nothing beside it, above it or behind a link", { skip: process.platform === "win32" && "links need rights there" }, async () => {
+  const root = KINDS.official.root();
+  layDistribution(root);
+  const { log, workDir, archive } = parts();
+  const adapter = createOfficialInstall({ log, workDir, archive });
+  const { path: kept } = await adapter.keep(await adapter.locate(), "0.10.1-aaa1111");
+  const place = path.join(box, "kept");
+  assert.equal(adapter.keeps(kept), true);
+
+  const strange = path.join(box, "strange");
+  layDistribution(strange);
+  symlinkSync(strange, path.join(place, "linked"));
+  mkdirSync(path.join(place, "inside", "bin"), { recursive: true });
+  symlinkSync(path.join(strange, "bin", "nsh"), path.join(place, "inside", "bin", "nsh"));
+  mkdirSync(path.join(place, "within"));
+  symlinkSync(path.join(strange, "bin"), path.join(place, "within", "bin"));
+  symlinkSync(path.join(place, "0.10.1-aaa1111"), path.join(place, "alias"));
+  writeFileSync(path.join(path.dirname(kept), "other"), "");
+  const others = [
+    ...["linked", "inside", "within", "alias"].map((name) => path.join(place, name, "bin", "nsh")),
+    path.join(path.dirname(kept), "other"),
+    `${place}/0.10.1-aaa1111/../0.10.1-aaa1111/bin/nsh`,
+    `${place}/../strange/bin/nsh`,
+    path.join(place, "bin", "nsh"),
+    path.join(place, "gone", "bin", "nsh"),
+    path.join(strange, "bin", "nsh"),
+    `${kept}\0`,
+  ];
+  for (const one of others) assert.equal(adapter.keeps(one), false, one);
+});
+
 test("a kept copy is whole, runs by itself, and leaves out what no release ships", async () => {
   const root = KINDS.official.root();
   layDistribution(root, { components: ["web"] });
@@ -179,6 +216,60 @@ test("the installer is only ever fetched from its address, and a failure is a co
   assert.deepEqual([...new Set(asked)], ["https://nsh.dev/install.sh"]);
 });
 
+test("nothing is installed where one is already that was only too slow to answer", async () => {
+  const { log, workDir, archive } = parts();
+  const root = KINDS.official.root();
+  const executable = layDistribution(root);
+  const asked = [];
+  const download = async (address) => {
+    asked.push(address);
+    return { ok: true, url: "https://nsh.dev/install.sh", text: async () => 'echo ran > "$HOME/ran.txt"' };
+  };
+  const text = readFileSync(executable, "utf8");
+  const absent = () => isAbsent({ timeoutMs: 400 });
+  const adapter = createOfficialInstall({ log, workDir, archive, download, absent });
+  writeFileSync(executable, "#!/bin/sh\nsleep 5\n");
+  assert.equal(await findDistribution({ timeoutMs: 400 }), null);
+  assert.deepEqual(await adapter.install({ version: "0.11.1" }), { ok: false, code: "timeout" }, "still slow");
+  writeFileSync(executable, text);
+  assert.deepEqual(await createOfficialInstall({ log, workDir, archive, download }).install(), { ok: false, code: "timeout" }, "it answers by now");
+  writeFileSync(executable, "#!/nowhere/sh\n");
+  assert.equal(await absent(), false, "it cannot be run just now");
+  assert.deepEqual(asked, []);
+  // Another program of the same name is none of ours, and a broken one is replaced as ever.
+  for (const other of ["#!/bin/sh\necho 'nsh, the network shell'\n", "#!/bin/sh\nexit 3\n", "#!/bin/sh\nkill -9 $$\n"]) {
+    writeFileSync(executable, other);
+    assert.equal(await isAbsent(), true, other);
+  }
+  assert.deepEqual(await adapter.install(), { ok: true });
+});
+
+test("the installer is told which release is meant, and hears of no other one that some shell has left over", async () => {
+  const { log, workDir, archive } = parts();
+  const download = async () => ({ ok: true, url: "https://nsh.dev/install.sh", text: async () => 'mkdir -p "$HOME" && echo "${NSH_VERSION:-none}|${NSH_CHANNEL:-none}" >> "$HOME/ran.txt"' });
+  const adapter = createOfficialInstall({ log, workDir, archive, download });
+  Object.assign(process.env, { NSH_VERSION: "v0.1.0", NSH_CHANNEL: "nightly" });
+  try {
+    await adapter.install({ version: "0.11.1" });
+    await adapter.install();
+  } finally {
+    delete process.env.NSH_VERSION;
+    delete process.env.NSH_CHANNEL;
+  }
+  assert.equal(readFileSync(path.join(box, "home", "ran.txt"), "utf8"), "v0.11.1|none\nnone|none\n");
+});
+
+test("the newest release is asked for where the toolchain's makers publish it, whoever has installed this one", async () => {
+  const { log, workDir, archive } = parts();
+  const asked = [];
+  const request = async (url) => {
+    asked.push(String(url));
+    throw new TypeError("no network");
+  };
+  for (const create of [createOfficialInstall, createHomebrew]) assert.deepEqual(await create({ log, workDir, archive, request }).newest(), { ok: false, code: "offline" });
+  assert.deepEqual(asked, Array(2).fill("https://github.com/longbridge/nsh/releases/latest"));
+});
+
 test("version lines that are not the toolchain's are not guessed at", () => {
   assert.deepEqual(readVersion("nsh 0.11.1 (9b9260c)\n"), { version: "0.11.1", build: "9b9260c", channel: "stable" });
   for (const text of ["", "nsh", "nsh 0.11", "zsh 5.9 (arm)", "nsh 0.11.1", "nsh 0.11.1 (9b9260c) extra", "warn\nnsh 0.11.1 (9b9260c)"]) {
@@ -193,7 +284,7 @@ test("whoever starts something that writes into the installation is told its num
   const told = [];
   const onChild = (pid) => told.push(pid);
   const download = async () => ({ ok: true, url: "https://nsh.dev/install.sh", text: async () => "true" });
-  const official = createOfficialInstall({ log, workDir, archive, download });
+  const official = createOfficialInstall({ log, workDir, archive, download, absent: async () => true });
   await official.install({ onChild });
   await official.restoreComponents(["web"], { onChild });
   await official.upgrade({ channel: "stable", onChild });

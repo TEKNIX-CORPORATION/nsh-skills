@@ -242,7 +242,7 @@ test("a run without a report is not taken for one, and what it showed before is 
   assert.deepEqual(await ends("process.exitCode = 0;"), [false, "failed", 1]);
   assert.deepEqual(await ends("process.stderr.write(\"error: unexpected argument '--reporter' found\"); process.exitCode = 2;"), [false, "unsupported", 1]);
   assert.deepEqual(await ends("process.kill(process.pid, 'SIGKILL'); setTimeout(() => {}, 9000);"), [false, "interrupted", 1]);
-  assert.deepEqual(await ends("setTimeout(() => {}, 60000);", createLocalFit({ log, limitMs: 1500 })), [false, "timeout", 1]);
+  assert.deepEqual(await ends("setTimeout(() => {}, 60000);", createLocalFit({ log, limitMs: 5000 })), [false, "timeout", 1]);
   assert.deepEqual((await measure({ ...lay(""), toolchain: path.join(box, "none") })).code, "unsupported");
   assert.equal((await measure(lay("say(runs[0], { old: true }); report();"))).code, "unsupported", "a toolchain that cannot say where things are");
 });

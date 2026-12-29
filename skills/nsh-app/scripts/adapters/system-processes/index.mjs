@@ -28,7 +28,8 @@ function seenBySystem(pid, proc) {
   }
 }
 
-export function createSystemProcesses({ entry, workDir, proc = "/proc" }) {
+/** `words` go to every job after its own. */
+export function createSystemProcesses({ entry, words = [], workDir, proc = "/proc" }) {
   let self = null;
   return {
     self() {
@@ -46,7 +47,7 @@ export function createSystemProcesses({ entry, workDir, proc = "/proc" }) {
     },
     launch(kind, { job, force, app }) {
       mkdirSync(workDir, { recursive: true });
-      const args = [entry, "worker", "--kind", kind, "--job", job];
+      const args = [entry, "--kind", kind, "--job", job, ...words];
       if (force) args.push("--force");
       if (app) args.push("--app", app);
       const child = spawn(process.execPath, args, { cwd: workDir, detached: true, stdio: "ignore", windowsHide: true });

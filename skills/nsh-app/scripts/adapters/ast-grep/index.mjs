@@ -138,7 +138,8 @@ export function factsOf(matches, source, named = []) {
   return facts;
 }
 
-export function createAstGrep({ directory, pin, log, request }) {
+/** The program itself lies in `directory`, and what it is given to read in `workDir`. */
+export function createAstGrep({ directory, workDir, pin, log, request }) {
   const tool = pinnedProgram({ directory, name: "scanner", pin, request });
 
   /** Every match of these rules in the files named, by file, with the bytes that were read. */
@@ -146,7 +147,7 @@ export function createAstGrep({ directory, pin, log, request }) {
     const ready = await tool.provide();
     if (!ready.ok) return ready;
     const { program } = ready;
-    const work = path.join(directory, `scan-${randomUUID()}`);
+    const work = path.join(workDir, `scan-${randomUUID()}`);
     try {
       mkdirSync(work, { recursive: true });
       const ruleFile = path.join(work, "rules.yml");

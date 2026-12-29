@@ -1,14 +1,15 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { findDistribution } from "../../lib/distribution.mjs";
-import { outcomeOf, run } from "../../lib/run.mjs";
+import { findDistribution, isAbsent, newestRelease } from "../../lib/distribution.mjs";
+import { outcomeOf, run, toolEnvironment } from "../../lib/run.mjs";
 
 const INSTALLER = "https://nsh.dev/install.sh";
 const LONG_MS = 30 * 60 * 1000;
+const ASK_MS = 15_000;
 
 /** An installation made by Native Shell's own installer: it upgrades itself. */
-export function createOfficialInstall({ archive, log, workDir, find = findDistribution, download = fetch }) {
+export function createOfficialInstall({ archive, log, workDir, find = findDistribution, absent = isAbsent, download = fetch, request = fetch }) {
   const locate = async () => {
     const found = await find();
     return found?.manager === "official" ? found : null;
@@ -31,16 +32,23 @@ export function createOfficialInstall({ archive, log, workDir, find = findDistri
     restoreComponents: (names, { onChild } = {}) => call(["component", "add", ...names], onChild),
     keep: archive.keep,
     discard: archive.discard,
+    keeps: archive.keeps,
     runs: archive.runs,
 
-    async install({ onChild } = {}) {
+    newest: ({ within = ASK_MS } = {}) => newestRelease({ within, request }),
+
+    async install({ version, onChild } = {}) {
+      // It was not found a moment ago, which a busy machine may be the reason for.
+      if (!(await absent())) return { ok: false, code: "timeout" };
       const directory = await mkdtemp(path.join(tmpdir(), "nsh-install-"));
       try {
         const response = await download(INSTALLER, { signal: AbortSignal.timeout(30_000) });
         if (!response.ok || !response.url.startsWith("https://")) return { ok: false, code: "failed" };
         const script = path.join(directory, "install.sh");
         await writeFile(script, await response.text());
-        const result = await run("sh", [script], { cwd: directory, timeoutMs: LONG_MS, onChild });
+        // A version of the person's own choice, left over in some shell, is taken out everywhere; this one is meant.
+        const env = toolEnvironment(version === undefined ? {} : { NSH_VERSION: `v${version}` });
+        const result = await run("sh", [script], { cwd: directory, env, timeoutMs: LONG_MS, onChild });
         log.write("install", `exit ${result.exit}\n${result.stdout}\n${result.stderr}`);
         return outcomeOf(result);
       } catch (error) {

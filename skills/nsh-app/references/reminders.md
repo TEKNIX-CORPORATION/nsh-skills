@@ -10,13 +10,15 @@ In Claude Code the reminder comes with this skill, from the moment it was read i
 
 | File | For |
 |---|---|
-| `.agents/hooks/nsh-app.mjs` | What the hooks run. It asks the skill on this machine, and does nothing where that is missing |
+| `.agents/hooks/nsh-app.mjs` | What the hooks run. It asks the skill on this machine, where the person has it installed for all projects, and does nothing where that is missing |
 | `.codex/hooks.json` | Codex. Its hook asks the skill directly and runs no file of the project, for Codex does not say from which folder it runs it |
 | `.agents/hooks.json` | Antigravity |
 | `.gemini/settings.json` | Gemini CLI. Unless `context.fileName` is set there, it gets `AGENTS.md` and `GEMINI.md`, for Gemini CLI reads only the second by itself |
 | `.grok/hooks/nsh-app.json` | Grok Build |
 | `.cursor/hooks.json` | Cursor |
 | `AGENTS.md` | One line that sends every agent to this skill. A `CLAUDE.md` or `GEMINI.md` that is there gets it, too, unless it names the skill or imports `AGENTS.md` |
+
+Where an older one of ours is there, the same command replaces it; one that a newer copy of the skill has written stays.
 
 What is in these files already stays as it is. They belong to the app like any other file: the person commits them or does not.
 
@@ -39,11 +41,13 @@ Do it without asking in an app you have just made, before the first `verify --ph
 | `still_used` | Something in the agents' settings still runs it, so it stays |
 | `outside`, `denied`, `failed` | A link leads out of the app, or the file may not or cannot be written |
 
+`hooks_run` is false where the copy of this skill that you work with lies in a project: hooks run only one that is installed for all of the person's projects, since a copy in a project can be changed by whatever runs there. The line in `AGENTS.md` helps all the same. Tell the person once that `npx skills add louishihi/nsh-skills -g` brings the reminder as well, and do not run it by yourself.
+
 `trust` says what the person has to do before their agents run the hook. Tell them once, for the agents they use. A hook that was just added works from the next conversation on.
 
 ## Taking it out
 
-`reminders --target <app> --remove` takes out exactly what was added. To stop reminders in every app, also those that come with the skill, set the switch `"reminders": false` that `SKILL.md` names under "Limits".
+`reminders --target <app> --remove` takes out exactly what was added. To stop reminders in every app, also those that come with the skill, set the switch `"reminders": false` that `GUIDE.md` names under "Limits".
 
 ## What it does not do
 

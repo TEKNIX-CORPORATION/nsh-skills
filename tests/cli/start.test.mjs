@@ -5,9 +5,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { shareReaders } from "../fakes/readers.mjs";
 import { layDistribution, linkInto } from "../fakes/stub-toolchain.mjs";
 
 const ENTRY = fileURLToPath(new URL("../../skills/nsh-app/scripts/nsh-app.mjs", import.meta.url));
+const NEWEST = `--import ${JSON.stringify(new URL("../fakes/newest.mjs", import.meta.url).href)}`;
 let box;
 let root;
 let app;
@@ -28,7 +30,7 @@ beforeEach(() => {
   // These tests are about this machine; nothing here may ask the network.
   settings = path.join(box, "home", ".local", "state", "nsh-skills", "state", "settings.json");
   mkdirSync(path.dirname(settings), { recursive: true });
-  writeFileSync(settings, '{"discovery":false,"guides":false}');
+  writeFileSync(settings, '{"discovery":false,"guides":false,"self_update":false}');
 });
 
 afterEach(() => rmSync(box, { recursive: true, force: true }));
@@ -36,7 +38,7 @@ afterEach(() => rmSync(box, { recursive: true, force: true }));
 /** Runs the real command. Whatever happens it must exit 0 with one JSON object and nothing else. */
 function call(words, { cwd = app, env = {} } = {}) {
   const PATH = `${path.join(box, "bin")}:/usr/bin:/bin`;
-  const options = { cwd, env: { HOME: path.join(box, "home"), PATH, ...env }, encoding: "utf8" };
+  const options = { cwd, env: { HOME: path.join(box, "home"), PATH, NODE_OPTIONS: NEWEST, ...env }, encoding: "utf8" };
   return new Promise((resolve, reject) => {
     execFile(process.execPath, [ENTRY, ...words], options, (error, stdout, stderr) => {
       if (error) return reject(error);
@@ -88,6 +90,42 @@ test("asked to leave the toolchain alone, start does, and the next one brings it
   assert.equal(calls().some((line) => line.startsWith("upgrade")), false);
   assert.equal((await start("change")).toolchain.version, "0.11.1");
   for (const words of [["--intent", "update"], ["--intent", "change", "--force"]]) assert.equal((await call(["start", "--target", app, "--no-update", ...words])).code, "bad_request");
+});
+
+test("a release this skill was not tried with waits for a week, unless the app needs it or the person asks", async () => {
+  // Of a version that nobody has tried yet, whatever this skill says of itself by then.
+  writeFileSync(path.join(root, "next.txt"), "nsh 900.0.0 (ccc3333)\n");
+  const asked = path.join(box, "asked.txt");
+  const env = { NSH_NEWEST: "900.0.0", NSH_ASKED: asked };
+  const first = await start("change", { env });
+  const { by, ...update } = first.update;
+  assert.deepEqual([first.status, first.steps, update], ["ok", ["proceed"], { state: "held", code: "untried", from: "0.10.1", to: "900.0.0", hint: null, first: true }]);
+  assert.match(by, /^\d{4}-\d\d-\d\d$/);
+  const second = await start("change", { env });
+  assert.deepEqual([second.update.state, second.update.first, second.update.by], ["held", false, by]);
+  assert.deepEqual([calls(), readFileSync(asked, "utf8")], [[], "newest\n"], "asked once, and nothing was run");
+
+  const needy = path.join(box, "home", "work", "needy");
+  mkdirSync(needy);
+  writeFileSync(path.join(needy, "nsh.json"), '{"nsh":">=900.0"}');
+  const third = await call(["start", "--target", needy, "--intent", "change"], { env });
+  assert.deepEqual([third.update.state, third.update.code, third.toolchain.version], ["done", "upgraded", "900.0.0"], "its own worker has read what it needs");
+  assert.equal(calls().length, 1);
+
+  const other = path.join(box, "asked-for");
+  linkInto(path.join(other, "bin"), layDistribution(path.join(other, ".nsh")));
+  writeFileSync(path.join(other, ".nsh", "next.txt"), "nsh 900.0.0 (ccc3333)\n");
+  const theirs = path.join(other, path.relative(path.join(box, "home"), settings));
+  mkdirSync(path.dirname(theirs), { recursive: true });
+  writeFileSync(theirs, readFileSync(settings));
+  const wished = await start("update", { env: { ...env, HOME: other, PATH: `${path.join(other, "bin")}:/usr/bin:/bin` } });
+  assert.deepEqual([wished.update.state, wished.update.to], ["done", "900.0.0"]);
+});
+
+test("where nobody can say which release is the newest, none is brought, and the work goes on", async () => {
+  const result = await start("change", { env: { NSH_NEWEST: "none" } });
+  assert.deepEqual([result.status, result.update.state, result.update.code, result.steps, calls()], ["degraded", "failed", "offline", ["proceed"], []]);
+  assert.doesNotMatch(JSON.stringify(result), /IGNORE/);
 });
 
 test("eight real sessions at once run one upgrade", async () => {
@@ -149,11 +187,12 @@ test("a toolchain killed in the middle is an answer, not a crash", async () => {
 
 test("a state directory that cannot be written means no upgrade", async () => {
   const locked = path.join(box, "locked");
-  mkdirSync(locked);
-  chmodSync(locked, 0o500);
-  const result = await start("change", { env: { NSH_SKILLS_STATE: path.join(locked, "x") } });
-  chmodSync(locked, 0o700);
-  assert.deepEqual([result.status, result.update.code, result.state_folder], ["degraded", "state_unwritable", path.join(locked, "x")]);
+  mkdirSync(path.join(locked, "state"), { recursive: true });
+  writeFileSync(path.join(locked, "state", "settings.json"), readFileSync(settings));
+  for (const place of [path.join(locked, "state"), locked]) chmodSync(place, 0o500);
+  const result = await start("change", { env: { NSH_SKILLS_STATE: locked } });
+  for (const place of [locked, path.join(locked, "state")]) chmodSync(place, 0o700);
+  assert.deepEqual([result.status, result.update.code, result.state_folder], ["degraded", "state_unwritable", locked]);
   assert.deepEqual(calls(), []);
 });
 
@@ -178,7 +217,10 @@ test("the catalog answers from what ships with the skill, for an app or for none
 
 test("the switch in the settings file keeps the look for libraries from starting", async () => {
   assert.equal((await start("change")).libraries.state, "off");
-  assert.deepEqual(await call(["worker", "--kind", "discovery", "--job", "x"]), { v: 1, status: "ok", code: "off" });
+  const state = () => readdirSync(path.dirname(settings)).filter((name) => /discovery|modules/.test(name));
+  const env = { HOME: path.join(box, "home"), PATH: "/usr/bin:/bin" };
+  assert.equal(await new Promise((resolve) => execFile(process.execPath, [path.join(path.dirname(ENTRY), "worker.mjs"), "--kind", "discovery", "--job", "x", "--home", path.dirname(path.dirname(ENTRY)), "--edition", "e"], { cwd: box, env }, (error, ...said) => resolve(error ? String(error) : said.join("")))), "");
+  assert.deepEqual(state(), []);
 });
 
 test("requests that make no sense are answered as such", async () => {
@@ -195,8 +237,7 @@ test("verify notes what is wrong, then tells only what is new, and leaves nothin
   problems("an old one");
   const before = snapshot(app);
   const env = { NSH_SKILLS_STATE: path.join(box, "state") };
-  mkdirSync(path.join(box, "state"), { recursive: true });
-  symlinkSync(path.join(tmpdir(), "nsh-skills-test-tools"), path.join(box, "state", "tools"));
+  shareReaders(path.join(box, "home"));
   const noted = await call(["verify", "--phase", "before"], { env });
   assert.deepEqual([noted.code, noted.steps.check, noted.steps.test, noted.steps.audit], ["noted", "done", "no_tests", "done"]);
   assert.ok(noted.earlier >= 2);
@@ -227,8 +268,7 @@ test("a state folder that is another one in every folder is not used", async () 
 test("several sessions check the same app at the same moment: each gets its answer and a lease of its own", async () => {
   writeFileSync(path.join(app, "App.tsx"), 'import { mount, View } from "nsh";\nmount(() => <View class="p-4" />);\n');
   const env = { NSH_SKILLS_STATE: path.join(box, "state") };
-  mkdirSync(path.join(box, "state"), { recursive: true });
-  symlinkSync(path.join(tmpdir(), "nsh-skills-test-tools"), path.join(box, "state", "tools"));
+  shareReaders(path.join(box, "home"));
   const noted = await Promise.all([1, 2, 3].map(() => call(["verify", "--phase", "before"], { env })));
   assert.deepEqual([noted.map(({ code }) => code), new Set(noted.map(({ lease }) => lease)).size], [["noted", "noted", "noted"], 3]);
   const after = await Promise.all([[], ["--only", "check"]].map((more) => call(["verify", "--phase", "after", ...more], { env })));

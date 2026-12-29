@@ -9,7 +9,15 @@
 import { FORGOTTEN_MS } from "./leases.mjs";
 import { readRecord } from "./record.mjs";
 
+/**
+ * The installed copy reads these when a hook runs, and it may be older than the
+ * version that has written them. One that makes the mark of an app in another
+ * way writes them under another name (`watch2-`), which an older copy leaves
+ * alone, takes the app's old ones away with it, and says in data/release.json
+ * that it needs a newer installed copy.
+ */
 const WATCH = "watch-";
+const LEASE = /^[a-z0-9-]{1,64}$/;
 const TOLD = "reminded-";
 
 /** The user's own switch, in the state directory's settings.json: {"reminders": false}. */
@@ -33,7 +41,8 @@ const young = ({ clock }, value) => typeof value?.at === "number" && Math.abs(cl
 function recordAt(deps, name) {
   const saved = deps.store.read(name);
   const sound = young(deps, saved) && [saved.id, saved.root, saved.seen].every((value) => typeof value === "string") && typeof saved.sessions === "object" && saved.sessions !== null;
-  return sound ? saved : null;
+  // It is said to an agent, and anybody may have written there.
+  return sound ? { ...saved, lease: typeof saved.lease === "string" && LEASE.test(saved.lease) ? saved.lease : null } : null;
 }
 
 const wasTold = ({ store }, { id }) => store.list(`${TOLD}${id}-`).length > 0;

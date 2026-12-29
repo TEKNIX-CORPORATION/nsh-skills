@@ -15,7 +15,7 @@ import { approvedOn, keyFor, readModules } from "./discovery.mjs";
 import { keyOf as findingKey, lostTests, MOST_SHOWN, shown } from "./findings.mjs";
 import { against, baselineFrom, blindTo, differing, hasTests, notesBetween, pickOld, problemsIn, rangeFor, refusedIn, reviewLock, sameEntry, seenFrom, strangePackages, strayDirectories, troubleIn, trustedBy } from "./mend.mjs";
 import { accepts, changeRecord, FORMAT, readRecord } from "./record.mjs";
-import { locateToolchain, readUpdate } from "./update.mjs";
+import { keptHere, locateToolchain } from "./update.mjs";
 import { buildId, isRange, satisfies } from "./version.mjs";
 
 const POLL_MS = 300;
@@ -38,7 +38,7 @@ const degraded = (code, facts = {}) => ({ status: "degraded", code, ...facts });
 
 function save(ctx, change) {
   ctx.still();
-  changeRecord(ctx.deps.store, ctx.appKey, change.repair ? { ...change, repair: { ...change.repair, format: FORMAT } } : change);
+  changeRecord(ctx.deps.store, ctx.appKey, change.repair ? { ...change, repair: { ...change.repair, format: FORMAT, edition: ctx.deps.edition } } : change);
 }
 const facts = (ctx) => `mending-${ctx.appKey}`;
 /** What a repair is measured by, kept beside it: written before the repair that needs it. */
@@ -495,7 +495,7 @@ async function begin(ctx, { carry = null, rounds = 0, restarts = 0 } = {}, { sto
   ctx.info = found.info;
   const build = buildId(found.info);
   const { clean } = readRecord(store, ctx.appKey) ?? {};
-  const old = pickOld({ kept: readUpdate(store).kept, build, range: app.range, clean });
+  const old = pickOld({ kept: keptHere(store, found.adapter), build, range: app.range, clean });
   const at = { path: found.info.path, version: found.info.version, build, range: app.range, native: app.native, old: old && { id: old.id, path: old.path, version: old.version }, pins: await apps.pins(root) };
   await sweep(ctx);
   if (stop) return giveUp(ctx, at, { code: "given_up", agents });
@@ -690,12 +690,12 @@ async function undone(ctx, repair) {
   const { fallback } = await close(
     ctx,
     async () => {
-      const old = repair.old && accepts((await apps.inspect(ctx.root)).range, repair.old.version) ? repair.old : null;
+      const old = repair.old && now?.adapter.keeps(repair.old.path) && accepts((await apps.inspect(ctx.root)).range, repair.old.version) ? repair.old : null;
       return { fallback: old && { ...verdict, id: old.id, path: old.path, version: old.version }, unfit: old ? null : verdict, clean: null, undo: null };
     },
     { agents, own: [repair.original, repair.bench, repair.bundle] },
   );
-  return { status: "ok", code: "undone", files: told(ctx, namesOf(repair.changes)), toolchain: { path: fallback?.path ?? now?.info.path ?? repair.path }, ...earlierOf(agents.find(Boolean)) };
+  return { status: "ok", code: "undone", files: told(ctx, namesOf(repair.changes)), toolchain: { path: fallback?.path ?? now?.info.path ?? null }, ...earlierOf(agents.find(Boolean)) };
 }
 
 /** Goes on with a transaction that was interrupted, or turns it round. */
@@ -759,15 +759,17 @@ async function nextRound(ctx, repair, { action, over }) {
     return begin(ctx);
   }
   if (![repair.original, repair.bench].every((copy) => there.has(copy?.id))) return again(ctx, { ...repair, base: known.base, read: known.read });
-  const { path, build, version, range, old, pins, original, restarts, notes } = repair;
-  const at = { path, build, version, range, old, pins, native: false };
+  const { build, version, range, pins, original, restarts, notes } = repair;
   ctx.inTop = original.inTop;
   const { base, lock, asked, baseline } = known;
   let { work, bench } = repair;
   /** Copies that agents had before this one, with what was taken over from each. */
   const others = (known.read ?? []).filter(({ copy }) => copy.id !== work.id);
-  if (action === "give_up") return giveUp(ctx, at, { code: "given_up", original, own: [bench], agents: [work], baseline });
   const found = await locateToolchain(toolchains);
+  // Where the programs lie is looked up anew: anybody may have written into what is remembered.
+  const old = repair.old && found?.adapter.keeps(repair.old.path) ? repair.old : null;
+  const at = { path: found?.info.path ?? null, build, version, range, old, pins, native: false };
+  if (action === "give_up") return giveUp(ctx, at, { code: "given_up", original, own: [bench], agents: [work], baseline });
   if (!found) return degraded("no_toolchain");
   if (over) {
     // Whoever had it may still be typing: they keep their copy, and what they do there no longer counts.

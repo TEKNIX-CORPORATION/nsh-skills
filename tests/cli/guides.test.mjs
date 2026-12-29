@@ -29,7 +29,7 @@ beforeEach(() => {
   mkdirSync(path.join(app, ".agents", "hooks"), { recursive: true });
   writeFileSync(path.join(app, ".agents", "hooks", "nsh-app.mjs"), "");
   mkdirSync(path.join(state, "state"), { recursive: true });
-  writeFileSync(path.join(state, "state", "settings.json"), '{"discovery":false}');
+  writeFileSync(path.join(state, "state", "settings.json"), '{"discovery":false,"self_update":false}');
 });
 afterEach(() => rmSync(box, { recursive: true, force: true }));
 
@@ -103,6 +103,6 @@ test("a skill that was installed without the word on where the guides are still 
 });
 
 test("switched off, nobody is asked", async () => {
-  writeFileSync(path.join(state, "state", "settings.json"), '{"discovery":false,"guides":false}');
+  writeFileSync(path.join(state, "state", "settings.json"), '{"discovery":false,"guides":false,"self_update":false}');
   assert.deepEqual([(await start()).guides.state, asked()], ["off", []]);
 });

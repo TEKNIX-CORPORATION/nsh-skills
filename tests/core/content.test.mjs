@@ -14,7 +14,7 @@ const files = (directory) =>
     .map((entry) => path.join(entry.parentPath ?? entry.path, entry.name));
 const own = [...["skills", "tests", "tools", "evals", "plans"].filter((name) => existsSync(path.join(ROOT, name))).flatMap(files), ...["README.md", "LICENSE", "context.md", "package.json"].map((name) => path.join(ROOT, name)).filter(existsSync)];
 const scripts = (...names) => names.map((name) => read(SKILL, "scripts", name)).join("\n");
-const documents = ["SKILL.md", ...files("skills/nsh-app/references").map((name) => path.relative(SKILL, name).split(path.sep).join("/"))].map((name) => [name, read(SKILL, name)]);
+const documents = ["SKILL.md", "GUIDE.md", ...files("skills/nsh-app/references").map((name) => path.relative(SKILL, name).split(path.sep).join("/"))].map((name) => [name, read(SKILL, name)]);
 const said = (text) => new Set([...text.matchAll(/`([a-z_]+)`/g)].map((match) => match[1]));
 
 test("nothing here says whose machine it was written on", () => {
@@ -44,7 +44,8 @@ test("the skill's own page is short, and is found by what people ask for", () =>
   assert.ok(description.length <= 1024, `${description.length} characters`);
   assert.match(description, /before every edit/);
   assert.match(description, /names a skill, a site or a design for the look, load that skill too/);
-  assert.ok(text.split("\n").length < 200);
+  assert.ok(text.split("\n").length < 70, "it cannot be changed from here once it is installed somewhere, so the guide says the rest");
+  assert.ok(read(SKILL, "GUIDE.md").split("\n").length < 200);
   // A command put into the page itself would keep the whole skill from loading where it is refused.
   for (const [name, document] of documents) assert.doesNotMatch(document, /!`|^```!/m, name);
 });
@@ -68,11 +69,10 @@ test("the page about reminders names every file that is written, and no other", 
 });
 
 test("every file a document sends to is there, and every option it names is one the command takes", () => {
-  const entry = scripts("nsh-app.mjs");
-  const taken = new Set([...entry.matchAll(/\["(?:force|target)", [^\]]*\]/g)].flatMap(([list]) => JSON.parse(list)));
+  const taken = new Set([...scripts("command.mjs").matchAll(/\["(?:force|target)", [^\]]*\]/g)].flatMap(([list]) => JSON.parse(list)));
   for (const [name, text] of documents) {
     for (const [, target] of text.matchAll(/`(?:<skill>\/)?((?:references|data|assets|scripts)\/[\w./-]+)`/g)) assert.ok(existsSync(path.join(SKILL, target)), `${name}: ${target}`);
-    for (const line of text.split("\n").filter((item) => /nsh-app\.mjs|`(start|verify|catalog|kit|repair|reminders|audit|fit)\b[^`]*--/.test(item))) {
+    for (const line of text.split("\n").filter((item) => /nsh-app\.mjs|<skill\.command>|`(start|verify|catalog|kit|repair|reminders|audit|fit)\b[^`]*--/.test(item))) {
       for (const [, option] of line.matchAll(/--([a-z-]+)/g)) assert.ok(taken.has(option), `${name}: --${option}`);
     }
   }
@@ -80,21 +80,43 @@ test("every file a document sends to is there, and every option it names is one 
 
 test("every step that start can ask for is explained, and no other", () => {
   const named = new Set([...scripts("core/decide.mjs").matchAll(/"((?:[a-z]+_[a-z_]+)|repair|proceed)"/g)].map((match) => match[1]));
-  const table = /\| Step \| Do \|\n[\s\S]*?\n\n/.exec(read(SKILL, "SKILL.md"))[0];
+  const table = /\| Step \| Do \|\n[\s\S]*?\n\n/.exec(read(SKILL, "GUIDE.md"))[0];
   const rows = new Set([...table.matchAll(/^\| `([a-z_]+)`/gm)].map((match) => match[1]));
   assert.deepEqual([...rows].sort(), [...named].sort());
 });
 
 test("every state the official skills can be in is explained, and no other", () => {
   const states = new Set([...scripts("core/guides.mjs").matchAll(/state: "([a-z_]+)"/g)].map((match) => match[1]));
-  const table = /\| `guides\.state` \| Do \|\n[\s\S]*?\n\n/.exec(read(SKILL, "SKILL.md"))[0];
+  const table = /\| `guides\.state` \| Do \|\n[\s\S]*?\n\n/.exec(read(SKILL, "GUIDE.md"))[0];
   assert.deepEqual([...table.matchAll(/^\| `([a-z_]+)`/gm)].map((match) => match[1]).sort(), [...states].sort());
   assert.ok(states.size === 3);
 });
 
+test("every state this skill can say of itself is explained, with every reason it can give, and when it looks again", () => {
+  const states = new Set([...scripts("core/renew.mjs", "core/shell.mjs").matchAll(/(?:answer\(|state: )(?:[^"\n;]*\? )?"([a-z_]+)"(?: : "([a-z_]+)")?/g)].flatMap(([, ...found]) => found).filter(Boolean));
+  const table = /\| `skill\.state` \| Do \|\n[\s\S]*?\n\n/.exec(read(SKILL, "GUIDE.md"))[0];
+  assert.deepEqual([...table.matchAll(/^\| `([a-z_]+)`/gm)].map((match) => match[1]).sort(), [...states].sort());
+  assert.equal(states.size, 4);
+  const [, denied, soon, tomorrow] = /`unavailable` \|(.*?)`denied` is about(.*?)are tried again in ten minutes, and(.*)$/m.exec(table);
+  assert.ok(denied !== undefined);
+  const [, passing] = /PASSES = (\[[^\]]*\])/.exec(scripts("core/renew.mjs"));
+  assert.deepEqual([...said(soon)].sort(), JSON.parse(passing).sort());
+  const made = scripts("core/renew.mjs", "core/releases.mjs", "core/shell.mjs", "lib/download.mjs", "lib/latest-tag.mjs", "lib/package.mjs", "adapters/github-releases/index.mjs", "adapters/local-shelf/index.mjs");
+  const codes = new Set([...made.matchAll(/(?:code: |Failure\(|no\(|answer\("unavailable", |return )(?:[^"\n;,()]*\? )?"([a-z]+(?:_[a-z]+)*)"|(?<!flag): "([a-z_]+)" \}/g)].map((match) => match[1] ?? match[2]).filter((code) => ![...states, "internal_error", "file", "folder"].includes(code)));
+  assert.deepEqual([...said(tomorrow), ...said(soon), "denied"].filter((code) => !codes.has(code)), [], "nobody says these");
+  assert.deepEqual([...codes].filter((code) => ![...said(tomorrow), ...said(soon), "denied"].includes(code)), [], "nobody explains these");
+});
+
+test("an NSH release that has to wait is explained with all that is told of it", () => {
+  const [, told] = /`held` means(.*?)otherwise do not mention it\./.exec(read(SKILL, "GUIDE.md"));
+  const [, made] = /report\("held", \{(.*?)\n/.exec(scripts("core/update.mjs"));
+  for (const name of ["to", "by", "first"]) assert.ok(told.includes(`\`update.${name}\``) && new RegExp(`\\b${name}: `).test(made), name);
+  assert.match(JSON.parse(read(SKILL, "data", "release.json")).tried, /^\d+\.\d+\.\d+$/);
+});
+
 test("turning one switch leaves the other as the person set it", () => {
-  const [line] = read(SKILL, "SKILL.md").split("\n").filter((text) => text.includes("settings.json"));
-  for (const words of ['"discovery": false', '"guides": false', '"components": false', '"reminders": false', "leave what else is in that file as it is"]) assert.ok(line.includes(words), words);
+  const [line] = read(SKILL, "GUIDE.md").split("\n").filter((text) => text.includes("settings.json"));
+  for (const words of ['"discovery": false', '"guides": false', '"components": false', '"reminders": false', '"self_update": false', "leave what else is in that file as it is"]) assert.ok(line.includes(words), words);
   assert.ok(!line.includes('{"discovery"'), "a whole object would be written over what is there");
 });
 
@@ -113,7 +135,7 @@ test("every answer of a command has a line that says what to do", () => {
     // The core looks at the lock and at the state of single files for itself, so some never leave it.
     "references/repair.md": [["core/repair.mjs", "core/ask.mjs", "core/mend.mjs", "adapters/local-workspace/index.mjs", "lib/run.mjs"], ["moved", "no_tests", "failed", "unknown", "origin_changed", "compiles_now"]],
     // Why a single step did not run is said in `steps`, for whatever reason that is.
-    "SKILL.md": [["core/verify.mjs", "core/look.mjs"], ["failed", "unsupported"]],
+    "GUIDE.md": [["core/verify.mjs", "core/look.mjs"], ["failed", "unsupported"]],
     "references/reminders.md": [["core/wiring.mjs"], []],
     "references/catalog.md": [["core/kit.mjs", "core/catalog.mjs", "core/components.mjs", "core/take.mjs"], []],
   };
@@ -135,8 +157,10 @@ test("every answer of a command has a line that says what to do", () => {
   // What an answer is called by the script's entry, or by the adapter that adds files.
   const [, lost] = /export function lostNote([\s\S]*?)\n}\n/.exec(scripts("core/editions.mjs"));
   const why = [...lost.matchAll(/"([a-z_]+)"/g)].map((match) => match[1]);
-  assert.deepEqual([why.length, ["note_lost", ...why].filter((code) => !said(read(SKILL, "SKILL.md")).has(code))], [2, []]);
-  for (const code of ["node_too_old", "bad_request", "internal_error"]) assert.ok(said(read(SKILL, "SKILL.md")).has(code), code);
+  assert.deepEqual([why.length, ["note_lost", ...why].filter((code) => !said(read(SKILL, "GUIDE.md")).has(code))], [2, []]);
+  for (const code of ["bad_request", "internal_error"]) assert.ok(said(read(SKILL, "GUIDE.md")).has(code), code);
+  // What is said where nothing has run yet has to stand in the page that is always there.
+  for (const code of ["node_too_old", "state_unwritable", "denied"]) assert.ok(said(read(SKILL, "SKILL.md")).has(code), code);
   for (const code of ["exists", "outside", "denied", "failed"]) assert.ok(said(read(SKILL, "references/catalog.md")).has(code), code);
 });
 
@@ -153,17 +177,17 @@ test("the ways to pass a ready-made component by are shown as the audit reads th
   assert.ok(new Set(looks).size >= 6, String(looks));
   assert.deepEqual(looks.filter((rule) => !design.has(rule)), []);
   for (const rule of ["catalog_has_it", "not_reusable"]) assert.ok(said(page).has(rule), rule);
-  for (const code of ["found", "nothing_found", "partly_looked"]) assert.ok(said(read(SKILL, "SKILL.md")).has(code) && scripts("core/look.mjs").includes(`"${code}"`), code);
+  for (const code of ["found", "nothing_found", "partly_looked"]) assert.ok(said(read(SKILL, "GUIDE.md")).has(code) && scripts("core/look.mjs").includes(`"${code}"`), code);
   // What became of the whole, and of a single file.
   for (const code of ["added", "removed", "nothing_to_do", "partly", "not_ours", "unreadable", "still_used", "outside", "changed_meanwhile", "denied", "failed"]) {
     assert.ok(said(read(SKILL, "references/reminders.md")).has(code), code);
     if (code !== "failed") assert.ok(scripts("core/wiring.mjs", "adapters/local-app/index.mjs").includes(`"${code}"`), code);
   }
-  for (const field of ["saved", "not_saved", "written_instead"]) assert.ok(said(read(SKILL, "SKILL.md")).has(field), field);
+  for (const field of ["saved", "not_saved", "written_instead"]) assert.ok(said(read(SKILL, "GUIDE.md")).has(field), field);
 });
 
 test("what the script answers before a command has begun is explained where that command is", () => {
-  const wrong = [["references/catalog.md", ["catalog", "--needs", "x".repeat(42)]], ["references/catalog.md", ["catalog", "--prefer", "no-owner"]], ["references/catalog.md", ["catalog", "--take", "A", "--needs", "B"]], ["references/catalog.md", ["catalog", "--needs", "A", "--look", "No"]], ["references/repair.md", ["repair", "--undo", "--settled"]], ["SKILL.md", ["verify", "--phase", "after", "--lease", "NOT ONE"]]];
+  const wrong = [["references/catalog.md", ["catalog", "--needs", "x".repeat(42)]], ["references/catalog.md", ["catalog", "--prefer", "no-owner"]], ["references/catalog.md", ["catalog", "--take", "A", "--needs", "B"]], ["references/catalog.md", ["catalog", "--needs", "A", "--look", "No"]], ["references/repair.md", ["repair", "--undo", "--settled"]], ["GUIDE.md", ["verify", "--phase", "after", "--lease", "NOT ONE"]]];
   for (const [document, words] of wrong) {
     const { code } = JSON.parse(execFileSync(process.execPath, [path.join(SKILL, "scripts", "nsh-app.mjs"), ...words], { encoding: "utf8" }));
     assert.equal(code, "bad_request", words.join(" "));
@@ -186,7 +210,8 @@ test("no commit carries a private address once the repository has somewhere to g
     return t.skip("not a repository");
   }
   if (remotes === "") return t.skip("nothing is published from here");
-  const addresses = new Set(git("log", "--all", "--format=%ae%n%ce").split("\n"));
+  // All that goes out with a push. What somebody keeps under `refs/archive` or as an old tag stays on this machine.
+  const addresses = new Set(git("log", "HEAD", "--branches", "--remotes", "--format=%ae%n%ce").split("\n"));
   assert.deepEqual([...addresses].filter((address) => !/@users\.noreply\.github\.com$|^noreply@/.test(address)), []);
 });
 
@@ -212,7 +237,7 @@ test("each kind of device has a page, which start leads to and which names the s
   const rules = [...scripts("core/fit.mjs").matchAll(/"(text_cut|out_of_[a-z]+)"/g)].map((match) => match[1]);
   assert.deepEqual([...new Set(rules)].sort(), Object.keys(fixes).sort());
   assert.deepEqual(rules.filter((rule) => !said(common).has(rule)), []);
-  assert.ok(read(SKILL, "SKILL.md").includes("`app.platforms`"));
+  assert.ok(read(SKILL, "GUIDE.md").includes("`app.platforms`"));
   const [, list] = /NOT_MEASURED = (\[[^\]]*\])/.exec(scripts("core/fit.mjs"));
   const codes = [...JSON.parse(list), ...codesIn(scripts("core/fit.mjs", "adapters/local-fit/index.mjs")), "timeout", "done", "found", "nothing_found", "partly_looked", "changed_meanwhile", "running"];
   assert.deepEqual(codes.filter((code) => !said(common).has(code)), []);
@@ -232,7 +257,7 @@ test("the performance panel is a new app's last step, and each of its cases says
   const page = read(SKILL, "references/performance.md");
   const steps = read(SKILL, "references/screens.md").match(/^\d+\. .*$/gm);
   assert.ok(steps.at(-1).includes("`references/performance.md`"), steps.at(-1));
-  assert.ok(/^6\. .*`references\/performance\.md`.*only when the person asks for it\.$/m.test(read(SKILL, "SKILL.md")));
+  assert.ok(/^6\. .*`references\/performance\.md`.*only when the person asks for it\.$/m.test(read(SKILL, "GUIDE.md")));
   const table = (head) => new RegExp(`\\n\\| ${head}.*\\n\\|[-|]+\\|\\n((?:\\|.*\\n)+)`).exec(page)[1].trim().split("\n").map((row) => row.split("|").slice(1, -1).map((cell) => cell.trim()));
   const figures = table("Figure").flatMap(([names]) => [...names.matchAll(/`([a-z]+)`/g)].map((match) => match[1]));
   const [, counted] = /const fresh = \(\) => \(\{([^}]*)\}\)/.exec(page);
@@ -253,7 +278,7 @@ test("the performance panel is a new app's last step, and each of its cases says
 });
 
 test("a look that another skill gives goes together with this one", () => {
-  const skill = read(SKILL, "SKILL.md");
+  const skill = read(SKILL, "GUIDE.md");
   const design = read(SKILL, "references/design.md");
   const [, name] = /"([^"]+)" in `references\/design\.md` says what to take from it/.exec(skill);
   assert.ok(design.includes(`\n## ${name}\n`), name);

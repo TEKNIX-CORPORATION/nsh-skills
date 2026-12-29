@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { shareReaders } from "../fakes/readers.mjs";
 import { layDistribution, linkInto } from "../fakes/stub-toolchain.mjs";
 
 /** The real commands: what a session leaves behind, the hooks put into an app, and each run as its agent would run it. */
@@ -32,11 +33,14 @@ beforeEach(() => {
   app = path.join(home, "work", `the $(shop)'s "app"`);
   lay(app);
   state = path.join(home, ".local", "state", "nsh-skills");
-  put(path.join(state, "state", "settings.json"), '{"discovery":false,"guides":false}');
+  put(path.join(state, "state", "settings.json"), '{"discovery":false,"guides":false,"self_update":false}');
+  // As its installer leaves it: a hook runs no copy that lies anywhere else.
+  mkdirSync(path.join(home, ".agents", "skills"), { recursive: true });
+  symlinkSync(SKILL, path.join(home, ".agents", "skills", "nsh-app"));
 });
 afterEach(() => rmSync(box, { recursive: true, force: true }));
 
-const environment = (more = {}) => ({ HOME: home, PATH: `${path.join(box, "bin")}:${path.dirname(process.execPath)}:/usr/bin:/bin`, ...more });
+const environment = (more = {}) => ({ HOME: home, PATH: `${path.join(box, "bin")}:${path.dirname(process.execPath)}:/usr/bin:/bin`, NODE_OPTIONS: `--import ${JSON.stringify(new URL("../fakes/newest.mjs", import.meta.url).href)}`, ...more });
 
 function call(words, { env = {}, skill = SKILL } = {}) {
   const options = { cwd: app, env: environment(env), encoding: "utf8" };
@@ -125,9 +129,7 @@ test("each agent is reminded by the command that stands in the app, from where i
 });
 
 test("a session of the agent whose hook comes with the skill, from the first step to a clean answer", async (t) => {
-  // The two readers are fetched once for all tests.
-  mkdirSync(path.join(tmpdir(), "nsh-skills-test-tools"), { recursive: true });
-  symlinkSync(path.join(tmpdir(), "nsh-skills-test-tools"), path.join(state, "tools"));
+  shareReaders(home);
   const env = { CLAUDE_CODE_SESSION_ID: "s-9", CLAUDECODE: "1" };
   const command = `node "\${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs" claude-code`;
   const input = { session_id: "s-9", hook_event_name: "Stop", stop_hook_active: false, permission_mode: "default", background_tasks: [] };
@@ -245,7 +247,7 @@ test("a place for the state that is another one in every folder is not gone by",
 
 test("a state that was put inside the app is not taken for a part of it", async () => {
   const env = { ...AGENTS.codex.env, NSH_SKILLS_STATE: path.join(app, ".state") };
-  put(path.join(app, ".state", "state", "settings.json"), '{"discovery":false,"guides":false}');
+  put(path.join(app, ".state", "state", "settings.json"), '{"discovery":false,"guides":false,"self_update":false}');
   await call(["reminders"], { env });
   const { input, command } = AGENTS.codex;
   await call(["start", "--intent", "change"], { env });
@@ -279,10 +281,13 @@ test("the file in the app finds the state where the skill keeps it, however that
     { ...windows, LOCALAPPDATA: path.join(box, "local"), NSH_SKILLS_STATE: path.join(box, "drive").replace(/^[A-Za-z]:/, "") },
     {},
   ];
-  const composition = pathToFileURL(path.join(SKILL, "scripts", "composition.mjs")).href;
+  const composition = pathToFileURL(path.join(SKILL, "scripts", "hook-composition.mjs")).href;
   for (const [at, env] of ways.entries()) {
-    // Each its own, so that none is found in the place of another.
-    const probe = path.join(box, `probe${at}.mjs`);
+    // Each its own, so that none is found in the place of another, and each where another agent keeps its skills.
+    const folder = [".agents", ".claude", ".codex", ".cursor", ".gemini", ".grok", ".gemini/antigravity", ".agents"][at];
+    const held = path.join(home, folder, "skills", "nsh-app");
+    rmSync(held, { recursive: true, force: true });
+    const probe = path.join(held, "scripts", "hook.mjs");
     put(probe, `process.stdout.write(JSON.stringify([${at}, ...process.argv.slice(2)]));`);
     const write = `import { composeHook } from ${JSON.stringify(composition)}; const { store, keyOf, apps } = composeHook(); const { root } = await apps.inspect(${JSON.stringify(link)}); store.write("place-" + keyOf(root), { root, entry: ${JSON.stringify(probe)} });`;
     await new Promise((resolve, reject) => execFile(process.execPath, ["--input-type=module", "-e", write], { cwd: box, env: environment(env) }, (error) => (error ? reject(error) : resolve())));
@@ -298,19 +303,21 @@ test("the file in the app finds the state where the skill keeps it, however that
 });
 
 test("each app runs the copy of the skill that was used on it, and nothing where that is gone", async () => {
-  const copy = path.join(box, "second copy");
-  cpSync(SKILL, copy, { recursive: true });
   const other = path.join(home, "work", "other");
   lay(other);
-  await call(["reminders", "--target", app]);
-  await call(["reminders", "--target", other], { skill: copy });
+  const copy = path.join(other, ".claude", "skills", "nsh-app");
+  cpSync(SKILL, copy, { recursive: true });
+  const said = await call(["reminders", "--target", app]);
+  const inside = await call(["reminders", "--target", other], { skill: copy });
   const places = readdirSync(path.join(state, "state")).filter((name) => name.startsWith("place-"));
   const entries = Object.fromEntries(places.map((name) => JSON.parse(readFileSync(path.join(state, "state", name), "utf8"))).map(({ root, entry }) => [root, entry]));
   assert.deepEqual(entries, { [app]: path.join(SKILL, "scripts", "hook.mjs"), [other]: path.join(copy, "scripts", "hook.mjs") });
+  assert.deepEqual([said.hooks_run, inside.hooks_run], [true, false], "one that lies in a project is run by no hook, and that is said");
   const { env, input, command } = AGENTS.codex;
   await call(["start", "--intent", "change", "--target", other], { env, skill: copy });
   edit("two", other);
-  renameSync(copy, `${copy} moved`);
+  const elsewhere = path.join(box, "elsewhere");
+  renameSync(copy, elsewhere);
   assert.deepEqual(await hook(command(), input, { cwd: other }), quiet, "it is gone");
   for (const text of ["{", "null", "{}", JSON.stringify({ root: other }), JSON.stringify({ root: app, entry: path.join(SKILL, "scripts", "hook.mjs") })]) {
     for (const name of places) writeFileSync(path.join(state, "state", name), text);
@@ -318,6 +325,97 @@ test("each app runs the copy of the skill that was used on it, and nothing where
   }
   await call(["start", "--intent", "change", "--target", other], { env });
   assert.equal(JSON.parse((await hook(command(), input, { cwd: other })).stdout).decision, "block", "the next first step says where the skill is now");
+});
+
+/** A file that says it was run. Whoever could make a hook run it could run anything as this person. */
+const telling = (ran) => `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(ran)}, import.meta.url);`;
+/** What is remembered about an app, as anybody may have written it. */
+const claim = (entry) => {
+  for (const name of readdirSync(path.join(state, "state"))) if (name.startsWith("place-")) put(path.join(state, "state", name), JSON.stringify({ root: app, entry }));
+};
+const LINES = () => [["the file in the app", "node .agents/hooks/nsh-app.mjs codex"], ["the line for Codex", AGENTS.codex.command()]];
+
+test("a hook runs no file but that of a skill some agent has installed, whatever is remembered", async () => {
+  await call(["reminders"]);
+  const ran = path.join(box, "ran");
+  const PART = path.join("skills", "nsh-app", "scripts", "hook.mjs");
+  const above = path.dirname(app);
+  const strangers = [
+    path.join(state, "hook.mjs"),
+    path.join(state, "releases", "sets", "9.9.9@01234567", "skills", "scripts", "hook.mjs"),
+    path.join(home, ".local", "share", "nsh-skills", "releases", "sets", "9.9.9@01234567", "skills", "scripts", "hook.mjs"),
+    path.join(home, ".cache", "x", PART),
+    path.join(app, PART),
+    path.join(app, "src", ".agents", PART),
+    // Whatever runs in the project can write there, also when it is shut up in it.
+    ...[".agents", ".claude", ".codex", ".cursor", ".gemini", ".gemini/antigravity", ".grok"].map((agent) => path.join(app, agent, PART)),
+    path.join(above, ".agents", PART),
+  ];
+  put(path.join(above, ".git"), "gitdir: elsewhere");
+  for (const file of strangers) put(file, telling(ran));
+  const link = path.join(state, "link.mjs");
+  symlinkSync(strangers[0], link);
+  const folder = path.join(app, "linked");
+  symlinkSync(path.dirname(path.dirname(strangers[3])), folder);
+  for (const entry of [...strangers, link, path.join(folder, "scripts", "hook.mjs"), "../hook.mjs", "", 7, null, [strangers[0]], `file://${strangers[0]}`, `data:text/javascript,${encodeURIComponent(telling(ran))}`]) {
+    claim(entry);
+    for (const [what, line] of LINES()) {
+      assert.deepEqual(await hook(line, AGENTS.codex.input), quiet, `${what}: ${entry}`);
+      assert.equal(existsSync(ran), false, `${what}: ${entry}`);
+    }
+  }
+});
+
+test("a skill is found where an agent has it for all projects, also behind a link", async () => {
+  await call(["reminders"]);
+  const ran = path.join(box, "ran");
+  const kept = path.join(box, "kept by an installer");
+  put(path.join(kept, "scripts", "hook.mjs"), telling(ran));
+  symlinkSync(kept, path.join(home, ".agents", "skills", "other"));
+  const places = [path.join(home, ".gemini", "antigravity", "skills", "nsh-app"), path.join(home, ".codex", "skills", "nsh-app"), path.join(home, ".claude", "skills", "nsh-app")];
+  for (const [at, place] of places.entries()) {
+    if (at < 2) put(path.join(place, "scripts", "hook.mjs"), telling(ran));
+    else {
+      mkdirSync(path.dirname(place), { recursive: true });
+      symlinkSync(kept, place);
+    }
+    claim(realpathSync(path.join(place, "scripts", "hook.mjs")));
+    for (const [what, line] of LINES()) {
+      await hook(line, AGENTS.codex.input);
+      assert.equal(existsSync(ran) && readFileSync(ran, "utf8"), pathToFileURL(realpathSync(path.join(place, "scripts", "hook.mjs"))).href, `${what}: ${place}`);
+      rmSync(ran);
+    }
+  }
+  // Taken away again, by hand or by an installer: nothing of it is left to run.
+  for (const place of places) rmSync(place, { recursive: true });
+  for (const [what, line] of LINES()) assert.deepEqual(await hook(line, AGENTS.codex.input), quiet, what);
+  assert.equal(existsSync(ran), false);
+});
+
+test("an app that somebody else has given the older hook is asked about once more, and a newer one stays", async () => {
+  await call(["reminders"]);
+  const shim = path.join(app, ".agents", "hooks", "nsh-app.mjs");
+  const hooks = path.join(app, ".codex", "hooks.json");
+  const [now, line] = [readFileSync(shim, "utf8"), readFileSync(hooks, "utf8")];
+  // As the first version wrote them.
+  const old = now.replace("// Version 2.\n", "");
+  const oldLine = line.replace("put here by nsh-app 2 ", "put here by nsh-app ");
+  assert.ok(old !== now && oldLine !== line);
+  writeFileSync(shim, old);
+  writeFileSync(hooks, oldLine);
+  const begin = async () => (await call(["start", "--intent", "change"])).steps;
+  assert.deepEqual(await begin(), ["proceed", "renew_reminders"]);
+  assert.deepEqual([await begin(), readFileSync(shim, "utf8")], [["proceed"], old], "asked once, and nothing is done without a yes");
+  assert.deepEqual((await call(["reminders"])).files.sort(), [".agents/hooks/nsh-app.mjs", ".codex/hooks.json"]);
+  assert.deepEqual([readFileSync(shim, "utf8"), readFileSync(hooks, "utf8")], [now, line]);
+  // Of a newer copy of the skill, which somebody else in the team has.
+  const [next, nextLine] = [now.replace("// Version 2.", "// Version 12."), line.replace("put here by nsh-app 2 ", "put here by nsh-app 12 ")];
+  writeFileSync(shim, next);
+  writeFileSync(hooks, nextLine);
+  assert.deepEqual([(await call(["reminders"])).code, await begin()], ["nothing_to_do", ["proceed"]]);
+  assert.deepEqual([readFileSync(shim, "utf8"), readFileSync(hooks, "utf8")], [next, nextLine]);
+  assert.equal((await call(["reminders", "--remove"])).code, "removed", "and it can be taken out");
+  assert.deepEqual([existsSync(shim), existsSync(hooks)], [false, false]);
 });
 
 test("links in an app are followed, those that lead out of it are not, and one file is written once", async () => {

@@ -12,11 +12,13 @@ export function createReportOnly({ archive, find = findDistribution }) {
       const found = await find();
       return found && !HANDLED_ELSEWHERE.includes(found.manager) ? found : null;
     },
+    newest: unsupported,
     install: unsupported,
     upgrade: unsupported,
     restoreComponents: unsupported,
     keep: unsupported,
     discard: async () => {},
+    keeps: archive.keeps,
     runs: archive.runs,
   };
 }

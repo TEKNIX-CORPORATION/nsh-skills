@@ -36,14 +36,21 @@ function withoutNote(text, ours) {
 
 const offered = ({ keyOf }, root) => `offered-${keyOf(root)}`;
 
-/** Whether the person may be asked about this app: once, where nobody has put it in, and where it can be remembered that they were. */
+/** The number in our file. The first one had none. */
+const versionOf = (text) => Number(/^\/\/ Version (\d+)\.$/m.exec(text)?.[1] ?? 1);
+
+/** What the person may be asked about this app's reminder, once each: whether it may be put in where it is "missing", and whether an "old" one may be replaced. Null where there is nothing to ask, or where it could not be remembered that they were. */
 export async function mayOffer(deps, root) {
   const { apps, store, reminding } = deps;
-  if (switchedOffReminders(store) || store.read(offered(deps, root)) || (await read(apps, root, reminding.shim)) !== null) return false;
-  return store.writable();
+  if (switchedOffReminders(store)) return null;
+  const [asked, own] = [store.read(offered(deps, root)), versionOf(reminding.shimText)];
+  if (asked && (asked.version ?? 1) >= own) return null;
+  const there = await read(apps, root, reminding.shim);
+  const question = there === null && !asked ? "missing" : there?.startsWith(reminding.shimMark) && versionOf(there) < own ? "old" : null;
+  return question !== null && store.writable() ? question : null;
 }
 
-export const markOffered = (deps, root) => deps.store.write(offered(deps, root), { at: deps.clock.now() });
+export const markOffered = (deps, root) => deps.store.write(offered(deps, root), { at: deps.clock.now(), version: versionOf(deps.reminding.shimText) });
 
 /** What there is to write, each with how it is changed: the file first, for the entries run it, and the lines last. */
 function parts({ agents, reminding }) {
@@ -53,7 +60,8 @@ function parts({ agents, reminding }) {
   const says = (text) => new RegExp(`(?<![\\w-])${skill}(?![\\w-])|@(\\./)?${made.replace(".", "\\.")}\\b`).test(text);
   const file = {
     name: shim,
-    add: (text) => (text === null || text.startsWith(shimMark) ? shimText : false),
+    // Somebody else in the team may have a newer copy of the skill.
+    add: (text) => (text === null ? shimText : !text.startsWith(shimMark) ? false : versionOf(text) > versionOf(shimText) ? text : shimText),
     take: (text) => (text.startsWith(shimMark) ? "" : text),
   };
   const settings = agents.filter(({ wiring }) => wiring).map(({ wiring }) => ({ name: wiring.file, ...wiring }));
@@ -115,7 +123,7 @@ async function putIn(deps, root) {
     if (result === "done" && asks) trust.push(asks);
   }
   for (const { name, add } of lines) results.push([name, await change(deps, root, name, add)]);
-  return answer("added", results, { trust });
+  return answer("added", results, { trust, hooks_run: deps.reminding.runs(deps.entry) });
 }
 
 async function takeAway(deps, root) {

@@ -30,9 +30,9 @@ export function createFakeClock(start = "2026-03-10T09:00:00") {
   };
   return {
     now: () => now,
-    day() {
-      if (day) return day;
-      const at = new Date(now);
+    day(moment = now) {
+      if (day && moment === now) return day;
+      const at = new Date(moment);
       const part = (value) => String(value).padStart(2, "0");
       return `${at.getFullYear()}-${part(at.getMonth() + 1)}-${part(at.getDate())}`;
     },
@@ -107,7 +107,7 @@ export function createFakeProcesses(world) {
       table.set(pid, this.dated ? `start-${pid}` : null);
       const deps = world.as(pid);
       const kinds = {
-        update: () => runUpdate(deps, { job, force, appKey: app }),
+        update: () => runUpdate(deps, { job, force, app }),
         discovery: () => runDiscovery({ ...deps, ...deps.discovery }, { job, force }),
         verify: () => runVerify(deps, { job, app }),
         repair: () => world.kinds.repair({ deps, job, app }),
@@ -125,8 +125,14 @@ export function createFakeToolchain(clock, options = {}) {
   const fake = {
     id: "fake",
     calls: [],
+    /** The programs that were asked whether they run. */
+    tried: [],
     current: options.missing ? null : { ...installed, ...options.current },
-    newest: { version: "0.11.1", build: "bbb" },
+    /** What an upgrade brings; null where it brings nothing. */
+    published: { version: "0.11.1", build: "bbb" },
+    /** How often it was asked which is the newest, and what goes wrong with that. */
+    asked: 0,
+    askCode: null,
     upgradeMs: 1000,
     upgradeResult: { ok: true },
     dropsComponents: false,
@@ -137,19 +143,23 @@ export function createFakeToolchain(clock, options = {}) {
     async locate() {
       return fake.current ? { ...fake.current } : null;
     },
-    async install({ onChild } = {}) {
-      fake.calls.push("install");
+    async newest() {
+      fake.asked += 1;
+      return fake.askCode ? { ok: false, code: fake.askCode } : { ok: true, value: (fake.published ?? fake.current ?? installed).version };
+    },
+    async install({ version = fake.published.version, onChild } = {}) {
+      fake.calls.push(`install ${version}`);
       onChild?.(4242);
-      fake.current = { ...installed, ...fake.newest };
+      fake.current = { ...installed, ...fake.published, version };
       return { ok: true };
     },
     async upgrade({ channel, onChild }) {
       fake.calls.push(`upgrade ${channel}`);
       onChild(4242);
       await clock.sleep(fake.upgradeMs);
-      if (fake.newest) {
+      if (fake.published) {
         const components = fake.dropsComponents ? [] : fake.current.components;
-        fake.current = { ...fake.current, ...fake.newest, components };
+        fake.current = { ...fake.current, ...fake.published, components };
       }
       return fake.upgradeResult;
     },
@@ -167,7 +177,12 @@ export function createFakeToolchain(clock, options = {}) {
     async discard(name) {
       fake.calls.push(`discard ${name}`);
     },
-    runs: async () => true,
+    /** Where copies of earlier builds lie, and nothing else does. */
+    keeps: (path) => ["/state/toolchains/", "/kept/"].some((place) => String(path).startsWith(place)),
+    async runs(path) {
+      fake.tried.push(path);
+      return true;
+    },
   };
   return fake;
 }
@@ -312,8 +327,10 @@ export function createWorld(options = {}) {
   world.environment = {};
   let jobs = 0;
   world.edition = "e1";
-  /** Versions of this skill that are kept. */
-  world.editions = createFakeShelf(world.clock);
+  /** The newest toolchain this skill was tried with. */
+  world.tried = "0.99.0";
+  /** Other versions of this skill that may be run here, by name: what each does with the words it is given. */
+  world.others = new Map();
   world.pins = "p1";
   world.lock = { state: "none", packages: [] };
   world.project = { files: ["App.tsx"], tests: [], large: [], outside: [], entry: "App.tsx", aliases: [], design: { platforms: [], window: null, appearance: null, theme: { file: "app.json", both: {}, light: {}, dark: {} } } };
@@ -343,6 +360,7 @@ export function createWorld(options = {}) {
       apps: { inspect: async (target) => ({ ...(world.at?.[target] ?? world.app) }), below: async () => world.below ?? [], around: (target) => [target], fingerprint: async () => ({ key: world.fingerprint, whole: world.whole }), written: async (root) => world.writtenAt?.[root] ?? world.fingerprint, pins: async () => world.pins, lock: async () => world.lock, project: async () => world.project, ...filesOf(world) },
       lock: updates,
       updating: () => updates.holder() !== null,
+      tried: world.tried,
       lockFor: (name, given) => createLock({ store, processes, clock }, name, given),
       chosen: world.chosen,
       published: [],
@@ -353,7 +371,7 @@ export function createWorld(options = {}) {
       components: { ...world.kept, lock: createLock({ store: world.kept.store, processes, clock }, "components", { expires: "never" }) },
       ...world.checks.ports,
       edition: world.edition,
-      editions: { shelf: world.editions, files: () => new Map([["scripts/nsh-app.mjs", world.edition]]), nameOf: (files) => files.get("scripts/nsh-app.mjs") },
+      open: async (name) => world.others.get(name) ?? null,
       pageOf: (name) => `/skill/references/${name}.md`,
       leases: createLeases({ store, clock }),
       keyOf: (text) => (text.startsWith("/") ? text.replace(/[^a-z]/g, "") : createHash("sha256").update(text).digest("hex")),
@@ -361,7 +379,7 @@ export function createWorld(options = {}) {
       agents: world.agents,
       environment: world.environment,
       entry: "/skill/scripts/hook.mjs",
-      reminding: { shim: ".agents/hooks/ask.mjs", shimText: "// Ours. 2\n", shimMark: "// Ours.", note: "Use the skill `the-skill`.", noteMark: "<!-- the-skill -->", skill: "the-skill", made: "AGENTS.md", others: ["ONE.md", "TWO.md"] },
+      reminding: { shim: ".agents/hooks/ask.mjs", shimText: "// Ours. 2\n", shimMark: "// Ours.", note: "Use the skill `the-skill`.", noteMark: "<!-- the-skill -->", skill: "the-skill", made: "AGENTS.md", others: ["ONE.md", "TWO.md"], runs: () => true },
       newJob: () => `job-${(jobs += 1)}`,
       log: { write: (topic, text) => world.logged.push([topic, text]), path: () => null },
     };

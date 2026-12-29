@@ -5,10 +5,10 @@ Read this when `start` answers `repair`, `resume_repair` or `report_conflict`, o
 The machine does what it can by itself in a copy. The app's own files change once, at the end, when the copy passes every check that passed before.
 
 ```sh
-node <skill>/scripts/nsh-app.mjs repair --target <app>                  # begin, or go on
-node <skill>/scripts/nsh-app.mjs repair --target <app> --turn <turn>    # your edit is complete
-node <skill>/scripts/nsh-app.mjs repair --target <app> --turn <turn> --give-up
-node <skill>/scripts/nsh-app.mjs repair --target <app> --undo           # within 7 days
+<skill.command> repair --target <app>                  # begin, or go on
+<skill.command> repair --target <app> --turn <turn>    # your edit is complete
+<skill.command> repair --target <app> --turn <turn> --give-up
+<skill.command> repair --target <app> --undo           # within 7 days
 ```
 
 ## When it answers `edit`
@@ -38,7 +38,7 @@ Copies you worked in are kept for 7 days after the repair, or your turn there, h
 - `earlier_copy`: the repair ended without your edits, or had to start over. They are there as they were.
 - `saved_later`: `files` were saved in `copy` after it had been read. Look at what changed there and bring it over by hand, as an edit like any other. With no files named, the copy could not be read again. It is told once, by whichever answer comes next, so it may be about a session before yours.
 
-`compared` is false when no older NSH was at hand: then every error has to go, also those that may have been there before. `uncompared` names single steps for which that is so.
+`compared` is false when no older NSH was at hand: then every error has to go, also those that may have been there before. `uncompared` names single steps for which that is so. `note_lost` says that another version of this skill began the repair and is gone: tell the person, and that it was ended with this one's rules.
 
 ## Every other answer
 
@@ -55,13 +55,13 @@ Copies you worked in are kept for 7 days after the repair, or your turn there, h
 | `busy_elsewhere` | Another session is repairing this app | Leave it alone and say so. Add `--force` only when the person says to take over |
 | `turn_over` | Somebody took over, or an older turn was used | Call without `--turn` |
 | `apply_stopped` | Some files could not be written (`reason`, `files`) | Free the disk or the permission with the person, then call again. `--undo` takes the written ones back |
-| `other_version` | A newer or older version of this skill began this repair | Go on in a session that has that version, or bring both to the same one |
+| `other_version` | A newer or older version of this skill began this repair, and what it wrote down says nothing to this one | Go on in a session that has that version, or bring both to the same one |
 | `apply_open` | Files are half written, so giving up is not possible | Call without options, or `--undo` |
 | `which_app` | Repairs of several apps are open below that folder, and `apps` names them | The same command with the one that is meant as `--target` |
 | `undone`, `nothing_to_undo`, `changed_since` | `--undo` is done; there is nothing to undo; `files` were edited after the repair, so nothing was touched | Say so |
 | `repair_open`, `nothing_open`, `settled` | `--undo` while a repair is still being edited: use `--give-up`; no repair is open; the conflict is settled | Go on |
 | `leads_outside`, `submodule_missing`, `too_large`, `unreadable`, `no_room`, `denied`, as the code itself | No copy could be made to go on in | With your own turn: it is still yours, and so are your edits. Put right what the table below says, then call again with the same turn. With `--force`: the one before still has its turn. Say why and leave it alone |
-| `fix_manifest`, `no_toolchain`, `nothing_to_do`, `state_unwritable`, `worker_lost`, `internal_error`, `bad_request` | It could not begin or go on. A turn you had is still yours | `no_toolchain` and `worker_lost`: the same command again, once. `state_unwritable`: ask for permission, as `SKILL.md` says at its top. Otherwise say so once and go on without a repair |
+| `fix_manifest`, `no_toolchain`, `nothing_to_do`, `state_unwritable`, `worker_lost`, `internal_error`, `bad_request` | It could not begin or go on. A turn you had is still yours | `no_toolchain` and `worker_lost`: the same command again, once. `state_unwritable`: ask for permission, as `SKILL.md` says. Otherwise say so once and go on without a repair |
 
 | `reason` | In words |
 |---|---|

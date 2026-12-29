@@ -2,3 +2,5 @@
 node_modules/
 coverage/
 *.log
+# Half of a file, where a tool has been broken off while it wrote it.
+skills/nsh-app/data/*.tmp

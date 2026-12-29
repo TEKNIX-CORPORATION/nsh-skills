@@ -165,7 +165,7 @@ before(async () => {
       names.push(`${slug(name)}/${file}`);
     }
   }
-  const scanner = createAstGrep({ directory: path.join(tmpdir(), "nsh-skills-test-tools"), pin: data("tools").scanner, log: { write: console.error } });
+  const scanner = createAstGrep({ directory: path.join(tmpdir(), "nsh-skills-test-tools"), workDir: path.join(tmpdir(), "nsh-skills-test-tools"), pin: data("tools").scanner, log: { write: console.error } });
   try {
     if (scanner.capabilities().scan) facts = await scanner.scan(box, names);
   } finally {

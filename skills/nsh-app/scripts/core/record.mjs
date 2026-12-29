@@ -49,7 +49,7 @@ export async function toolchainFor({ toolchains, store }, appKey, range, record 
   if (!found) return null;
   const build = buildId(found.info);
   const fallback = record?.fallback;
-  if (fallback && accepts(range, fallback.version) && fallback.failedOn === build && (await found.adapter.runs(fallback.path))) {
+  if (fallback && accepts(range, fallback.version) && fallback.failedOn === build && found.adapter.keeps(fallback.path) && (await found.adapter.runs(fallback.path))) {
     return { path: fallback.path, build: fallback.id, version: fallback.version, fallback: true };
   }
   return { path: found.info.path, build, version: found.info.version, fallback: false };

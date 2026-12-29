@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, mkdirSync, openSync, readFileSync, statSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 
 const LIMIT = 1024 * 1024;
@@ -21,7 +21,9 @@ export function toolEnvironment(extra = {}) {
 function openSink(file) {
   if (!file) return null;
   mkdirSync(path.dirname(file), { recursive: true });
-  return openSync(file, "w", 0o600);
+  // Never through a link that somebody has laid there.
+  rmSync(file, { force: true });
+  return openSync(file, "wx", 0o600);
 }
 
 /** What runs here: who started it, and when, as a number is given again once its process has ended. */
@@ -156,7 +158,7 @@ const NO_COMPILER = /running (cargo|rustc)\b.*(no such file|not found)|(cargo|ru
 export function outcomeOf(result) {
   if (result.timedOut) return { ok: false, code: "timeout" };
   if (result.exit === 0) return { ok: true };
-  if (result.missing) return { ok: false, code: "unsupported" };
+  if (result.missing) return { ok: false, code: DENIED.test(result.stderr) ? "denied" : "unsupported" };
   if (result.signal) return { ok: false, code: "interrupted" };
   const text = `${result.stdout}\n${result.stderr}`;
   if (NO_COMPILER.test(text)) return { ok: false, code: "no_compiler" };

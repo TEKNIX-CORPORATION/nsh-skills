@@ -13,10 +13,10 @@ let jobs = 0;
 /** A machine with 0.10.1 that is brought to 0.11.1, and a maker that has released both. */
 function setUp(options = {}) {
   const world = createWorld({ ...options, toolchain: { ...options.toolchain, current: { version: "0.10.1", build: OLD, ...options.toolchain?.current } } });
-  world.toolchain.newest = { version: "0.11.1", build: NEW };
+  world.toolchain.published = { version: "0.11.1", build: NEW };
   world.maker.release("v0.10.1", OLD);
   world.maker.release("v0.11.1", NEW);
-  world.ask = (intent = "change", extra = {}) => start(world.deps, { target: "/x", intent, force: false, job: `g${(jobs += 1)}`, ...extra });
+  world.ask = (intent = "change", extra = {}) => start(world.deps, { target: "/x", intent, force: false, job: `g${(jobs += 1)}`, until: world.clock.now() + 90_000, ...extra });
   world.later = (minutes) => world.clock.set(new Date(world.clock.now() + minutes * 60_000).toISOString());
   world.tries = () => world.maker.count("repository");
   return world;
@@ -44,11 +44,11 @@ test("once they are there nobody is asked, on the next day neither", async () =>
 
 test("another build of the same version has guides of its own, under another path", async () => {
   const world = setUp({ toolchain: { current: { version: "0.11.1", build: "1111111-2026-03-09", channel: "nightly" } } });
-  world.toolchain.newest = { version: "0.11.1", build: "2222222-2026-03-10" };
+  world.toolchain.published = { version: "0.11.1", build: "2222222-2026-03-10" };
   world.maker.release("nightly", "2222222", { "tool/SKILL.md": "today" });
   const { guides } = await world.ask();
   assert.deepEqual([guides.state, guides.skills], ["ready", [{ name: "tool", file: "/state/guides/0.11.1-2222222-2026-03-10/tool/SKILL.md" }]]);
-  world.toolchain.newest = { version: "0.11.1", build: "3333333-2026-03-11" };
+  world.toolchain.published = { version: "0.11.1", build: "3333333-2026-03-11" };
   world.maker.release("nightly", "3333333", { "tool/SKILL.md": "tomorrow" });
   world.later(24 * 60);
   assert.equal((await world.ask()).guides.skills[0].file, "/state/guides/0.11.1-3333333-2026-03-11/tool/SKILL.md");
@@ -82,9 +82,20 @@ for (const [what, [change, code]] of Object.entries(WRONG)) {
 test("a build that says too little of where it comes from is matched with nothing", async () => {
   for (const [build, commit] of [["b", null], ["bbbbbb", null], ["unknown", null], ["bbbbbbg", null], ["BBBBBBB", null], ["", null], [undefined, null], ["bbbbbbb", "bbbbbbb"], ["bbbbbbb-2026-03-10", "bbbbbbb"], ["b".repeat(40), "b".repeat(40)], ["b".repeat(41), null]]) assert.equal(commitOf(build), commit, String(build));
   const world = setUp();
-  world.toolchain.newest = { version: "0.11.1", build: "b" };
+  world.toolchain.published = { version: "0.11.1", build: "b" };
   assert.equal((await world.ask()).guides.code, "unmatched");
   assert.deepEqual(world.maker.calls, []);
+});
+
+test("nobody outside is asked for anything but a number, whatever was written down for it", async () => {
+  for (const version of ["0.10.1-my-secret-app", "my-secret-app", "../0.10.1", "0.10", "", 7, null]) {
+    const world = setUp({ toolchain: { published: null } });
+    world.toolchain.current = { ...world.toolchain.current, version, build: "aaaaaaa" };
+    world.toolchain.published = null;
+    await world.ask("read").catch(() => {});
+    await world.ask("change", { force: false }).catch(() => {});
+    assert.deepEqual(world.maker.calls.filter((call) => /secret|\.\./.test(JSON.stringify(call))), [], String(version));
+  }
 });
 
 test("only the one that is needed has to be there; what else there is, is named", async () => {
@@ -129,7 +140,7 @@ test("trouble with one build does not hold up another, nor does a clock that was
   const world = setUp({ now: "2036-01-01T10:00:00" });
   world.maker.trouble = { tagged: { 1: "gone" } };
   assert.equal((await world.ask()).guides.code, "gone");
-  world.toolchain.newest = { version: "0.11.2", build: NEWER };
+  world.toolchain.published = { version: "0.11.2", build: NEWER };
   world.maker.release("v0.11.2", NEWER);
   world.later(16 * 60);
   assert.equal((await world.ask()).guides.version, "0.11.2", "the next day, and less than one after the trouble");
@@ -208,7 +219,7 @@ test("while the toolchain is being replaced, nothing is fetched for either", asy
 
   // This session's own part of the day is done, and another one has asked for more.
   const other = setUp();
-  other.toolchain.newest = null;
+  other.toolchain.published = null;
   other.maker.trouble = { repository: { 1: "offline" } };
   await other.ask();
   other.later(11);
@@ -335,7 +346,7 @@ test("a toolchain that is replaced during the fetch: the answer is about the one
 
 test("a start is over in time, whatever took long in it", async () => {
   const world = setUp();
-  world.toolchain.upgradeMs = 80_000;
+  world.toolchain.upgradeMs = 65_000;
   world.maker.folder = async (_name, _commit, _place, { within }) => {
     await world.clock.sleep(within);
     return { ok: false, code: "offline" };
@@ -357,11 +368,18 @@ test("a start is over in time, whatever took long in it", async () => {
   assert.deepEqual([told.steps, told.guides.code], [["proceed"], "offline"]);
   assert.ok(took > 88_000 && took <= 100_000, `${took} ms`);
 
+  // One that takes longer is not waited for to its end, so that there is time to answer.
+  const slow = setUp();
+  slow.toolchain.upgradeMs = 5 * 60_000;
+  const [before, still] = [slow.clock.now(), await slow.ask()];
+  assert.deepEqual([still.update.state, still.guides.code], ["running", "not_fetched"]);
+  assert.ok(slow.clock.now() - before <= 71_000, `${slow.clock.now() - before} ms`);
+
   // So little is left that it is not even begun.
   const late = setUp();
-  late.toolchain.upgradeMs = 87_500;
-  const { update, guides } = await late.ask();
-  assert.deepEqual([update.state, guides.code, late.maker.calls], ["done", "not_fetched", []]);
+  late.store.write("update", { sequence: 1, doneOn: late.clock.day() });
+  const { update, guides } = await late.ask("change", { until: late.clock.now() + 2_500 });
+  assert.deepEqual([update.state, guides.code, late.maker.calls], ["current", "not_fetched", []]);
 });
 
 test("each question to the maker gets only what is left of the time", async () => {

@@ -15,13 +15,13 @@ Copies shared blocks into the app and never writes over a file. Then install the
 | Code | Do |
 |---|---|
 | `added`, `already_there` | Import from `place`. `library` is the one its controls are built on; null when they are built on something of the app's own |
-| `names_taken` | The app has files with these names. Use its own blocks and take single ideas from `<skill>/assets/ui` by hand |
+| `names_taken` | The app has files with these names. Use its own blocks and take single ideas from `assets/ui`, beside `GUIDE.md`, by hand |
 | `exists` | Another session is adding it at this moment. The same command again, once |
 | `denied`, `failed` | It had to stop. `added` names the files that are there by now, and they stay. Once the reason is out of the way, the same command adds the rest. Otherwise say so |
 | `no_base`, `outside` | There is no library to stand on here, or the shared folder, or the folder in it that this belongs into, is a link to somewhere else. Say so and go on with the catalog |
 | `not_an_app`, `fix_manifest` | The target is not the app's folder, or `nsh.json` cannot be read. Run `start` and do what it says |
 
-`lacks` names what the kit has today and the app's own older copies do not, by file. A file that was just added may need it, and `check` says so then: bring that part over by hand from the same file in `<skill>/assets/ui`, and leave what the app has changed.
+`lacks` names what the kit has today and the app's own older copies do not, by file. A file that was just added may need it, and `check` says so then: bring that part over by hand from the same file in `assets/ui`, and leave what the app has changed.
 
 `installed_differs` in `library` means that the app has another release under that name, or another library altogether, than the one the blocks were written for. Run `verify` before you build on them, and do not change its version on your own.
 
@@ -62,7 +62,7 @@ Names are matched with their usual synonyms, so ask by the common name in Englis
 |---|---|
 | `not_in_catalog`, `damaged` | It is not there any more. Ask with `--needs` what else there is |
 | `needs_kit` | It stands on the kit. Run `kit`, then the same command again |
-| `kit_changed` | `needs` names what it draws from the kit and the kit in this app does not give out any more. Bring those blocks back from the same file in `<skill>/assets/ui`, then the same command again |
+| `kit_changed` | `needs` names what it draws from the kit and the kit in this app does not give out any more. Bring those blocks back from the same file in `assets/ui`, then the same command again |
 | `name_taken` | In `place` lies something else, or a copy of this one that was changed and has lost a file. Look at it: if it does the job use it, otherwise ask the person which of the two should stay |
 | `newer_toolchain` | It was written for a newer NSH than the one this app stays on. Use what else there is |
 | `other_library`, `older_library`, `library_unknown`, `too_many_libraries` | It needs a library that the app has from somewhere else or in an older release, that nobody offers any more, or that would be one too many. Use what else there is |

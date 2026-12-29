@@ -16,7 +16,7 @@ const ASSETS = fileURLToPath(new URL("../../skills/nsh-app/assets/ui", import.me
 const rules = data("audit");
 const kit = { ...data("kit"), text: (name) => readFileSync(path.join(ASSETS, name), "utf8") };
 const { groups, kinds, foundations } = data("names");
-const scanner = createAstGrep({ directory: path.join(tmpdir(), "nsh-skills-test-tools"), pin: data("tools").scanner, log: { write: console.error } });
+const scanner = createAstGrep({ directory: path.join(tmpdir(), "nsh-skills-test-tools"), workDir: path.join(tmpdir(), "nsh-skills-test-tools"), pin: data("tools").scanner, log: { write: console.error } });
 const apps = createLocalApp();
 
 const library = (id, module, names, more = {}) => ({ id, module, rank: 2, own: false, asked: false, differs: false, components: names.map((name) => ({ name, specifier: module })), ...more });

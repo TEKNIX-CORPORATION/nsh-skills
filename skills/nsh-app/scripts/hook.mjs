@@ -27,7 +27,7 @@ async function given() {
 async function answer() {
   const input = await given();
   if (input === null) return null;
-  const { composeHook } = await import("./composition.mjs");
+  const { composeHook } = await import("./hook-composition.mjs");
   const { remind } = await import("./core/reminders.mjs");
   const deps = composeHook();
   return remind(deps, { id, input, root }).catch((error) => {

@@ -11,7 +11,7 @@ import { motionFindings } from "../../skills/nsh-app/scripts/core/motion.mjs";
 
 const data = (name) => JSON.parse(readFileSync(new URL(`../../skills/nsh-app/data/${name}.json`, import.meta.url), "utf8"));
 const rules = data("audit");
-const scanner = createAstGrep({ directory: path.join(tmpdir(), "nsh-skills-test-tools"), pin: data("tools").scanner, log: { write: console.error } });
+const scanner = createAstGrep({ directory: path.join(tmpdir(), "nsh-skills-test-tools"), workDir: path.join(tmpdir(), "nsh-skills-test-tools"), pin: data("tools").scanner, log: { write: console.error } });
 const OURS = ["raw_duration", "still_moves", "load_without_states", "too_wide"];
 const box = realpathSync(mkdtempSync(path.join(tmpdir(), "nsh motion ")));
 after(() => rmSync(box, { recursive: true, force: true }));

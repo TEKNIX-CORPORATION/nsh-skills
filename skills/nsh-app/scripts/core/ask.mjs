@@ -3,6 +3,7 @@
  * commands later. An answer belongs to the session that asked: two of them
  * must never work under the same turn.
  */
+import { insteadOf, mending } from "./editions.mjs";
 import { readRecord } from "./record.mjs";
 import { passOver } from "./reminders.mjs";
 import { heardLate, TURN_MS } from "./repair.mjs";
@@ -38,6 +39,12 @@ export async function repair(deps, { target, action, turn, force, job }) {
   if (!store.writable()) return { status: "failed", code: "state_unwritable" };
 
   const appKey = keyOf(app.root);
+  // It ends with the version of this skill that is at it.
+  const began = mending(deps, appKey);
+  const handed = await insteadOf(deps, began);
+  if (handed) return { handed };
+  // That one is gone. Where this version takes over from it, whoever asks hears of it.
+  let lost = {};
   // Told to whoever hears the answer, which may be a later command than this one.
   const written = await apps.written(app.root).catch(() => null);
   const name = `repair-${appKey}`;
@@ -63,6 +70,7 @@ export async function repair(deps, { target, action, turn, force, job }) {
   };
   const launch = (request) => {
     launches += 1;
+    if (began !== null && began !== deps.edition) lost = { note_lost: "other_version" };
     store.write(name, { ...request, at: clock.now() });
     child = processes.launch("repair", { job: request.job, force: false, app: appKey });
   };
@@ -86,7 +94,7 @@ export async function repair(deps, { target, action, turn, force, job }) {
     }
     // Given up on only once nobody can be at it any more.
     mine = job;
-    launch({ job, root: app.root, written, asked: { action, turn, force }, asker: self, told: false, taken: false });
+    launch({ job, root: app.root, edition: deps.edition, written, asked: { action, turn, force }, asker: self, told: false, taken: false });
     return null;
   };
 
@@ -111,7 +119,7 @@ export async function repair(deps, { target, action, turn, force, job }) {
           heardLate(store, appKey, result.saved_later ?? []);
         });
         if (request.written && became && SEEN_TO.includes(result.code)) await passOver(deps, app.root, request.written, became);
-        return result;
+        return { ...result, ...lost };
       }
       // It may have ended between the two looks, with its answer written.
       if (!working(request) && !answerTo(request)) {
@@ -126,5 +134,5 @@ export async function repair(deps, { target, action, turn, force, job }) {
     const request = store.read(name);
     if (request?.job === mine) store.write(name, { ...request, told: true });
   });
-  return { status: "degraded", code: "running", turn: mine };
+  return { status: "degraded", code: "running", turn: mine, ...lost };
 }

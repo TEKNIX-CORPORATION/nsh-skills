@@ -6,7 +6,7 @@ import { createWorld } from "../fakes/world.mjs";
 
 let jobs = 0;
 const nextJob = () => `job-${(jobs += 1)}`;
-const ensure = (world, options = {}) => ensureUpdated(world.deps, { job: nextJob(), force: false, ...options });
+const ensure = (world, options = {}) => ensureUpdated(world.deps, { job: nextJob(), force: false, until: world.clock.now() + 90_000, ...options });
 const upgrades = (world) => world.toolchain.calls.filter((call) => call.startsWith("upgrade")).length;
 
 test("second start on the same day skips, a new day does not", async () => {
@@ -33,7 +33,7 @@ test("a clock set back or a new time zone costs one run, never a loop", async ()
 
 test("a retry pause set by a clock that was ahead does not block for years", async () => {
   const world = createWorld({ now: "2036-01-01T10:00:00" });
-  world.toolchain.newest = null;
+  world.toolchain.published = null;
   world.toolchain.upgradeResult = { ok: false, code: "offline" };
   assert.equal((await ensure(world)).state, "failed");
   world.clock.set("2026-03-10T10:00:00");
@@ -61,8 +61,8 @@ test("ten sessions in the same second run one upgrade", async () => {
 test("a job that starts late sees that another one finished today", async () => {
   const world = createWorld();
   // Two sessions saw no stamp; one worker is done before the other gets the lock.
-  assert.equal((await runUpdate(world.deps, { job: "early", force: false, appKey: "a" })).code, "upgraded");
-  assert.equal((await runUpdate(world.as(200), { job: "late", force: false, appKey: "b" })).code, "already_done");
+  assert.equal((await runUpdate(world.deps, { job: "early", force: false })).code, "upgraded");
+  assert.equal((await runUpdate(world.as(200), { job: "late", force: false })).code, "already_done");
   assert.equal(upgrades(world), 1);
   assert.equal(world.deps.lock.holder(), null);
 });
@@ -110,11 +110,11 @@ test("two sessions that find the same dead holder cannot both succeed it", async
 test("a worker that lost its lock does not overwrite the new holder's result", async () => {
   const world = createWorld();
   world.toolchain.upgradeMs = 50 * 60 * 1000;
-  const slow = runUpdate(world.as(200), { job: "slow", force: false, appKey: "a" });
+  const slow = runUpdate(world.as(200), { job: "slow", force: false });
   await world.clock.sleep(46 * 60 * 1000);
   assert.equal(world.deps.lock.holder(), null);
   world.toolchain.upgradeMs = 10;
-  assert.equal((await runUpdate(world.deps, { job: "new", force: false, appKey: "a" })).code, "upgraded");
+  assert.equal((await runUpdate(world.deps, { job: "new", force: false })).code, "upgraded");
   const kept = JSON.stringify(readUpdate(world.store));
   assert.equal((await slow).code, "superseded");
   assert.equal(JSON.stringify(readUpdate(world.store)), kept);
@@ -122,7 +122,7 @@ test("a worker that lost its lock does not overwrite the new holder's result", a
 
 test("offline: work goes on, nothing is stamped, and it does not retry on every start", async () => {
   const world = createWorld();
-  world.toolchain.newest = null;
+  world.toolchain.published = null;
   world.toolchain.upgradeResult = { ok: false, code: "offline" };
   const first = await ensure(world);
   assert.deepEqual([first.state, first.code], ["failed", "offline"]);
@@ -130,7 +130,7 @@ test("offline: work goes on, nothing is stamped, and it does not retry on every 
   assert.equal((await ensure(world)).state, "postponed");
   assert.equal(upgrades(world), 1);
   await world.clock.sleep(11 * 60 * 1000);
-  world.toolchain.newest = { version: "0.11.1", build: "bbb" };
+  world.toolchain.published = { version: "0.11.1", build: "bbb" };
   world.toolchain.upgradeResult = { ok: true };
   assert.equal((await ensure(world)).state, "done");
 });
@@ -198,6 +198,31 @@ test("an upgrade waits for whoever is at work, in whichever app and however it w
   assert.deepEqual([after.state, "used_by" in after], ["done", false]);
 });
 
+test("a job that dies while another has just failed leaves nobody believing that theirs was lost", async () => {
+  const world = createWorld();
+  world.toolchain.published = null;
+  world.toolchain.upgradeResult = { ok: false, code: "offline" };
+  await ensure(world);
+  assert.ok(world.deps.lock.acquire("dies"));
+  const waits = ensure(world);
+  await Promise.resolve();
+  world.deps.lock.release("dies");
+  assert.equal((await waits).state, "postponed");
+});
+
+test("of two that began together, the second does not ask again when the first has just failed", async () => {
+  const world = createWorld();
+  world.toolchain.published = null;
+  world.toolchain.upgradeResult = { ok: false, code: "offline" };
+  assert.equal((await runUpdate(world.deps, { job: "one", force: false })).code, "offline");
+  const { sequence, retryAt } = readUpdate(world.store);
+  await world.clock.sleep(1000);
+  assert.equal((await runUpdate(world.deps, { job: "two", force: false })).code, "offline");
+  assert.deepEqual([upgrades(world), readUpdate(world.store).sequence, readUpdate(world.store).retryAt], [1, sequence, retryAt]);
+  await runUpdate(world.deps, { job: "three", force: true });
+  assert.equal(upgrades(world), 2);
+});
+
 test("a lease left by a killed session expires", async () => {
   const world = createWorld();
   world.deps.leases.hold("b", "one", "/work/b");
@@ -222,7 +247,7 @@ test("old copies go, but never one an app has fallen back to", async () => {
   world.store.write("app-done", { undo: { old: { id: "0.12.0-ccc" } } });
   const builds = ["bbb", "ccc", "ddd", "eee", "fff", "ggg"];
   for (const [index, build] of builds.entries()) {
-    world.toolchain.newest = { version: `0.1${index + 1}.0`, build };
+    world.toolchain.published = { version: `0.1${index + 1}.0`, build };
     await ensure(world, { force: true });
   }
   assert.deepEqual(readUpdate(world.store).kept.map((item) => item.id), ["0.15.0-fff", "0.14.0-eee", "0.12.0-ccc", "0.11.0-bbb", "0.10.1-aaa"]);
@@ -240,7 +265,7 @@ test("an installation the skill may not change is reported once a day and left a
 
 test("no toolchain: it is installed, and a machine without an installer says so", async () => {
   const world = createWorld({ toolchain: { missing: true } });
-  assert.deepEqual([(await ensure(world)).code, world.toolchain.calls], ["installed", ["install"]]);
+  assert.deepEqual([(await ensure(world)).code, world.toolchain.calls], ["installed", ["install 0.11.1"]]);
   const none = createWorld({ toolchain: { missing: true, can: { install: false } } });
   assert.equal((await ensure(none)).code, "no_installer");
 });
@@ -274,7 +299,7 @@ test("a worker that dies without a word is reported, not waited for", async () =
 
 test("the second app opened on the same day is still checked", async () => {
   const world = createWorld();
-  const ask = () => start(world.deps, { target: "/x", intent: "change", force: false, job: nextJob() });
+  const ask = () => start(world.deps, { target: "/x", intent: "change", force: false, job: nextJob(), until: world.clock.now() + 90_000 });
   assert.deepEqual((await ask()).steps, ["proceed"]);
   world.app = { kind: "app", root: "/work/app-b", range: ">=0.10, <0.11", rangeInvalid: false };
   const second = await ask();
@@ -285,7 +310,7 @@ test("the second app opened on the same day is still checked", async () => {
 test("a session starts the look for libraries after the update, and does not wait for it", async () => {
   const world = createWorld();
   world.index.add({ id: 7, name: "someone/kit" });
-  const ask = () => start({ ...world.deps }, { target: "/work/app-a", intent: "change", force: false, job: "s1" });
+  const ask = () => start({ ...world.deps }, { target: "/work/app-a", intent: "change", force: false, job: "s1", until: world.clock.now() + 90_000 });
   const first = await ask();
   assert.deepEqual(world.processes.kinds, ["update", "discovery"]);
   assert.deepEqual(first.libraries, { state: "started", code: null, news: [] });
@@ -298,10 +323,10 @@ test("a session starts the look for libraries after the update, and does not wai
 
 test("reading, and a machine without the toolchain, start no look for libraries", async () => {
   const world = createWorld();
-  const asked = await start(world.deps, { target: "/work/app-a", intent: "read", force: true, job: "s1" });
+  const asked = await start(world.deps, { target: "/work/app-a", intent: "read", force: true, job: "s1", until: world.clock.now() + 90_000 });
   assert.equal(asked.libraries.state, "skipped");
   const bare = createWorld({ toolchain: { missing: true, can: { install: false } } });
-  assert.equal((await start(bare.deps, { target: "/work/app-a", intent: "change", force: false, job: "s1" })).libraries.state, "skipped");
+  assert.equal((await start(bare.deps, { target: "/work/app-a", intent: "change", force: false, job: "s1", until: bare.clock.now() + 90_000 })).libraries.state, "skipped");
   assert.ok(![...world.processes.kinds, ...bare.processes.kinds].includes("discovery"));
 });
 
@@ -335,7 +360,7 @@ test("asked for an update, told that it takes longer, asked again: that one's en
   // One that failed is tried again when asked.
   const failed = createWorld();
   failed.toolchain.upgradeMs = 5 * 60_000;
-  failed.toolchain.newest = null;
+  failed.toolchain.published = null;
   failed.toolchain.upgradeResult = { ok: false, code: "offline" };
   assert.equal((await ensure(failed, { force: true })).state, "running");
   await failed.settle();
@@ -346,7 +371,7 @@ test("asked for an update, told that it takes longer, asked again: that one's en
   const again = createWorld();
   assert.equal((await ensure(again)).state, "done");
   again.toolchain.upgradeMs = 5 * 60_000;
-  again.toolchain.newest = null;
+  again.toolchain.published = null;
   again.toolchain.upgradeResult = { ok: false, code: "offline" };
   assert.equal((await ensure(again, { force: true })).state, "running");
   await again.settle();
@@ -357,7 +382,7 @@ test("asked for an update, told that it takes longer, asked again: that one's en
 test("an update that was asked for and whose end nobody heard is told of once more, and not made again", async () => {
   const world = createWorld();
   const cut = { ...world.deps, whenTold: () => {} };
-  const ask = (deps) => ensureUpdated(deps, { job: nextJob(), force: true });
+  const ask = (deps) => ensureUpdated(deps, { job: nextJob(), force: true, until: world.clock.now() + 90_000 });
   assert.equal((await ask(cut)).state, "done");
   for (const deps of [cut, world.deps]) {
     const { state, from, to } = await ask(deps);

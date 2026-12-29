@@ -6,6 +6,8 @@
  *   node tools/ship-catalog.mjs <types of the native library>.d.ts <its version>
  */
 import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { examine } from "../skills/nsh-app/scripts/core/discovery.mjs";
 import { locateToolchain } from "../skills/nsh-app/scripts/core/update.mjs";
 import { compose } from "../skills/nsh-app/scripts/composition.mjs";
@@ -17,7 +19,7 @@ if (!types || !/^\d+\.\d+\.\d+$/.test(version ?? "")) {
   process.exit(1);
 }
 
-const composed = compose();
+const composed = compose({ home: path.dirname(path.dirname(fileURLToPath(target))) });
 const deps = { ...composed, ...composed.discovery() };
 const { info } = await locateToolchain(deps.toolchains);
 const libraries = [];

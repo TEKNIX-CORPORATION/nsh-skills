@@ -2,6 +2,9 @@ import { buildId, satisfies } from "./version.mjs";
 
 export const INTENTS = ["read", "change", "create", "update"];
 
+/** The question at the end of the work, by how the app's reminder is. */
+const QUESTIONS = { missing: "offer_reminders", old: "renew_reminders" };
+
 /** Whether the daily update may run before this piece of work. */
 export function mayUpdate({ intent, app, record }) {
   if (intent === "read") return false;
@@ -37,7 +40,7 @@ export function decide(facts) {
   if (app.kind === "broken" || app.rangeInvalid) return { steps: [...steps, "fix_manifest", "proceed"], path };
 
   // A question for the end, and only where nothing else has to be settled first.
-  const work = facts.offer ? ["proceed", "offer_reminders"] : ["proceed"];
+  const work = facts.offer ? ["proceed", QUESTIONS[facts.offer]] : ["proceed"];
   if (app.kind === "app") {
     if (facts.usable && holds(record?.fallback, facts)) return { steps: [...steps, "use_fallback", ...work], path: record.fallback.path };
     if (holds(record?.unfit, facts)) return { steps: [...steps, "report_unfit", ...work], path };

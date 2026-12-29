@@ -1,0 +1,12 @@
+{
+  "version": "1.0.0",
+  "installed": "1.0.0",
+  "tried": "0.11.1",
+  "source": "louishihi/nsh-skills",
+  "reinstall": "npx -y skills add louishihi/nsh-skills -g -y",
+  "root": "5vCPuol4FuYZSRwoNdutUmcLgw4daoLR3OAvkChQTSU=",
+  "grant": {
+    "text": "{\"serial\":1,\"keys\":[\"vbBqBrzaoEAE3qJBBOJsbniI1rk3haS0nHV3qRRs6Lw=\"]}",
+    "signature": "vTkwjdRve0oFRJfQP8eDOUw2ZbxYKGljpjRfLHWqh0H+4WM3BAgZ/j3u+/JP3fvXWzOR81q3DC53OAaTHCM2BQ=="
+  }
+}

@@ -24,7 +24,7 @@ test("the known mistakes are found, and nothing else is", { skip: !toolchain }, 
     cpSync(fileURLToPath(new URL("./app", import.meta.url)), root, { recursive: true });
     const said = [];
     const log = { write: (topic, text) => said.push(`${topic}: ${text}`) };
-    const deps = { apps: createLocalApp(), scanner: createAstGrep({ directory: process.env.NSH_FIT_TOOLS ?? path.join(box, "tools"), pin: data("tools").scanner, log }), fit: createLocalFit({ log }), sizing: data("platforms"), auditRules: data("audit") };
+    const deps = { apps: createLocalApp(), scanner: createAstGrep({ directory: process.env.NSH_FIT_TOOLS ?? path.join(box, "tools"), workDir: path.join(box, "work"), pin: data("tools").scanner, log }), fit: createLocalFit({ log }), sizing: data("platforms"), auditRules: data("audit") };
     const { ran, code, findings, seen } = await fitStep(deps, { path: toolchain, root, job: "real-run", untouched: canConfine() });
     assert.deepEqual([ran, code], [true, null], said.join("\n"));
     const places = findings.map(({ rule, text }) => `${rule} ${/ in (?:[\w-]+ > )?([\w-]+) /.exec(text)?.[1]}`).sort();

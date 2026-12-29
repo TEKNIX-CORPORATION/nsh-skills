@@ -274,13 +274,20 @@ test("a pinned program: checked against its checksum, fetched once, never half t
   assert.deepEqual(await make(new Error("no network")).provide(), { ok: false, code: "offline" });
   assert.deepEqual(await make({ ok: false }).provide(), { ok: false, code: "failed" });
   assert.deepEqual(await make({ ok: true, arrayBuffer: async () => Buffer.concat([bytes, Buffer.from("x")]) }).provide(), { ok: false, code: "bad_checksum" });
-  assert.equal(existsSync(directory), false, "nothing is kept of a bad download");
+  assert.deepEqual(readdirSync(directory), [], "nothing is kept of a bad download");
   assert.deepEqual(await make(good, { ...pin, builds: {} }).provide(), { ok: false, code: "unsupported" });
   const { program } = await make(good).provide();
   assert.equal(readFileSync(program, "utf8"), body.toString());
   assert.equal(asked.at(-1), "https://registry.npmjs.org/@acme/tool/-/tool-1.0.0.tgz");
   const before = asked.length;
   assert.equal((await make(new Error("no network")).provide()).ok, true);
+  assert.equal(asked.length, before);
+
+  if (process.platform === "win32" || process.getuid?.() === 0) return;
+  const locked = path.join(box, "locked");
+  mkdirSync(locked, { mode: 0o500 });
+  const kept = pinnedProgram({ directory: path.join(locked, "tools"), name: "tool", pin, request: answers(new Error("no network")) });
+  assert.deepEqual(await kept.provide(), { ok: false, code: "denied" }, "an agent's sandbox may keep a command from there, and from the network");
   assert.equal(asked.length, before);
 });
 

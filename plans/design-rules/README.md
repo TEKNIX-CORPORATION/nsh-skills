@@ -28,7 +28,7 @@ Trạng thái: xong bước 1–5 và review cả nhánh, 29/12/2026.
 
 **Chốt A + B.** A bắt lỗi thật, B chỉ ra chỗ mà chạy không thấy. C và D không chạy được trên NSH; E chỉ thêm chữ.
 
-**Đã thử A trên bản sao của `desktop-app`** (39 test, 8 cỡ, 312 lượt mở): một tiến trình `nsh test`, 32 giây, 12 giây CPU, 550 MB. 137 nghìn phần tử, 28 nhóm lệch, chỉ một loại báo nhầm (lớp phủ của dialog, tự nó là gốc). Bắt lỗi thật: ở 787×520 bộ lọc Nhật ký trôi 71 pt ra ngoài cửa sổ dù chữ 100%; tên app dài hơn thanh bên 61 pt ở chữ 150%; hàng nút dài hơn card 63 pt ở cửa sổ nhỏ nhất. Test chép vào `<app>/.nsh/fit/` với import viết lại chạy được, nên không phải chép repo và dùng lại phần Rust đã build.
+**Đã thử A trên bản sao của một app desktop thật** (39 test, 8 cỡ, 312 lượt mở): một tiến trình `nsh test`, 32 giây, 12 giây CPU, 550 MB. 137 nghìn phần tử, 28 nhóm lệch, chỉ một loại báo nhầm (lớp phủ của dialog, tự nó là gốc). Bắt lỗi thật: ở 787×520 bộ lọc Nhật ký trôi 71 pt ra ngoài cửa sổ dù chữ 100%; tên app dài hơn thanh bên 61 pt ở chữ 150%; hàng nút dài hơn card 63 pt ở cửa sổ nhỏ nhất. Test chép vào `<app>/.nsh/fit/` với import viết lại chạy được, nên không phải chép repo và dùng lại phần Rust đã build.
 
 **Chạy phép đo ở đâu** (review P1):
 
@@ -106,7 +106,7 @@ Khoá để so trước / sau: luật, đường `testID` từ gốc tới phầ
 
 **Bề mặt rủi ro:** chạy code của app: chỉ chạy đúng những test mà `verify` vẫn chạy, không tự mở app ngoài test; mạng thật không bao giờ được dùng, kể cả khi test ghi `network: "live"`. Ghi vào app: chỉ trong `.nsh/`, `.nsh/fit` là link thì từ chối. Lệnh chỉ xem thì hệ điều hành chặn mọi chỗ ghi khác. Chữ trong test có thể là dữ liệu cá nhân: câu trả lời chỉ mang `testID` và tối đa 40 ký tự chữ. Đọc nhầm module khác: không, chỉ file dưới gốc app.
 
-**Xong khi:** `node --test tests/core/fit.test.mjs tests/adapters/fit.test.mjs` xanh, trong đó một app mẫu cố định có đủ lỗi và đủ thứ hay bị báo nhầm, chạy bằng `nsh` thật khi máy có; chạy trên bản sao `desktop-app` thì bộ lọc Nhật ký, tên app ở thanh bên và hàng nút của card trạng thái đều được nêu, dialog thì không.
+**Xong khi:** `node --test tests/core/fit.test.mjs tests/adapters/fit.test.mjs` xanh, trong đó một app mẫu cố định có đủ lỗi và đủ thứ hay bị báo nhầm, chạy bằng `nsh` thật khi máy có; chạy trên bản sao của app đó thì bộ lọc Nhật ký, tên app ở thanh bên và hàng nút của card trạng thái đều được nêu, dialog thì không.
 
 ### Bước 3. Sáu luật tĩnh trong `audit` (em làm)
 
@@ -114,7 +114,7 @@ Khoá để so trước / sau: luật, đường `testID` từ gốc tới phầ
 
 **Bề mặt rủi ro:** đọc theme: dùng chung một chỗ đọc với phần có sẵn; đường dẫn do chính manifest của app ghi và NSH cũng đọc, nên không chặn `..`. Biểu thức chính quy trên chuỗi dài: không lồng lặp. Dữ liệu cá nhân: không.
 
-**Xong khi:** `node --test tests/adapters/audit.test.mjs tests/core/*.test.mjs` xanh; chạy trên bản sao `desktop-app`, em đọc từng chỗ báo, báo nhầm dưới một phần mười.
+**Xong khi:** `node --test tests/adapters/audit.test.mjs tests/core/*.test.mjs` xanh; chạy trên bản sao của app đó, em đọc từng chỗ báo, báo nhầm dưới một phần mười.
 
 ### Bước 4. Khối dùng chung trong kit (giao `agy`, chạy song song với bước 2, 3)
 
@@ -142,7 +142,7 @@ Khoá để so trước / sau: luật, đường `testID` từ gốc tới phầ
 
 ### Bước 6. Thử thật, review, gộp, cài, lint
 
-Agent thật dựng một màn từ skill trong bản sao; `gpt-6.2-sol` review cả nhánh; gộp vào `main`; cài lên máy anh; lint `desktop-app` (chỉ xem).
+Agent thật dựng một màn từ skill trong bản sao; `gpt-6.2-sol` review cả nhánh; gộp vào `main`; cài lên máy anh; lint app đó (chỉ xem).
 
 ## 6. Review plan
 

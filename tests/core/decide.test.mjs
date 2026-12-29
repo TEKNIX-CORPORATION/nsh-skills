@@ -4,7 +4,7 @@ import { start } from "../../skills/nsh-app/scripts/core/start.mjs";
 import { verify } from "../../skills/nsh-app/scripts/core/verify.mjs";
 import { createWorld } from "../fakes/world.mjs";
 
-const ask = (world, intent, extra = {}) => start(world.deps, { target: "/x", intent, force: false, job: `j${Math.random()}`, ...extra });
+const ask = (world, intent, extra = {}) => start(world.deps, { target: "/x", intent, force: false, job: `j${Math.random()}`, until: world.clock.now() + 90_000, ...extra });
 const OLD = { kind: "app", root: "/work/app-a", range: ">=0.9, <0.10", rangeInvalid: false };
 const NO_APP = { kind: "none", root: null, range: null, rangeInvalid: false };
 
@@ -22,6 +22,22 @@ test("everything due at once: the unfinished repair comes first, with its own to
   assert.equal(result.toolchain.path, "/kept/old/bin/tool");
   assert.equal(result.toolchain.version, "0.10.1");
   assert.deepEqual(world.toolchain.calls, []);
+});
+
+test("a build that lies where none are kept is neither tried nor named, whoever wrote it down", async () => {
+  for (const path of ["/tmp/anybody/bin/tool", "/state/records/tool", "", 7, null]) {
+    const kept = createWorld();
+    kept.app = { ...OLD };
+    await ask(kept, "change");
+    kept.store.write("app-workappa", { fallback: { path, id: "0.9.0-old", version: "0.9.0", failedOn: "0.11.1-bbb", pins: "p1", day: kept.clock.day() } });
+    const served = await ask(kept, "change");
+    assert.deepEqual([served.toolchain.path, served.toolchain.version, kept.toolchain.tried], ["/opt/tool/bin/tool", "0.11.1", []], String(path));
+
+    const mended = troubled();
+    mended.store.write("app-workappa", { repair: { state: "staged", path } });
+    const resumed = await ask(mended, "change");
+    assert.deepEqual([resumed.steps, resumed.toolchain.path, mended.toolchain.tried], [["resume_repair", "proceed"], "/opt/tool/bin/tool", []], String(path));
+  }
 });
 
 test("asked only to update, a broken app with an unfinished repair is left alone and the reason is told", async () => {
@@ -175,7 +191,7 @@ test("a fallback is reused, until the toolchain, the app or the day changes", as
   world.toolchain.runs = async () => false;
   assert.deepEqual((await ask(world, "change")).steps, ["repair", "proceed"]);
   world.toolchain.runs = async () => true;
-  world.toolchain.newest = { version: "0.11.2", build: "ccc" };
+  world.toolchain.published = { version: "0.11.2", build: "ccc" };
   assert.deepEqual((await ask(world, "change", { force: true })).steps, ["repair", "proceed"]);
   world.store.write("app-workappa", { fallback: { ...fallback, failedOn: "0.11.2-ccc" } });
   assert.deepEqual((await ask(world, "change")).steps, ["use_fallback", "proceed"]);

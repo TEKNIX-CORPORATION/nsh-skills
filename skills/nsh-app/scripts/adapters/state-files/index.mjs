@@ -1,8 +1,10 @@
-import { closeSync, fsyncSync, linkSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { closeSync, constants, fstatSync, fsyncSync, linkSync, lstatSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { flushDirectory, makeDirectory } from "../../lib/disk.mjs";
 
-let counter = 0;
+/** Opening a pipe that nobody writes to waits for good, and no timer runs meanwhile. Windows has no such files. */
+const READ = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0);
 
 /** One JSON file per name. A reader sees the old file or the new one, never half of one. */
 export function createStateFiles(directory) {
@@ -13,9 +15,10 @@ export function createStateFiles(directory) {
   const draftOf = (value) => {
     const text = JSON.stringify(value);
     makeDirectory(directory, { mode: 0o700 });
-    counter += 1;
-    const draft = path.join(directory, `.${process.pid}-${counter}.tmp`);
-    const handle = openSync(draft, "w", 0o600);
+    // A link in its place, or in that of a draft, would lead into somebody else's files.
+    if (lstatSync(directory).isSymbolicLink()) throw new Error("not a folder of our own");
+    const draft = path.join(directory, `.${randomUUID()}.tmp`);
+    const handle = openSync(draft, "wx", 0o600);
     try {
       writeFileSync(handle, text);
       // What stands here decides how an interrupted repair goes on, so it must not be lost with the power.
@@ -36,10 +39,14 @@ export function createStateFiles(directory) {
       }
     },
     read(name) {
+      let handle = null;
       try {
-        return JSON.parse(readFileSync(fileOf(name), "utf8"));
+        handle = openSync(fileOf(name), READ);
+        return fstatSync(handle).isFile() ? JSON.parse(readFileSync(handle, "utf8")) : null;
       } catch {
         return null;
+      } finally {
+        if (handle !== null) closeSync(handle);
       }
     },
     write(name, value) {

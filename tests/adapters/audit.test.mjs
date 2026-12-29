@@ -18,8 +18,8 @@ const KIT = fileURLToPath(new URL("../../skills/nsh-app/assets/ui", import.meta.
 const rules = data("audit");
 const directory = path.join(tmpdir(), "nsh-skills-test-tools");
 const log = { write: console.error };
-const scanner = createAstGrep({ directory, pin: data("tools").scanner, log });
-const repeats = createJscpd({ directory, pin: data("tools").repeats, log });
+const scanner = createAstGrep({ directory, workDir: directory, pin: data("tools").scanner, log });
+const repeats = createJscpd({ directory, workDir: directory, pin: data("tools").repeats, log });
 const apps = createLocalApp();
 
 const HOME = "src/screens/home/Home.tsx";

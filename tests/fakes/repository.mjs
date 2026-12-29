@@ -180,6 +180,8 @@ export function createRepairWorld({ inTop = "", files = {}, kept = [OLD], lock }
   world.fine = { check: { ran: true, code: null, findings: [] }, test: passes(["adds"]), build: { ran: true, code: null, findings: [] } };
   world.passes = passes;
   world.ran = [];
+  /** Every toolchain that anything of the app was given to. */
+  world.programs = new Set();
   world.relock = async () => ({ ok: true });
   world.during = async () => {};
   /** The new toolchain has no pick(). */
@@ -226,12 +228,13 @@ export function createRepairWorld({ inTop = "", files = {}, kept = [OLD], lock }
     steps: () => ["check", "test", "build"],
     async run(path, root, step, { protect } = {}) {
       const isNew = path !== OLD.path;
+      world.programs.add(path);
       world.ran.push([step, isNew ? "new" : "old", root === "/repo" || !root.startsWith("/copies/") ? "live" : "copy", protect ?? null]);
       await clock.sleep(500);
       await world.during({ step, isNew, root });
       return world.judge({ step, isNew, root, text: (name) => reader(root)(name) ?? "" });
     },
-    relock: async (path, root, options) => world.relock({ path, root, options, set: (packages) => space.tree(root).set(own("nsh.lock"), { text: JSON.stringify({ packages }), mode: 0o644 }) }),
+    relock: async (path, root, options) => world.programs.add(path) && world.relock({ path, root, options, set: (packages) => space.tree(root).set(own("nsh.lock"), { text: JSON.stringify({ packages }), mode: 0o644 }) }),
   };
   world.releases = { ok: true, value: [{ version: "0.12.0", text: "later" }, { version: "0.11.0", text: "pick is openFolder" }, { version: "0.10.0", text: "earlier" }] };
   world.published = ["tool-extra"];

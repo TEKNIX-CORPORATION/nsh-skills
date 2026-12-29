@@ -71,7 +71,7 @@ const PAIRS = {
   "the real ones": () => ({
     index: createGithub({ request: served }),
     boxes: createLocalBox({ directory: path.join(box, "work") }),
-    scanner: createAstGrep({ directory, pin: tools.scanner, log }),
+    scanner: createAstGrep({ directory, workDir: directory, pin: tools.scanner, log }),
     probe: createLocalProbe({ directory: path.join(box, "probe"), log }),
   }),
 };
@@ -123,7 +123,7 @@ for (const [which, make] of Object.entries(PAIRS)) {
   });
 }
 
-for (const [which, make] of [["the fake", () => createFakeChecks(createFakeClock()).ports], ["the real ones", () => ({ scanner: createAstGrep({ directory, pin: tools.scanner, log }), repeats: createJscpd({ directory, pin: tools.repeats, log }) })]]) {
+for (const [which, make] of [["the fake", () => createFakeChecks(createFakeClock()).ports], ["the real ones", () => ({ scanner: createAstGrep({ directory, workDir: directory, pin: tools.scanner, log }), repeats: createJscpd({ directory, workDir: directory, pin: tools.repeats, log }) })]]) {
   test(`contract of reading the user's own app: ${which}`, async (t) => {
     const { scanner, repeats } = make();
     assert.deepEqual([typeof scanner.capabilities().look, typeof repeats.capabilities().repeats], ["boolean", "boolean"]);
@@ -168,6 +168,15 @@ for (const [which, make] of Object.entries(SHELVES)) {
     await shelf.used("2.0.0-b", Date.parse("2026-02-01"));
     await shelf.clear(Date.parse("2026-01-15"));
     assert.deepEqual([await shelf.look("1.0.0-a"), (await shelf.look("2.0.0-b"))?.names], [null, Object.keys(GUIDES)]);
+    // What is not proved stays out, and is proved before anybody can find it.
+    const seen = [];
+    const proof = (says) => async (place) => {
+      seen.push([path.isAbsolute(place("tool/SKILL.md")), (await shelf.list()).includes("3.0.0"), which === "the fake" || readFileSync(place("tool/SKILL.md"), "utf8") === GUIDES["tool/SKILL.md"]]);
+      return says;
+    };
+    assert.deepEqual([await shelf.put("3.0.0", files, { proof: proof(false) }), (await shelf.list()).includes("3.0.0")], [{ ok: false, code: "does_not_run" }, false]);
+    assert.deepEqual([await shelf.put("3.0.0", files, { proof: proof(true) }), (await shelf.look("3.0.0"))?.names], [{ ok: true }, Object.keys(GUIDES)]);
+    assert.deepEqual(seen, [[true, false, true], [true, false, true]]);
     // One is taken away by its whole name.
     await shelf.put("2.0.0-bc", files);
     await shelf.drop("2.0.0-b");

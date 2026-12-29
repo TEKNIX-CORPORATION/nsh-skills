@@ -357,7 +357,7 @@ test("another toolchain makes the note useless, and says so", async () => {
   const world = createWorld();
   world.checks.results.check = says(problem("old one"));
   await ask(world, "before");
-  world.toolchain.current = { ...world.toolchain.current, ...world.toolchain.newest };
+  world.toolchain.current = { ...world.toolchain.current, ...world.toolchain.published };
   world.fingerprint = "f2";
   const { compared, code, uncompared, new: list } = await ask(world, "after");
   assert.deepEqual([compared, code, list.length], [false, "new_problems", 1]);
@@ -523,7 +523,7 @@ test("a lease that ran out is known for a day, whoever else begins something mea
 test("checks wait for a running update, and an update waits for the checks", async () => {
   const world = createWorld();
   world.toolchain.upgradeMs = 5000;
-  const update = start(world.deps, { target: ".", intent: "update", force: true, job: "u1" });
+  const update = start(world.deps, { target: ".", intent: "update", force: true, job: "u1", until: world.clock.now() + 90_000 });
   await world.clock.sleep(1000);
   const checked = ask(world, "before", { as: world.as(200) });
   assert.equal((await update).update.code, "upgraded");
@@ -534,23 +534,23 @@ test("checks wait for a running update, and an update waits for the checks", asy
   again.checks.ms = 20_000;
   const checking = ask(again, "before", { as: again.as(200) });
   await again.clock.sleep(5000);
-  const { update: postponed } = await start(again.deps, { target: ".", intent: "change", force: true, job: "u2" });
+  const { update: postponed } = await start(again.deps, { target: ".", intent: "change", force: true, job: "u2", until: again.clock.now() + 90_000 });
   assert.deepEqual([postponed.state, postponed.code], ["postponed", "in_use"], "also when asked for from the same app");
   assert.deepEqual(again.toolchain.calls, []);
   const { code, lease } = await checking;
   assert.equal(code, "noted");
-  const editing = await start(again.deps, { target: ".", intent: "update", force: true, job: "u3" });
+  const editing = await start(again.deps, { target: ".", intent: "update", force: true, job: "u3", until: again.clock.now() + 90_000 });
   assert.deepEqual([editing.update.code, again.toolchain.calls], ["in_use", []], "and while the edit they were noted for goes on, also for the same app");
   again.fingerprint = "f2";
   assert.equal((await ask(again, "after", { as: again.as(200), lease })).code, "clean");
-  assert.equal((await start(again.deps, { target: ".", intent: "update", force: true, job: "u4" })).update.code, "upgraded");
+  assert.equal((await start(again.deps, { target: ".", intent: "update", force: true, job: "u4", until: again.clock.now() + 90_000 })).update.code, "upgraded");
 });
 
 test("an update that slips in before the checks begin is noticed", async () => {
   const world = createWorld();
   const { launch } = world.processes;
   world.processes.launch = function (kind, options) {
-    if (kind === "verify") world.toolchain.current = { ...world.toolchain.current, ...world.toolchain.newest };
+    if (kind === "verify") world.toolchain.current = { ...world.toolchain.current, ...world.toolchain.published };
     return launch.call(this, kind, options);
   };
   assert.equal((await ask(world, "before")).code, "toolchain_changed");

@@ -86,8 +86,9 @@ export function createFakeShelf(clock) {
       const set = shelf.sets.get(id);
       return set && !set.spoiled ? { names: [...set.files.keys()].sort(), place: (name) => `/state/guides/${id}/${name}` } : null;
     },
-    async put(id, files) {
+    async put(id, files, { proof } = {}) {
       if (shelf.putCode) return { ok: false, code: shelf.putCode };
+      if (proof && !(await proof((name) => `/state/guides/.new-${id}/${name}`))) return { ok: false, code: "does_not_run" };
       if (!(await shelf.look(id))) shelf.sets.set(id, { files, at: clock.now() });
       return { ok: true };
     },

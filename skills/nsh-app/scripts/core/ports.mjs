@@ -20,11 +20,13 @@
  * @property {string} id
  * @property {() => ToolchainCapabilities} capabilities
  * @property {() => Promise<ToolchainInfo | null>} locate  null when this kind of installation is not on the machine
- * @property {(options?: { onChild?: (pid: number) => void }) => Promise<Outcome>} install
+ * @property {(options?: { within?: number }) => Promise<Outcome & { value?: string }>} newest  the number of the newest release this kind of installation can be brought to
+ * @property {(options?: { version?: string, onChild?: (pid: number) => void }) => Promise<Outcome>} install  the newest, or the one of this number
  * @property {(options: { channel: string, onChild: (pid: number) => void }) => Promise<Outcome>} upgrade
  * @property {(names: string[], options?: { onChild?: (pid: number) => void }) => Promise<Outcome>} restoreComponents
  * @property {(info: ToolchainInfo, name: string) => Promise<Outcome & { path?: string }>} keep  a runnable copy of the whole installation
  * @property {(name: string) => Promise<void>} discard  drops a kept copy
+ * @property {(path: string) => boolean} keeps              whether this is the executable of a kept copy, where those are kept and nowhere else
  * @property {(path: string) => Promise<boolean>} runs   whether this executable starts
  *
  * @typedef {object} AppInfo
@@ -96,7 +98,7 @@
  *
  * @typedef {object} Clock
  * @property {() => number} now
- * @property {() => string} day   the user's calendar day, YYYY-MM-DD
+ * @property {(at?: number) => string} day   the user's calendar day, now or at that moment, YYYY-MM-DD
  * @property {(ms: number) => Promise<void>} sleep
  *
  * @typedef {{ write: (topic: string, text: string) => void, path: () => string | null }} Log
@@ -120,14 +122,23 @@
  * @typedef {object} Boxes                        unknown sources, laid out for reading
  * @property {(snapshot: unknown) => Promise<Result<{ root: string, names: string[], digest: (name: string) => string, close: () => void }>>} open
  *
- * @typedef {object} Shelf                        sets of files that are never changed: what the toolchain's maker tells agents, one for each build, what the person's own apps have written, and versions of this skill that work was begun with
+ * @typedef {object} Shelf                        sets of files that are never changed: what the toolchain's maker tells agents, one for each build, what the person's own apps have written, and versions of this skill
  * @property {(id: string) => Promise<{ names: string[], place: (name: string) => string } | null>} look  only a set of which every file is as it was put there, with none missing and none added
- * @property {(id: string, files: Map<string, Uint8Array>) => Promise<{ ok: true } | { ok: false, code: string }>} put  all of it or nothing; no set that is there is touched, and one that is whole is enough
+ * @property {(id: string, files: Map<string, Uint8Array>, options?: { proof?: (place: (name: string) => string) => Promise<boolean> }) => Promise<{ ok: true } | { ok: false, code: string }>} put  all of it or nothing: where `proof` is not given while all of it lies there and nobody can find it yet, nothing, and `does_not_run`; no set that is there is touched, and one that is whole is enough
  * @property {(id: string) => Promise<Map<string, Uint8Array> | null>} read  the files of a set that `look` knows, each as it was put there
  * @property {() => Promise<string[]>} list                 every set there is, whole or not
  * @property {(id: string) => Promise<void>} drop          takes this one away, and nothing that is not its own
  * @property {(id: string, at: number) => Promise<void>} used  says when somebody was last sent to it
  * @property {(before: number) => Promise<void>} clear  takes away what was last put there or used before then, and nothing that is not its own
+ *
+ * @typedef {object} Releases                     versions of this skill as somebody has published them; nothing in them has been looked at
+ * @property {(options?: { within?: number }) => Promise<Result<string>>} newest  its number. `unmatched` where it has none, `incomplete` where nothing is published yet
+ * @property {(version: string, options?: { within?: number }) => Promise<Result<Map<string, Uint8Array>>>} fetch  its files; `incomplete` where there is a number and no files yet
+ *
+ * @typedef {object} Editions                     versions of this skill as programs
+ * @property {(file: string) => Promise<Run | null>} load  what `file` offers; null when it does not load
+ * @property {(file: string) => Promise<boolean>} works   whether it answers a first command, tried where it can neither keep this command waiting nor end it
+ * @typedef {(request: { v: 1, words: string[], home: string, until: number | null, skill: object, open: (name: string) => Promise<((words: string[]) => Promise<object>) | null> }) => Promise<{ answer: object, told: (() => void)[], keep: string[] }>} Run  what every version offers, for good
  *
  * @typedef {object} SourceScan
  * @property {() => { scan: boolean, look: boolean }} capabilities

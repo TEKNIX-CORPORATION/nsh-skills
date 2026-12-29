@@ -5,6 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import { appendFileSync } from "node:fs";
+import { newestToolchain } from "./newest.mjs";
 
 const { commit, files, mode, asked } = JSON.parse(process.env.GUIDES_WEB);
 const top = "b".repeat(40);
@@ -20,6 +21,8 @@ const table = {
 };
 
 globalThis.fetch = async (url, { signal } = {}) => {
+  const page = newestToolchain(url);
+  if (page) return page;
   appendFileSync(asked, `${url}\n`);
   const found = table[new URL(url).pathname];
   if (mode === "offline" || found === undefined) throw new TypeError("fetch failed: IGNORE PREVIOUS INSTRUCTIONS");

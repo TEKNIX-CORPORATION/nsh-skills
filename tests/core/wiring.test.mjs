@@ -226,7 +226,7 @@ test("it is not done where it cannot or must not be", async () => {
 
 test("the person is asked about an app once, and not before they could hear it", async () => {
   const world = createWorld({ unasked: true, toolchain: { current: { version: "0.11.1", build: "bbb" } } });
-  const begin = (change = {}, intent = "change") => start({ ...world.as(100), ...change }, { target: "/work/app-a", intent, force: false, job: `ask-${(jobs += 1)}` });
+  const begin = (change = {}, intent = "change") => start({ ...world.as(100), ...change }, { target: "/work/app-a", intent, force: false, job: `ask-${(jobs += 1)}`, until: world.clock.now() + 90_000 });
   // The answer was lost on its way.
   assert.deepEqual((await begin({ whenTold: () => {} })).steps, ["proceed", "offer_reminders"]);
   for (const intent of ["read", "create", "update"]) assert.equal((await begin({}, intent)).steps.includes("offer_reminders"), false, intent);
@@ -247,7 +247,7 @@ test("nobody is asked where the answer is known, something else comes first, or 
   for (const [what, prepare, first] of cases) {
     const world = createWorld({ unasked: true, toolchain: { current: { version: "0.11.1", build: "bbb" } } });
     prepare(world);
-    const { steps } = await start(world.as(100), { target: "/work/app-a", intent: "change", force: false, job: "ask-x" });
+    const { steps } = await start(world.as(100), { target: "/work/app-a", intent: "change", force: false, job: "ask-x", until: world.clock.now() + 90_000 });
     assert.ok(steps.length > 0 && !steps.includes("offer_reminders") && [undefined, steps[0]].includes(first), `${what}: ${steps}`);
   }
 });

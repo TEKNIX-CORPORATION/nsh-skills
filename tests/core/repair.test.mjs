@@ -10,7 +10,7 @@ import { createRepairWorld } from "../fakes/repository.mjs";
 const HOUR = 60 * 60 * 1000;
 const snapshot = (world) => JSON.stringify([...world.space.files]);
 const rules = (result) => result.problems.map((item) => `${item.rule} ${item.file}`);
-const steps = async (world) => (await start(world.deps, { target: "/x", intent: "change", force: false, job: `s${Math.random()}` })).steps;
+const steps = async (world) => (await start(world.deps, { target: "/x", intent: "change", force: false, job: `s${Math.random()}`, until: world.clock.now() + 90_000 })).steps;
 const fix = (world, work) => world.edit(work, "App.tsx", "openFolder()");
 const wait = (world, ms) => world.clock.sleep(ms);
 
@@ -474,6 +474,33 @@ test("undone with no older build at hand: said, and not repaired again right awa
   assert.equal((await world.repair()).code, "repaired");
   assert.equal((await world.repair({ action: "undo" })).code, "undone");
   assert.deepEqual(await steps(world), ["report_unfit", "proceed"]);
+});
+
+const ANYBODYS = "/tmp/anybody/bin/tool";
+
+test("an older build that lies where none are kept is none: nothing is run with it, at the start, in a later round or after an undo", async () => {
+  const listed = createRepairWorld({ kept: [{ id: "0.10.1-aaa", path: ANYBODYS, version: "0.10.1", build: "aaa", channel: "stable" }, { id: "0.10.0-ccc", version: "0.10.0" }], files: { "App.tsx": "fine()" } });
+  const alone = await listed.repair();
+  assert.deepEqual([alone.code, alone.compared], ["repaired", false]);
+  assert.deepEqual([[...listed.programs], listed.toolchain.tried.includes(ANYBODYS)], [[listed.NEW], false]);
+
+  const swapped = createRepairWorld();
+  const first = await swapped.repair();
+  assert.equal(first.code, "edit");
+  const known = swapped.record();
+  swapped.store.write("app-workappa", { ...known, repair: { ...known.repair, old: { ...known.repair.old, path: ANYBODYS } } });
+  swapped.programs.clear();
+  fix(swapped, first.work);
+  assert.equal((await swapped.repair({ turn: first.turn })).code, "repaired");
+  assert.deepEqual([[...swapped.programs], swapped.toolchain.tried.includes(ANYBODYS)], [[swapped.NEW], false]);
+
+  const back = createRepairWorld();
+  assert.equal((await repairedOnce(back)).code, "repaired");
+  const after = back.record();
+  back.store.write("app-workappa", { ...after, undo: { ...after.undo, old: { ...after.undo.old, path: ANYBODYS } } });
+  const undone = await back.repair({ action: "undo" });
+  assert.deepEqual([undone.code, undone.toolchain.path], ["undone", back.NEW]);
+  assert.deepEqual([JSON.stringify(back.record()).includes(ANYBODYS), back.toolchain.tried.includes(ANYBODYS)], [false, false]);
 });
 
 test("two sessions in the same second: one repairs, the other is told", async () => {

@@ -6,6 +6,6 @@
     "node": ">=18"
   },
   "scripts": {
-    "test": "node --test tests/core/*.test.mjs tests/adapters/*.test.mjs tests/cli/*.test.mjs tests/kit/*.test.mjs"
+    "test": "node --test tests/core/*.test.mjs tests/adapters/*.test.mjs tests/cli/*.test.mjs tests/kit/*.test.mjs tests/tools/*.test.mjs"
   }
 }

@@ -4,7 +4,7 @@ Trạng thái: xong, 28/12/2026.
 
 ## 1. Mục tiêu
 
-- Người dùng cài **một lệnh, một skill**: `npx skills add <owner>/nsh-skills`.
+- Người dùng cài **một lệnh, một skill**: `npx skills add louishihi/nsh-skills -g`.
 - Mỗi lần nạp, `start` làm theo thứ tự: đưa NSH lên bản mới nhất (đã có, mỗi ngày một lần), lấy skill chính thức `nsh` và `nsh-design-guides` **đúng bản NSH mà app sẽ dùng**, rồi mới trả bước làm việc. Agent đọc hai skill đó ngay trong phiên đang mở.
 
 **Ngoài phạm vi:** ghi vào thư mục skill của agent (`.claude/skills`, `.agents/skills`); `nsh-app` tự cập nhật chính nó; chép nội dung skill chính thức vào repo này.

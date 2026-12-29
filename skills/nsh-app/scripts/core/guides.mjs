@@ -20,6 +20,8 @@ const DAY_MS = 24 * 60 * MINUTE;
 const retryAt = (now, { code, until }) => Math.min(now + (RETRY_MS[code] ?? DAY_MS), Math.max(until ?? Infinity, now) + MINUTE);
 /** A set nobody was sent to for this long goes. */
 const UNUSED_MS = 30 * DAY_MS;
+/** What is told to anybody outside is a number and nothing else, whatever was written down for it here. */
+const RELEASE = /^\d{1,6}(\.\d{1,6}){2}$/;
 const SKILL = /^([a-z0-9][a-z0-9-]{0,63})\/SKILL\.md$/;
 
 const missing = (code) => ({ state: "missing", code, version: null, skills: [] });
@@ -47,7 +49,7 @@ async function fetchGuides({ clock, guides }, used, within) {
   const { index, source } = guides;
   const { id, name, folder, tags, needs } = source();
   const commit = commitOf(used.build);
-  const tag = Object.hasOwn(tags, used.channel ?? "") ? tags[used.channel].replace("{version}", used.version) : null;
+  const tag = RELEASE.test(used.version) && Object.hasOwn(tags, used.channel ?? "") ? tags[used.channel].replace("{version}", used.version) : null;
   if (!commit || !tag) return { ok: false, code: "unmatched" };
   const until = clock.now() + within;
   const left = () => ({ within: Math.max(1, until - clock.now()) });

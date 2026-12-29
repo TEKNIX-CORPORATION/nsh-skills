@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs, { chmodSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
@@ -9,9 +9,12 @@ import { createFileLog } from "../../skills/nsh-app/scripts/adapters/file-log/in
 import { createGithub } from "../../skills/nsh-app/scripts/adapters/github/index.mjs";
 import { createLocalApp, staysBelow } from "../../skills/nsh-app/scripts/adapters/local-app/index.mjs";
 import { createLocalShelf } from "../../skills/nsh-app/scripts/adapters/local-shelf/index.mjs";
+import { isForAll } from "../../skills/nsh-app/scripts/lib/agent-hooks.mjs";
 import { isPlain } from "../../skills/nsh-app/scripts/lib/directories.mjs";
+import { isStill, nameOf } from "../../skills/nsh-app/scripts/lib/identity.mjs";
 import { installedIn } from "../../skills/nsh-app/scripts/lib/installed.mjs";
 import { repositoryAt } from "../../skills/nsh-app/scripts/lib/repository.mjs";
+import { outcomeOf, run } from "../../skills/nsh-app/scripts/lib/run.mjs";
 import { createStateFiles } from "../../skills/nsh-app/scripts/adapters/state-files/index.mjs";
 import { createSystemProcesses } from "../../skills/nsh-app/scripts/adapters/system-processes/index.mjs";
 import { trustedBy } from "../../skills/nsh-app/scripts/core/mend.mjs";
@@ -67,6 +70,59 @@ test("state files: no half files are left, no name leaves the directory, a read-
   chmodSync(path.join(box, "locked"), 0o500);
   assert.equal(createStateFiles(path.join(box, "locked", "state")).writable(), false);
   chmodSync(path.join(box, "locked"), 0o700);
+});
+
+test("what is written is never written through a link that lies in its place", { skip: process.platform === "win32" && "links need rights there" }, async () => {
+  const clock = createFakeClock();
+  const theirs = path.join(box, "theirs");
+  mkdirSync(theirs);
+  const precious = path.join(theirs, "precious");
+  writeFileSync(precious, "mine");
+  const untouched = (what) => assert.deepEqual([readFileSync(precious, "utf8"), readdirSync(theirs)], ["mine", ["precious"]], what);
+
+  // The folder itself.
+  symlinkSync(theirs, path.join(box, "linked"));
+  const behind = createStateFiles(path.join(box, "linked"));
+  assert.equal(behind.writable(), false);
+  assert.throws(() => behind.write("update", {}));
+  assert.throws(() => behind.create("lock", {}));
+  createFileLog({ directory: path.join(box, "linked"), clock }).write("topic", "text");
+  untouched("a folder");
+
+  // The file, or the name that a draft of it used to have.
+  mkdirSync(path.join(box, "state"));
+  for (const name of ["update.json", `.update.${process.pid}.tmp`, `update.json.${process.pid}`]) symlinkSync(precious, path.join(box, "state", name));
+  const store = createStateFiles(path.join(box, "state"));
+  store.write("update", { done: true });
+  assert.deepEqual(store.read("update"), { done: true });
+  untouched("a record");
+
+  mkdirSync(path.join(box, "log"));
+  symlinkSync(precious, path.join(box, "log", `${clock.day()}.log`));
+  const log = createFileLog({ directory: path.join(box, "log"), clock });
+  log.write("topic", "text");
+  assert.equal(log.path(), null, "and nobody is sent to a log that was not written");
+  untouched("a log");
+
+  mkdirSync(path.join(box, "work"));
+  const sink = path.join(box, "work", "upgrade.txt");
+  symlinkSync(precious, sink);
+  const result = await run(process.execPath, ["-p", "'said'"], { sink });
+  assert.deepEqual([result.exit, result.stdout.trim(), readFileSync(sink, "utf8").trim()], [0, "said", "said"]);
+  untouched("what a command says");
+});
+
+test("a place this process may not write to is told as that, and not as a program that is missing", { skip: (process.platform === "win32" || process.getuid?.() === 0) && "everything can be written" }, async () => {
+  const locked = path.join(box, "locked");
+  mkdirSync(locked);
+  chmodSync(locked, 0o500);
+  try {
+    assert.deepEqual(outcomeOf(await run(process.execPath, ["-v"], { cwd: path.join(locked, "work") })), { ok: false, code: "denied" });
+    assert.deepEqual(outcomeOf(await run(process.execPath, ["-v"], { sink: path.join(locked, "out.txt") })), { ok: false, code: "denied" });
+    assert.deepEqual(outcomeOf(await run(path.join(box, "nowhere"), [])), { ok: false, code: "unsupported" });
+  } finally {
+    chmodSync(locked, 0o700);
+  }
 });
 
 test("an app says what it goes by, and by its folder where it says nothing that can be used", async () => {
@@ -633,17 +689,98 @@ test("processes: one that is over is over, also when nobody has asked how it end
 });
 
 test("whoever changes the kept components has the turn for as long as it runs", async () => {
-  const before = process.env.NSH_SKILLS_STATE;
-  process.env.NSH_SKILLS_STATE = path.join(box, "state of its own");
+  // Where components are kept does not move with the state, so that both are set here: nothing of the person's own is touched.
+  const own = { NSH_SKILLS_STATE: path.join(box, "state of its own"), XDG_DATA_HOME: path.join(box, "programs of its own"), APPDATA: path.join(box, "programs of its own") };
+  const before = Object.keys(own).map((name) => [name, process.env[name]]);
+  Object.assign(process.env, own);
   try {
     const { compose } = await import("../../skills/nsh-app/scripts/composition.mjs");
-    const { components, processes } = compose();
+    const { components, processes } = compose({ home: box });
     components.store.create("lock-components-1", { job: "slept", owner: { pid: processes.self().pid, started: null }, child: null, at: Date.now() - 9 * 60 * 60 * 1000, released: false });
     assert.equal(components.lock.holder(), "slept");
+    assert.ok(fs.existsSync(path.join(own.XDG_DATA_HOME, "nsh-skills", "components", "lock-components-1.json")));
   } finally {
-    if (before === undefined) delete process.env.NSH_SKILLS_STATE;
-    else process.env.NSH_SKILLS_STATE = before;
+    for (const [name, value] of before) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
   }
+});
+
+test("a pipe in the place of a file holds nobody up, whether it is read or written", { skip: process.platform === "win32" && "there are none" }, async () => {
+  const places = path.join(box, "pipes");
+  mkdirSync(path.join(places, "log"), { recursive: true });
+  const clock = createFakeClock();
+  for (const name of ["settings.json", `log/${clock.day()}.log`]) execFileSync("/usr/bin/mkfifo", [path.join(places, name)]);
+  symlinkSync(path.join(places, "settings.json"), path.join(places, "linked.json"));
+  symlinkSync("/dev/zero", path.join(places, "endless.json"));
+  mkdirSync(path.join(places, "folder.json"));
+  writeFileSync(path.join(box, "own.json"), '{"reminders":false}');
+  symlinkSync(path.join(box, "own.json"), path.join(places, "far.json"));
+  // In a program of its own: one that waits would wait for good, and no clock in it would run.
+  const at = (name) => JSON.stringify(new URL(`../../skills/nsh-app/scripts/adapters/${name}/index.mjs`, import.meta.url).href);
+  const text = `const { createStateFiles } = await import(${at("state-files")}); const { createFileLog: createLog } = await import(${at("file-log")});
+    const store = createStateFiles(${JSON.stringify(places)}); const log = createLog({ directory: ${JSON.stringify(path.join(places, "log"))}, clock: { now: () => ${clock.now()}, day: () => "${clock.day()}" } });
+    log.write("a", "b"); console.log(JSON.stringify([...["settings", "linked", "endless", "folder", "none", "far"].map((name) => store.read(name)), log.path()]));`;
+  const said = execFileSync(process.execPath, ["--input-type=module", "-e", text], { encoding: "utf8", timeout: 10_000 });
+  assert.deepEqual(JSON.parse(said), [null, null, null, null, null, { reminders: false }, null]);
+});
+
+test("a copy of the skill goes by what is in it, and one that cannot be read whole has a name as well", { skip: process.platform === "win32" && "links and pipes" }, () => {
+  const home = path.join(box, "copy");
+  mkdirSync(path.join(home, "extra"), { recursive: true });
+  writeFileSync(path.join(home, "GUIDE.md"), "one");
+  const first = nameOf(home, "1.0.0");
+  assert.match(first, /^1\.0\.0\+[0-9a-f]{16}$/);
+  writeFileSync(path.join(home, ".DS_Store"), "x");
+  writeFileSync(path.join(home, "extra", ".rule.mjs"), "x");
+  assert.notEqual(nameOf(home, "1.0.0"), first, "a hidden file runs like any");
+  writeFileSync(path.join(home, "GUIDE.md"), "two");
+  assert.notEqual(nameOf(home, "1.0.0"), first);
+  const plainly = nameOf(home, "1.0.0");
+  assert.deepEqual([isStill(home, plainly), isStill(home, first)], [true, false]);
+  for (const hidden of [".hidden", "._rule.mjs", ".DS_Store"]) {
+    rmSync(path.join(home, hidden), { force: true });
+    symlinkSync("GUIDE.md", path.join(home, hidden));
+    assert.match(nameOf(home, "1.0.0"), /odd-/, hidden);
+    rmSync(path.join(home, hidden));
+  }
+  // Whatever else lies in there says nothing of what would run. It never has one name twice, and none is waited for.
+  const elsewhere = path.join(box, "elsewhere");
+  mkdirSync(elsewhere);
+  writeFileSync(path.join(elsewhere, "rule.mjs"), "one");
+  const odd = path.join(home, "extra", "odd");
+  const link = (to) => [() => symlinkSync(to, odd), () => rmSync(odd)];
+  const closed = (name) => [() => chmodSync(path.join(home, name), 0o000), () => chmodSync(path.join(home, name), 0o700)];
+  for (const [work, undo] of [
+    [() => execFileSync("/usr/bin/mkfifo", [odd]), () => rmSync(odd)],
+    ...[path.join(box, "nowhere"), path.join(elsewhere, "rule.mjs"), elsewhere, home].map(link),
+    ...(process.getuid() === 0 ? [] : ["GUIDE.md", "extra"].map(closed)),
+  ]) {
+    work();
+    const [one, other] = [nameOf(home, "1.0.0"), nameOf(home, "1.0.0")];
+    undo();
+    for (const name of [one, other]) assert.match(name, /^1\.0\.0\+odd-[0-9a-f]{16}$/);
+    assert.notEqual(one, other);
+    assert.deepEqual([nameOf(home, "1.0.0"), isStill(home, one)], [plainly, false]);
+  }
+  symlinkSync(elsewhere, odd);
+  assert.deepEqual([isStill(home, nameOf(home, "1.0.0")), isStill(home, plainly)], [true, false], "its own jobs are done");
+  assert.match(nameOf(path.join(box, "none"), "1.2.0"), /^1\.2\.0\+/);
+});
+
+test("hooks run a copy that is installed for all projects, by whichever way it is reached, and none in a project", () => {
+  const home = path.join(box, "person");
+  const kept = path.join(box, "kept", "nsh-app");
+  const hook = (at) => path.join(at, "scripts", "hook.mjs");
+  const inProject = path.join(home, "work", "app", ".agents", "skills", "nsh-app");
+  for (const at of [kept, inProject, path.join(home, ".codex", "skills", "nsh-app")]) {
+    mkdirSync(path.join(at, "scripts"), { recursive: true });
+    writeFileSync(hook(at), "");
+  }
+  mkdirSync(path.join(home, ".claude", "skills"), { recursive: true });
+  symlinkSync(kept, path.join(home, ".claude", "skills", "nsh-app"));
+  assert.deepEqual([hook(kept), hook(path.join(home, ".codex", "skills", "nsh-app")), hook(inProject), path.join(box, "none")].map((entry) => isForAll(entry, home)), [true, true, false, false]);
 });
 
 test("the log keeps a week and never stops the work", () => {

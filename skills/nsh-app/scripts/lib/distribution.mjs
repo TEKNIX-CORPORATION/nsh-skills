@@ -2,11 +2,14 @@ import { constants, existsSync, readdirSync, realpathSync, statSync } from "node
 import { cp, mkdir, rename, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
+import { latestNumber } from "./latest-tag.mjs";
 import { run } from "./run.mjs";
 
 const EXECUTABLE = process.platform === "win32" ? "nsh.exe" : "nsh";
 /** What the toolchain keeps in its own directory and no release ships. */
 const NOT_SHIPPED = new Set(["nshms", "builds", "source"]);
+/** A system may look a program over before it lets it run for the first time, one after the other: on a busy machine that takes long, and right after an upgrade it is always the first time. */
+const ANSWER_MS = 30_000;
 const MANAGERS = [
   ["/Cellar/", "homebrew"],
   ["/scoop/apps/", "scoop"],
@@ -45,8 +48,10 @@ export function readVersion(text) {
   return { version: match[1], build, channel: match[3] ?? "stable" };
 }
 
-/** The installation a shell would use, or null. Every toolchain adapter takes the kinds it knows. */
-export async function findDistribution() {
+const ask = (executable, timeoutMs = ANSWER_MS) => run(executable, ["--version"], { timeoutMs });
+
+/** Every program of that name that is there, in the order a shell looks for them, with what it says of itself. */
+async function* programs(timeoutMs) {
   for (const candidate of candidates()) {
     let real;
     try {
@@ -55,14 +60,29 @@ export async function findDistribution() {
     } catch {
       continue;
     }
-    const answer = await run(real, ["--version"]);
-    const version = answer.exit === 0 ? readVersion(answer.stdout) : null;
+    const answer = await ask(real, timeoutMs);
+    yield { candidate, real, version: answer.exit === 0 ? readVersion(answer.stdout) : null, silent: answer.timedOut || answer.missing };
+  }
+}
+
+/** Whether there is none on this machine. One that did not come to answer may be one, and nothing is put in its place. */
+export async function isAbsent({ timeoutMs } = {}) {
+  for await (const { version, silent } of programs(timeoutMs)) if (version || silent) return false;
+  return true;
+}
+
+/** The installation a shell would use, or null. Every toolchain adapter takes the kinds it knows. */
+export async function findDistribution({ timeoutMs } = {}) {
+  for await (const { candidate, real, version } of programs(timeoutMs)) {
     if (!version) continue;
     const root = path.dirname(path.dirname(real));
     return { path: candidate, root, ...version, manager: managerOf(real, root), components: componentsIn(root) };
   }
   return null;
 }
+
+/** The number of the newest release of the toolchain, as its makers tell it. The builds of the night are none. */
+export const newestRelease = ({ within, request }) => latestNumber("longbridge/nsh", { within, request });
 
 /** Copies of earlier builds, kept so that an app can go back to one without a download. */
 export function createArchive(directory) {
@@ -84,7 +104,7 @@ export function createArchive(directory) {
           mode: constants.COPYFILE_FICLONE,
           filter: (source) => path.dirname(source) !== info.root || !NOT_SHIPPED.has(path.basename(source)),
         });
-        const answer = await run(path.join(draft, "bin", EXECUTABLE), ["--version"]);
+        const answer = await ask(path.join(draft, "bin", EXECUTABLE));
         if (readVersion(answer.stdout)?.build !== info.build) throw new Error("the copy does not run");
         await rm(target, { recursive: true, force: true });
         await rename(draft, target);
@@ -97,8 +117,17 @@ export function createArchive(directory) {
     async discard(name) {
       await rm(nameOf(name), { recursive: true, force: true });
     },
+    /** Whether it is the executable of one of these copies itself: no other file, and none that a link leads to. */
+    keeps(executable) {
+      try {
+        const [bin, name] = [path.dirname(executable), path.basename(path.dirname(path.dirname(executable)))];
+        return path.basename(bin) === "bin" && executable === path.join(nameOf(name), "bin", EXECUTABLE) && realpathSync(executable) === path.join(realpathSync(directory), name, "bin", EXECUTABLE);
+      } catch {
+        return false;
+      }
+    },
     async runs(executable) {
-      return readVersion((await run(executable, ["--version"])).stdout) !== null;
+      return readVersion((await ask(executable)).stdout) !== null;
     },
   };
 }

@@ -11,7 +11,8 @@ import { run } from "../../lib/run.mjs";
  */
 const OPTIONS = ["--no-gitignore", "--reporters", "json", "--mode", "weak", "--min-tokens", "25", "--min-lines", "3", "--ignore-identifiers", "--max-gap-lines", "3", "--silent"];
 
-export function createJscpd({ directory, pin, log, request }) {
+/** The program itself lies in `directory`, and what it is given to read in `workDir`. */
+export function createJscpd({ directory, workDir, pin, log, request }) {
   const tool = pinnedProgram({ directory, name: "repeats", pin, request });
   return {
     id: "jscpd",
@@ -22,7 +23,7 @@ export function createJscpd({ directory, pin, log, request }) {
       if (files.length === 0) return { ok: true, value: [] };
       const ready = await tool.provide();
       if (!ready.ok) return ready;
-      const work = path.join(directory, `repeats-${randomUUID()}`);
+      const work = path.join(workDir, `repeats-${randomUUID()}`);
       try {
         // Copies, so that no setting or ignore file of the app has a say, and nothing is written into it.
         const copies = path.join(work, "copies");

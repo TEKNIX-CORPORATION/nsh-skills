@@ -80,12 +80,13 @@ export function createLocalShelf({ directory }) {
       const set = find(id);
       return set && { names: set.names, place: (name) => path.join(set.home, FILES, ...name.split("/")) };
     },
-    async put(id, files) {
+    async put(id, files, { proof } = {}) {
       const draft = path.join(directory, `.new-${randomUUID()}`);
       try {
         mkdirSync(directory, { recursive: true, mode: 0o700 });
         if (!facts(directory).isDirectory()) return { ok: false, code: "denied" };
         lay(files, draft);
+        if (proof && !(await proof((name) => path.join(draft, FILES, ...name.split("/"))))) return { ok: false, code: "does_not_run" };
         // Somebody else may have been faster, and one is enough.
         if (!find(id)) renameSync(draft, path.join(directory, `${id}@${randomUUID().slice(0, 8)}`));
         return { ok: true };

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { shareReaders } from "../fakes/readers.mjs";
 import { layDistribution, linkInto } from "../fakes/stub-toolchain.mjs";
 
 /** The real command on two apps of one person: what one of them had to write is there for the other. */
@@ -27,15 +28,13 @@ beforeEach(() => {
     put(path.join(app(name), "App.tsx"), 'import { mount, View } from "nsh";\nmount(() => <View class="p-4" />);\n');
   }
   const state = path.join(home, ".local", "state", "nsh-skills");
-  put(path.join(state, "state", "settings.json"), '{"discovery":false,"guides":false}');
-  // The two readers are fetched once for all tests.
-  mkdirSync(path.join(tmpdir(), "nsh-skills-test-tools"), { recursive: true });
-  symlinkSync(path.join(tmpdir(), "nsh-skills-test-tools"), path.join(state, "tools"));
+  put(path.join(state, "state", "settings.json"), '{"discovery":false,"guides":false,"self_update":false}');
+  shareReaders(home);
 });
 afterEach(() => rmSync(box, { recursive: true, force: true }));
 
 function call(words, env = {}) {
-  const options = { cwd: box, env: { HOME: home, PATH: `${path.join(box, "bin")}:/usr/bin:/bin`, ...env }, encoding: "utf8" };
+  const options = { cwd: box, env: { HOME: home, PATH: `${path.join(box, "bin")}:/usr/bin:/bin`, NODE_OPTIONS: `--import ${JSON.stringify(new URL("../fakes/newest.mjs", import.meta.url).href)}`, ...env }, encoding: "utf8" };
   return new Promise((resolve, reject) => {
     execFile(process.execPath, [ENTRY, ...words], options, (error, stdout, stderr) => {
       if (error) return reject(error);
@@ -103,24 +102,24 @@ test("requests about kept components that make no sense", async () => {
   for (const words of [["--take", "A", "--needs", "B"], ["--take", "A", "--forget", "A"], ["--take", ""], ["--take", " , "], ["--forget", ""], ["--take", "../x"], ["--take", "A/B"], ["--forget", "$(id)"], ["--needs", "A", "--look", "Cinematic"], ["--needs", "A", "--look", "../x"], ["--needs", "A", "--look", ""], ["--take", "A", "--prefer", "acme/ui"], ["--take"], ["--take", Array(61).fill("A").join(",")]]) {
     assert.deepEqual([words, (await catalog("cinema", ...words)).code], [words, "bad_request"]);
   }
-  assert.equal(existsSync(path.join(home, ".local", "share")), false, "nothing is laid down for a question");
+  assert.equal(existsSync(path.join(home, ".local", "share", "nsh-skills", "components")), false, "nothing is laid down for a question");
 });
 
-test("the kept components lie where the person's data goes, and beside the state where that was moved", async (t) => {
-  for (const [env, place] of [[{ XDG_DATA_HOME: path.join(box, "data") }, path.join(box, "data", "nsh-skills", "components")], [{ NSH_SKILLS_STATE: path.join(box, "all") }, path.join(box, "all", "components")], [{ XDG_DATA_HOME: "relative" }, path.join(home, ".local", "share", "nsh-skills", "components")]]) {
-    if (env.NSH_SKILLS_STATE) {
-      put(path.join(box, "all", "state", "settings.json"), '{"discovery":false,"guides":false}');
-      symlinkSync(path.join(tmpdir(), "nsh-skills-test-tools"), path.join(box, "all", "tools"));
-    }
-    const name = `app ${path.basename(path.dirname(path.dirname(place)))}`;
+test("the kept components lie where the person's data goes, also where the state was moved", async (t) => {
+  const usual = path.join(home, ".local", "share", "nsh-skills", "components");
+  shareReaders(home, path.join(box, "data"));
+  put(path.join(box, "all", "state", "settings.json"), '{"discovery":false,"guides":false,"self_update":false}');
+  for (const [block, env, place] of [["Hall", { XDG_DATA_HOME: path.join(box, "data") }, path.join(box, "data", "nsh-skills", "components")], ["Stage", { NSH_SKILLS_STATE: path.join(box, "all") }, usual], ["Foyer", { XDG_DATA_HOME: "relative" }, usual]]) {
+    const name = `app of ${block}`;
     put(path.join(app(name), "nsh.json"), "{}");
     put(path.join(app(name), "App.tsx"), 'import { mount, View } from "nsh";\nmount(() => <View class="p-4" />);\n');
     const { lease, steps } = await call(["verify", "--target", app(name), "--phase", "before"], env);
     if (steps.audit === "unsupported") return t.skip("no build of the reader for this machine");
-    put(path.join(app(name), "src/ui/Hall.tsx"), 'import { View } from "nsh";\nexport const Hall = () => <View class="p-4" />;\n');
-    assert.deepEqual((await call(["verify", "--target", app(name), "--phase", "after", "--lease", lease], env)).saved, [{ name: "Hall", look: null }]);
-    assert.ok(existsSync(path.join(place, "part-hall.json")), place);
+    put(path.join(app(name), `src/ui/${block}.tsx`), `import { View } from "nsh";\nexport const ${block} = () => <View class="p-4" />;\n`);
+    assert.deepEqual((await call(["verify", "--target", app(name), "--phase", "after", "--lease", lease], env)).saved, [{ name: block, look: null }]);
+    assert.ok(existsSync(path.join(place, `part-${block.toLowerCase()}.json`)), place);
   }
+  assert.deepEqual(readdirSync(path.join(box, "all")).filter((name) => ["components", "tools", "toolchains", "releases"].includes(name)), [], "nothing that is run or must not be lost goes where the state does");
   assert.equal(readdirSync(box).includes("relative"), false);
 });
 

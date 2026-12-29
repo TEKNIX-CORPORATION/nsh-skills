@@ -5,7 +5,7 @@
 import { audit, readOwn, repeatable } from "./audit.mjs";
 import { noted, sourceKeys, sourcesFor } from "./catalog.mjs";
 import { keepAll, owe, owedBy, packed, switchedOffOwn } from "./components.mjs";
-import { keepEdition, lostNote, noteName } from "./editions.mjs";
+import { lostNote, noteName } from "./editions.mjs";
 import { fitStep, NOT_MEASURED, roomOf } from "./fit.mjs";
 import { counted, lostTests, MOST_SHOWN, newOnes, shown, shownTests } from "./findings.mjs";
 import { FORGOTTEN_MS } from "./leases.mjs";
@@ -228,7 +228,7 @@ export async function runVerify(deps, { job, app: appKey }) {
     leases.hold(checking, job, asked.root);
   };
   try {
-    const { root, phase, path, build, only, note } = asked;
+    const { root, phase, build, only, note } = asked;
     leases.hold(checking, job, root);
     const until = clock.now() + UPDATE_WAIT_MS;
     while (deps.updating()) {
@@ -239,6 +239,8 @@ export async function runVerify(deps, { job, app: appKey }) {
     if (beingRepaired(deps, appKey)) return finish({ status: "degraded", code: "repair_open" });
     const toolchain = await toolchainFor(deps, appKey, (await deps.apps.inspect(root)).range);
     if (toolchain?.build !== build) return finish({ status: "degraded", code: "toolchain_changed" });
+    // Not the path that was written down with the request: anybody may have written there.
+    const { path } = toolchain;
     const before = await deps.apps.fingerprint(root);
     const lockBefore = await deps.apps.lock(root);
     const outcome = await runSteps(deps, { job, root, path, only, phase, note, onChild: (pid) => lock.attachChild(job, pid), beat });
@@ -351,7 +353,6 @@ export async function lookAtSizes(deps, { target, job }) {
 async function answerFor(deps, { app, appKey, phase, only, work, begun, job }) {
   const { apps, store, clock, processes, updating, leases, edition, whenTold } = deps;
   if (beingRepaired(deps, appKey)) return { status: "degraded", code: "repair_open" };
-  await keepEdition(deps);
   const until = clock.now() + WAIT_MS;
   while (updating()) {
     if (clock.now() >= until) return { status: "degraded", code: "update_running" };
@@ -389,7 +390,7 @@ async function answerFor(deps, { app, appKey, phase, only, work, begun, job }) {
       if (record.noted && ["clean", "tests_gone"].includes(record.result.code)) remember(deps, appKey, work, record.noted);
       if (record.result.code === "clean") return settle(deps, app.root, record.written);
     });
-    return { ...record.result, ...(parted && { note_lost: parted }), toolchain: { path: record.path } };
+    return { ...record.result, ...(parted && { note_lost: parted }), toolchain: { path } };
   };
   // An answer that came after everyone stopped waiting still holds while the app is as it was.
   const last = store.read(name);
@@ -416,7 +417,7 @@ async function answerFor(deps, { app, appKey, phase, only, work, begun, job }) {
       leases.release(`check-${appKey}`, record.job);
     }
     mine = job;
-    store.write(name, { job, root: app.root, phase, path, build, version, edition, only, note, measure, at: clock.now(), done: false });
+    store.write(name, { job, root: app.root, phase, build, version, edition, only, note, measure, at: clock.now(), done: false });
     worker = processes.launch("verify", { job, force: false, app: appKey });
     return null;
   };
