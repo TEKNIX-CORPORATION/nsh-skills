@@ -6,7 +6,7 @@ Read this when the work covers two screens or more, or a new app. For a change i
 
 Work through them in order. Each one has a result the next one needs.
 
-1. **Take stock.** List every screen with its states (empty, loading, error, filled), and every element on it. Count on how many screens each element appears. Write it to `ui-map.md` beside `nsh.json`, in the table below. Write no screen before this table is complete.
+1. **Take stock.** List every screen with its states (empty, loading, error, filled), and every element on it. Count on how many screens each element appears. Write it to `ui-map.md` beside `nsh.json`, in the table below, and under it the one from `references/design.md`: what each screen shows while it waits, when that failed and when there is nothing, what moves, and what gives way in a narrow window. Write no screen before both are complete.
 2. **Name a source for each element**: a block already in the app's shared folder, and for everything else what `catalog --needs "Name,Name"` answers, asked once for the whole list. Written new is only what it has nothing for, what the person turned down, and what belongs to a look of its own; the row says which.
 3. **Build the shared blocks first.** Run `kit`, install the library it names, bring what was written before with `catalog --take "Name,Name"`, write what is still missing, and put all of them on one gallery screen. Look at a screenshot in light and in dark before going on.
 4. **Build the hardest screen first.** It shows which blocks are missing. Run `verify --phase after --lease <lease>` until it is `clean`. That ends the lease, so run `verify --phase before` again and use the new one from here on: it notes this state, and holds NSH still for the screens to come.
@@ -46,7 +46,9 @@ The layout `verify` understands is `src/ui` and `src/screens/<name>/`. It also k
 | Frame | `AppRoot`, `PageHeader`, `Section`, `SettingsRow` |
 | Forms | `FormDialog`, `SearchInput`, `SecretField` |
 | Actions | `CopyButton`, `RevealButton`, `ConfirmButton` |
-| States | `EmptyState`, `ErrorState`, `LoadingState`, `StatusChip` |
+| States | `EmptyState`, `ErrorState`, `LoadingState`, `Skeleton`, `StatusChip`, and `DataState`, which picks among them for a `resource` |
+| Light and dark | `ThemePicker`, and `keepAppearance` to call at the start |
+| Motion | `MOTION`, `EASE`, `DISTANCE`, `ms`, `PRESS` in `motion.ts` |
 
 Wrap the root component in `AppRoot`. Every word the kit says by itself is in `words.ts`; translate it there. `primitives.tsx` is the only file that imports a component library, so another library means changing that one file.
 

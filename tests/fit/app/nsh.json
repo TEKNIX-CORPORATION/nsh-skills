@@ -1,0 +1,8 @@
+{
+ "name": "fit",
+ "id": "com.example.fit",
+ "version": "1.0.0",
+ "build": 1,
+ "macos": {},
+ "window": { "defaultSize": { "width": 900, "height": 600 }, "minSize": { "width": 360, "height": 400 } }
+}

@@ -62,6 +62,8 @@ The answer names the app's folder in `app.root`: use that as the target of every
 | `missing` | They could not be had; `code` says why. Use the installed `nsh` skill when there is one, and otherwise the pages listed at https://nsh.dev/llms.txt, which are about the newest release. Go on with the work, and mention it only when something could not be found out |
 | `off` | The person keeps these skills themselves: use the installed ones |
 
+**Before you design, change or judge a screen**, also read `references/design.md`, and of `references/platforms/` the page of each platform that `app.platforms` names, and no other. They say what is checked about light and dark, waiting and failing, motion, narrow windows and large text.
+
 For a skill that `guides.skills` does not name, do as for `missing`. Where they say how to run `check`, `test` or `build`, or to upgrade NSH, this file comes first.
 
 `libraries.news` names the component libraries found today, and every `start` of the day names them again. They are already in the catalog. Mention them once, in one sentence at the end.
@@ -76,8 +78,8 @@ For a skill that `guides.skills` does not name, do as for `missing`. Where they 
    - the person wants a look of its own, for which another skill may be in charge.
 
    The audit finds what is written although the catalog has it (`catalog_has_it`). In the last two cases the reason stands above the component, as `references/catalog.md` says; never give one the person did not give. What you wrote is put into the catalog by itself once the app is `clean`, and the next app takes it from there.
-4. **`verify --target <app> --phase after --lease <lease>`** when an edit is complete, again and again until the `code` is `clean`. An empty `new` alone is not enough. For one quick look in between, add `--only check`, `test`, `build` or `audit`. `fixes` says what to do about each rule of the audit. Do not hide a finding with an exception, `as any` or a deleted test.
-5. **Look at the result.** `verify` does not see the layout. Take a screenshot in light and dark for every screen you changed, as the `nsh` skill describes.
+4. **`verify --target <app> --phase after --lease <lease>`** when an edit is complete, again and again until the `code` is `clean`. An empty `new` alone is not enough. For one quick look in between, add `--only check`, `test`, `build`, `fit` or `audit`. `fit` opens each screen that has a test at other window and text sizes; `references/design.md` explains what it finds. `fixes` says what to do about each rule of the audit and of `fit`. Do not hide a finding with an exception, `as any` or a deleted test.
+5. **Look at the result.** `verify` measures where things lie, and only on screens a test opens. It sees no colours and no pictures, nor whether it looks right. Take a screenshot in light and dark for every screen you changed, at the usual size and at the narrowest, as the `nsh` skill describes.
 
 A note that begins with `[nsh-app]` when you are about to stop is this skill's own: the app has changed, and no check has found it clean since. Do what it says.
 
@@ -105,11 +107,12 @@ The other facts of an answer:
 - `compared` is false when nothing was noted before the edit, and `uncompared` names single steps for which that is so. Errors there may be older than your work: do not call them yours, nor fix what the request does not touch.
 - `saved` names the components that are in the catalog from now on. `not_saved` names those that are not, with a `code` that `references/catalog.md` explains; the app is `clean` all the same.
 - `written_instead` names each component that was written although there was one, and why. Tell the person, so that they can say when that is not what they meant.
+- `fit` says at which sizes how many screens were measured. When `steps` has `no_tests`, `no_screens`, `no_platform` or `unsupported` there, nobody has: say so.
 - `unchecked` names libraries that came in during the work and that nobody has looked at. Tell the person which, and what added them: your edit, or NSH when it wrote `nsh.lock` anew.
 
 ### A look at an app as it is
 
-When the person wants an app reviewed, linted or judged, and nothing changed, run `audit --target <app>`. It leaves the app's own files as they are, and says how far they are from shared blocks:
+When the person wants an app reviewed, linted or judged, and nothing changed, run `audit --target <app>` and then `fit --target <app>`. Both leave the app's own files as they are. `fit` says what does not hold in a narrow window or with large text; its answers are in `references/design.md`. `audit` says how far the app is from shared blocks, and what is amiss with its colours, motion and waiting:
 
 | `audit` says | Do |
 |---|---|
@@ -119,7 +122,7 @@ When the person wants an app reviewed, linted or judged, and nothing changed, ru
 
 `apart` names `.tsx` files that were not looked at, and `more_apart` counts the rest of them: they lie neither beside the entry nor among the screens and shared blocks, and no import the audit followed leads to them. Say so when one looks like a part of the app.
 
-Say what it comes down to, the worst first, with one or two places as examples; not the whole list. An app that was built without this skill breaks many of these rules and can be a good app all the same. `catalog_has_it` is no mistake there: it only says that a ready-made one exists, and is no reason to replace what works. Say as well what this does not cover: types, tests, the build and how the screens look. Change nothing until the person asks for it; then begin again with `start --intent change`.
+Say what it comes down to, the worst first, with one or two places as examples; not the whole list. An app that was built without this skill breaks many of these rules and can be a good app all the same. `catalog_has_it` is no mistake there: it only says that a ready-made one exists, and is no reason to replace what works. Say as well what this does not cover: types, tests, the build, screens no test opens and how it all looks. Change nothing until the person asks for it; then begin again with `start --intent change`.
 
 ## 3. At the end
 

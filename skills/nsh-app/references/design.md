@@ -1,0 +1,99 @@
+# How a screen has to behave
+
+Read this before you design, change or judge a screen, together with the page of each platform the app is made for. The rules are those of the official `nsh-design-guides`; the headings named in quotation marks are found there. This page says what of them is checked here, and what the guide leaves open. It says nothing about taste: when another skill decides how the app looks, all of this still holds.
+
+## What the app is made for
+
+`start` names it in `app.platforms`. Read the page of each of these, and none of the others:
+
+| `app.platforms` | Page |
+|---|---|
+| `desktop` | `references/platforms/desktop.md` |
+| `ios` | `references/platforms/ios.md` |
+| `android` | `references/platforms/android.md` |
+| `web` | `references/platforms/web.md` |
+
+It comes from `nsh.json`: a `window` with nothing else means the desktops, and otherwise the keys `macos`, `windows`, `linux`, `ios`, `android` and `web` count. When the list is empty, go by what the person asked for and by the `platform` its tests open it with, and ask once when neither says. When the work changes the app, write the key into `nsh.json` then; an empty one will do (`"ios": {}`). When you only look, leave the file as it is and say that it does not tell.
+
+## Before the code
+
+Write these down for each screen you make or change much, in `ui-map.md` beside `nsh.json`:
+
+| Screen | Waiting | Failed | Nothing there | What moves, and with less motion | Narrow, or with large text |
+|---|---|---|---|---|---|
+| Orders | skeleton of five rows | message and a retry, old rows stay | "No orders yet" and a button | new row rises 8 pt, `base`; at once | filters wrap, then the note column goes |
+
+"None" is an answer, a gap is not. The guide wants more on motion for a whole screen: "Motion inventory (required)".
+
+## Light and dark
+
+- An app follows the system unless `"appearance"` in `nsh.json` says otherwise. One that follows the system and has a settings screen gets the kit's `ThemePicker` there, and calls `keepAppearance()` once when it starts so that the choice holds. One that has settled on `light` or `dark` offers no choice.
+- Each colour of the theme has a value for light and one for dark (`one_sided_color`). Without the second, both use the same.
+- Text needs 4.5 to 1 against what it lies on, large text and signs 3 to 1. The audit finds pairs of the theme below 3 to 1 (`unreadable_pair`); between 3 and 4.5 it is yours to see.
+- Look at both in a screenshot. Pictures, shadows, charts and hairlines are what goes wrong there, and nothing here checks them.
+
+## Waiting, failing, nothing there
+
+- What comes from a `resource` is drawn with the kit's `DataState`: a skeleton in the shape of what is to come, a message with a retry, a word for an empty list, and the data. While it loads again the old data stays. Where it fills the rest of a screen give it `class="min-h-0 flex-1"`: a list scrolls in there, and so does a message that is higher than the window. Where you draw it yourself, read `loading()` and `error()` where it is shown (`load_without_states`).
+- What is there at once gets no spinner.
+- A button that starts something shows that it runs, and cannot be pressed a second time until it is done.
+- An error says what did not work and what to do about it, in the person's language. The text of an exception belongs in the log.
+
+## Motion
+
+- Times come from the app's motion file; the kit's is `motion.ts`. In code write `ms("base")`. A class cannot name one, so use a number the file has, such as `duration-240` (`raw_duration`).
+- Whoever has asked the system for less motion gets the same change at once. `createMotion` sees to that by itself. Classes, `timing`, `spring`, `keyframes` and `LayoutAnimation` do not (`still_moves`): write `motion-reduce:transition-none` into the same class string, `motion-safe:` before `animate-…`, or ask `reduceMotion()` in the same function. The kit's `PRESS` is a whole class string for a thing that is pressed, and `ms()` is 0 for these people.
+- Move with opacity and transform, not with width and height. A thing that says "still running", such as a spinner, may go on.
+
+## When there is less room
+
+A window is narrower than on your screen because somebody made it so, has a small display, or has zoomed it; and text is larger because somebody needs it so.
+
+- **Nothing gives way by itself:** `flexShrink` is 0. In a row, what may become shorter gets `min-w-0 shrink` or `min-w-0 flex-1`; the text in it gets `truncate` or `line-clamp-2` where it must stay in its lines, and wraps otherwise.
+- **A row of buttons, chips or filters** gets `flex-wrap`, or turns into a menu below some width (`md:`).
+- **A box with text in it** has a least height (`min-h-11`), never a fixed one.
+- **A fixed width** is `w-full max-w-[420px]`, not `w-[420px]` (`too_wide`).
+- **Above a text size of 130 %** a label and its value go below each other: `fontScale() > 1.3`.
+- **Decide what scrolls** when there is more than fits: the list or the text, not the whole window.
+- What goes away when it is narrow is to be found somewhere else, such as in a menu. What goes first: the guide, "Responsive windows".
+
+## What is measured
+
+The step `fit` of `verify` runs the app's own tests once more at other window and text sizes, and looks at each screen they open after each of their steps. `fit --target <app>` does only that, for an app that is to be looked at and not changed; it takes up to a few minutes.
+
+| Rule | Means |
+|---|---|
+| `text_cut` | A text is longer or higher than the box it is in, or runs out of the window. Text that shortens itself with "…" is fine |
+| `out_of_window` | Something is outside the window, and nothing there scrolls |
+| `out_of_box` | Something sticks out of its box at this size and does not at the usual one |
+
+Each finding names the part, by its `testID` or its words, the size, by how much, and the test it was seen in. `fixes` says what to do. There is no exception for these. Change the layout, or, where a window should never be that small, `window.minSize` in `nsh.json`; do not take away the test that shows it.
+
+- **Only what a test opens is measured.** A new screen gets a test that opens it with a list long enough and names as long as they come. Tests find things by role, label or `testID`, not by where they are, so that they get through at every size.
+- **What was in view before the work and now lies wholly outside** at the usual size is told as `out_of_window`. A drawer that waits outside is no mistake as long as a test opens it.
+- **A test that resizes the window itself** (`setViewport`) is measured at that size as well.
+- **An app for several desktops** is measured at every size on the first of them, and at the usual and the smallest one on the others (`1280x800 on windows`), as each may have parts of its own.
+- **The real network is never used**, not even where a test asks for it (`network: "live"`): it is the app without a connection that is measured then.
+- **It sees frames, not pictures.** Colours, things on top of each other, what lies under a notch or behind a keyboard, and whether it looks right are for the screenshot.
+
+`verify` and `fit` say in the field `fit`, or in `seen`, what was looked at: the `sizes`; those `left` out because the app has many tests; how many `screens` and `tests`; how many tests `stopped` early at another size, which is common and no error; the files that could not be run at all (`not_run`); and how many screens a test opens for another platform (`for_others`).
+
+What became of the step stands in `steps`, or in `fit` when you asked for that alone:
+
+| Code | Do |
+|---|---|
+| `done` | Everything was measured, as far as the tests go |
+| `no_tests`, `no_screens` | No test opens the app. `verify` can be `clean` all the same; say that nobody measured, and write a test for each screen you made |
+| `no_platform` | The app does not say what it is made for. See above |
+| `unsupported` | This NSH or this machine cannot do it, or `.nsh` in the app is a link that leads elsewhere. Say so, and make the window narrow in a screenshot instead |
+| `too_large`, `timeout`, `failed`, `denied` | It was not done, or not to its end. `too_large` is also a single test file that opens thousands of screens: split it. With `denied` a tool wanted to write where only looking at an app does not allow it, such as a `target` folder that is a link. `verify` is not `clean` then. Run `verify --only test` to see whether the tests run at all, then the same command again, once; after that say so |
+
+## Answers of `fit --target <app>`
+
+| `code` | Do |
+|---|---|
+| `found` | `found` lists what does not hold, with `fixes`. Say the worst with the size it breaks at |
+| `nothing_found` | Say so, and how many screens and sizes that is about |
+| `partly_looked` | The field `fit` says why, in the table above |
+| `running` | The same command again: it picks up the answer |
+| `changed_meanwhile` | Somebody works on the app. The same command again, once |

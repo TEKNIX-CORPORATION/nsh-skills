@@ -3,7 +3,9 @@
  * about the app's files go in, findings come out.
  */
 import { held, lead, origin } from "./modules.mjs";
+import { motionFindings, namedTimes } from "./motion.mjs";
 import { reuse } from "./reuse.mjs";
+import { themeFindings } from "./theme.mjs";
 
 const THEME_FILE = /(^|\/)(theme|themes|tokens|palette|colou?rs)(\/|[^/]*$)/i;
 const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
@@ -232,15 +234,17 @@ export function repeatable(facts) {
  * `project` is the app as listed, `facts` what was read in each file of its own, `repeats`
  * the stretches found twice. A finding's `key` stays the same when lines move. With `known`,
  * what the catalog has, it looks as well for what is written anew since `since`.
+ * `room` is how wide the narrowest window of the app is inside its margins.
  */
-export function audit({ project, facts, repeats, rules, known = null, since = null }) {
+export function audit({ project, facts, repeats, rules, known = null, since = null, room = 328 }) {
   const layout = layoutOf(project.files, rules, project.entry);
   const app = { manifest: { exports: {} }, aliases: project.aliases, files: facts, kindOf: layout.kindOf };
   const uses = new Map([...facts].map(([file, read]) => [file, usesOf(app, file, read)]));
   const drawnModules = new Set([...uses.values()].flat().filter((use) => use.drawn && use.source.module !== undefined).map((use) => use.source.module));
   const ruleNames = Object.keys(rules.fixes);
   const exceptions = new Map();
-  const findings = [];
+  const findings = themeFindings(project.design);
+  const times = namedTimes(facts);
   for (const file of uses.keys()) {
     const read = facts.get(file);
     const { kind } = layout.kindOf(file);
@@ -251,7 +255,7 @@ export function audit({ project, facts, repeats, rules, known = null, since = nu
       const plain = ({ name }) => rules.surfaces.includes(name) && uses.get(file).some((use) => use.local === name.split(".")[0] && isPlatform(rules, use.source.module));
       for (const { name, line } of pressed.filter(plain)) found.push({ rule: "homemade_control", line, detail: name });
     }
-    found.push(...layerFindings(app, rules, file, uses.get(file), drawnModules));
+    found.push(...layerFindings(app, rules, file, uses.get(file), drawnModules), ...motionFindings(app, file, { times, room, platform: rules.platform }));
     const kept = found.filter((item) => !allowed.covers(item.rule, item.line));
     // No exception covers this one: nobody can vouch for what was not read.
     if (!read.complete || read.odd) kept.push({ rule: "unread_file", line: 1, detail: "" });

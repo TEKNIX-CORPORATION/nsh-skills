@@ -1,0 +1,42 @@
+/**
+ * The measuring with a real toolchain, on an app whose mistakes are known.
+ * It needs one: NSH_BIN=<path to nsh> node --test tests/fit/real.test.mjs
+ */
+import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { createAstGrep } from "../../skills/nsh-app/scripts/adapters/ast-grep/index.mjs";
+import { createLocalApp } from "../../skills/nsh-app/scripts/adapters/local-app/index.mjs";
+import { createLocalFit } from "../../skills/nsh-app/scripts/adapters/local-fit/index.mjs";
+import { fitStep } from "../../skills/nsh-app/scripts/core/fit.mjs";
+import { canConfine } from "../../skills/nsh-app/scripts/lib/confine.mjs";
+
+const toolchain = process.env.NSH_BIN;
+const data = (name) => JSON.parse(readFileSync(new URL(`../../skills/nsh-app/data/${name}.json`, import.meta.url), "utf8"));
+
+test("the known mistakes are found, and nothing else is", { skip: !toolchain }, async () => {
+  const box = realpathSync(mkdtempSync(path.join(tmpdir(), "nsh real ")));
+  try {
+    const root = path.join(box, "app");
+    cpSync(fileURLToPath(new URL("./app", import.meta.url)), root, { recursive: true });
+    const said = [];
+    const log = { write: (topic, text) => said.push(`${topic}: ${text}`) };
+    const deps = { apps: createLocalApp(), scanner: createAstGrep({ directory: process.env.NSH_FIT_TOOLS ?? path.join(box, "tools"), pin: data("tools").scanner, log }), fit: createLocalFit({ log }), sizing: data("platforms"), auditRules: data("audit") };
+    const { ran, code, findings, seen } = await fitStep(deps, { path: toolchain, root, job: "real-run", untouched: canConfine() });
+    assert.deepEqual([ran, code], [true, null], said.join("\n"));
+    const places = findings.map(({ rule, text }) => `${rule} ${/ in (?:[\w-]+ > )?([\w-]+) /.exec(text)?.[1]}`).sort();
+    assert.deepEqual([...new Set(places)], ["out_of_window wrong-late", "out_of_window wrong-tabs", "text_cut wrong-title"], JSON.stringify(findings, null, 1));
+    assert.ok(findings.some(({ text }) => text.startsWith('the text "Automation tools" in page > wrong-title is ')), "by what it says");
+    assert.equal(findings.some(({ key }) => key.endsWith("usual")), false, "at its usual size it is as it should be");
+    assert.ok(findings.some(({ text }) => / at 440x500\. .* after clock\.runFor$/.test(text)), "at the size the test has made, after a while on its clock");
+    // The narrowest pushes a tab off the screen that one of the tests looks for, and another one presses what is only there in its own size.
+    assert.deepEqual([seen.stopped, seen.not_run, seen.for_others, seen.sizes.length], [2 + 8, [], seen.sizes.length, 8]);
+    assert.deepEqual(readdirSync(root).sort(), [".nsh", "App.tsx", "nsh.json", "tests"]);
+    assert.equal(readdirSync(path.join(root, ".nsh")).includes("fit"), false);
+  } finally {
+    rmSync(box, { recursive: true, force: true });
+  }
+});

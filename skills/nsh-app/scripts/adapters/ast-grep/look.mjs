@@ -8,6 +8,13 @@ const acts = {
 };
 const inClass = { inside: { kind: "jsx_attribute", regex: "^(class|className)\\b", stopBy: "end" } };
 
+/** Calls that move something and do not look at the person's settings by themselves. */
+const MOVES = "^([\\s\\S]*\\.)?(timing|spring|keyframes|animateLayout)$|^LayoutAnimation\\.configureNext$";
+const callOf = (names) => ({ kind: "call_expression", has: { field: "function", regex: names } });
+const PLAYS = `${MOVES}|^createMotion$|^([\\s\\S]*\\.)?(play|entering|enter|exit)$`;
+
+const GIVES = "^[\"']?maxWidth\\b|^[\"']?(flexShrink|flex)[\"']?\\s*:\\s*([^0\\s]|0?\\.0*[1-9])";
+
 const LOOK = {
   "jsx-tag": { all: [any(["identifier", "member_expression", "nested_identifier"]), quietly({ inside: { ...any(OPENING), field: "name" } })] },
   "jsx-pressed": { all: [any(OPENING), quietly(acts)] },
@@ -16,6 +23,22 @@ const LOOK = {
   "jsx-sum": { all: [{ kind: "binary_expression", regex: "[\"'`]" }, quietly(inClass)] },
   pair: { kind: "pair", regex: "^[\"']?(fontSize|fontWeight|fontFamily|lineHeight|letterSpacing|color|[a-z]+Color)[\"']?\\s*:" },
   note: { kind: "comment" },
+  move: { all: [{ kind: "call_expression" }, quietly({ has: { field: "function", regex: MOVES } })] },
+  timed: {
+    any: [
+      { all: [{ kind: "pair", regex: "^[\"']?duration[\"']?\\s*:\\s*[\\d._]+$" }, quietly({ inside: { ...callOf(PLAYS), stopBy: "end" } })] },
+      { kind: "pair", regex: "^[\"']?(transition|animation)Duration[\"']?\\s*:\\s*[\"'`]?[\\d.]" },
+    ],
+  },
+  load: { kind: "variable_declarator", has: { field: "value", kind: "call_expression", regex: "^(resource\\b|computed\\s*(<[^(]*>)?\\(\\s*async\\b)" } },
+  "jsx-wide": {
+    all: [
+      { kind: "pair", regex: "^[\"']?(width|minWidth)[\"']?\\s*:\\s*\\d+$" },
+      quietly({ inside: { kind: "jsx_attribute", regex: "^[a-zA-Z]*[sS]tyle\\b", stopBy: "end" } }),
+      // A width gives way where something lets it; a least width never does.
+      { any: [{ regex: "^[\"']?minWidth" }, { not: { inside: { kind: "object", has: { kind: "pair", regex: GIVES } } } }] },
+    ],
+  },
 };
 
 export const lookText = () => ruleText(LOOK);
@@ -55,13 +78,20 @@ export function lookOf(matches) {
   return {
     tags: of("jsx-tag").map(({ text, line }) => ({ name: text, line })),
     pressed: of("jsx-pressed").map(({ text, line }) => ({ name: /^<\s*([\w$.]+)/.exec(text)?.[1] ?? "", line })),
-    texts: of("text").map(({ text, line }) => ({ text, line })),
+    texts: of("text").map(({ text, line, at }) => ({ text, line, at })),
     joined: [...new Set(joined.map((match) => match.line))].map((line) => ({ line })),
     pairs: of("pair").map(({ text, line }) => {
       const at = text.indexOf(":");
       return { key: text.slice(0, at).replace(/["'\s]/g, ""), value: text.slice(at + 1).trim().slice(0, 80), line };
     }),
-    notes: of("note").map(({ text, line, lastLine }) => ({ text, line, lastLine })),
+    moves: of("move").map(({ text, line }) => {
+      const [, call, first] = /^([^(]*)\(\s*([\w$.]*)/.exec(text) ?? [];
+      return { call: (call ?? "").replace(/\s+/g, "").slice(0, 80), first: first ?? "", line };
+    }),
+    timed: of("timed").map(({ text, line }) => ({ text: text.replace(/["'\s]/g, "").replace(":", ": "), line })),
+    loads: of("load").flatMap(({ text, line }) => (/^[\w$]+/.test(text) ? [{ name: /^[\w$]+/.exec(text)[0], call: /=\s*(resource|computed)\b/.exec(text)?.[1] ?? "", line }] : [])),
+    wide: of("jsx-wide").map(({ text, line }) => ({ text: text.replace(/["']/g, ""), width: Number(/\d+$/.exec(text)[0]), line })),
+    notes: of("note").map(({ text, line, at, lastLine }) => ({ text, line, at, lastLine })),
     codeFrom: (lastImport?.lastLine ?? 0) + 1,
   };
 }

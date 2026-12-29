@@ -1,4 +1,6 @@
-import type { Component, JSX } from "nsh";
+import type { Component, JSX, ResourceState } from "nsh";
+import type { AppearanceChoice, ThemePickerProps } from "../../../skills/nsh-app/assets/ui/appearance";
+import type { MotionToken } from "../../../skills/nsh-app/assets/ui/motion";
 import type {
   ButtonProps,
   DialogProps,
@@ -7,6 +9,14 @@ import type {
   TextFieldProps,
   Tone,
 } from "../../../skills/nsh-app/assets/ui/types";
+
+export interface DataSource<T> {
+  (): T | undefined;
+  loading(): boolean;
+  error(): unknown;
+  state(): ResourceState;
+  refetch(): void;
+}
 
 export interface KitUi {
   AppRoot: Component<{ children?: JSX.Element; testID?: string }>;
@@ -52,4 +62,37 @@ export interface KitUi {
   ErrorState: Component<{ message: string; title?: string; onRetry?: () => void; retryLabel?: string; testID?: string }>;
   LoadingState: Component<{ label: string; testID?: string }>;
   StatusChip: Component<{ tone: Tone; children: string; icon?: IconName; testID?: string }>;
+  Skeleton: Component<{ lines?: number; class?: string; testID?: string }>;
+  DataState: <T>(props: {
+    source: DataSource<T>;
+    children: (value: () => T) => JSX.Element;
+    isEmpty?: (value: T) => boolean;
+    empty?: JSX.Element;
+    loading?: JSX.Element;
+    errorMessage?: (error: unknown) => string;
+    class?: string;
+    testID?: string;
+  }) => JSX.Element;
+  ThemePicker: Component<ThemePickerProps>;
+  keepAppearance: (storageKey?: string) => Promise<AppearanceChoice>;
+  MOTION: {
+    readonly instant: number;
+    readonly fast: number;
+    readonly base: number;
+    readonly slow: number;
+    readonly slower: number;
+  };
+  EASE: {
+    readonly out: [number, number, number, number];
+    readonly inOut: [number, number, number, number];
+    readonly in: [number, number, number, number];
+    readonly settle: [number, number, number, number];
+  };
+  DISTANCE: {
+    readonly sm: number;
+    readonly md: number;
+    readonly lg: number;
+  };
+  ms: (token: MotionToken) => number;
+  PRESS: string;
 }

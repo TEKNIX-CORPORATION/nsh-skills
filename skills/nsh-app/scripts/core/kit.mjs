@@ -5,6 +5,7 @@
 import { layoutOf } from "./audit.mjs";
 import { heldAgainst, offer, shelf } from "./catalog.mjs";
 import { readModules, switchedOff } from "./discovery.mjs";
+import { givenIn } from "./modules.mjs";
 import { shelfKey } from "./record.mjs";
 import { appAt } from "./target.mjs";
 
@@ -36,6 +37,20 @@ async function importedBy({ scanner, log }, root, file, text, bases) {
   const facts = read.ok ? read.value.get(file) : null;
   if (facts?.complete) return facts.links.map(({ from }) => from);
   return bases.map(({ module }) => module).filter((module) => text.includes(`"${module}"`) || text.includes(`'${module}'`));
+}
+
+/** What a file gives out by name, and the words it has, which the other files reach for as well. */
+const has = (text) => [...givenIn(text), ...[...text.matchAll(/^ {2}(\w+)(?=: |\()/gm)].map((match) => match[1])];
+
+/** What the kit of today has and the app's own copies do not: files that are new to the app may need it. */
+function lacking(kit, held, place) {
+  const found = kit.files.flatMap((name) => {
+    const text = held.get(`${place}/${name}`);
+    const own = text === null ? null : new Set(has(text));
+    const missing = own === null ? [] : [...new Set(has(kit.text(name)))].filter((item) => !own.has(item));
+    return missing.length > 0 ? [[name, missing]] : [];
+  });
+  return Object.fromEntries(found);
 }
 
 export async function addKit(deps, { target }) {
@@ -71,7 +86,7 @@ export async function addKit(deps, { target }) {
     const added = await apps.add(app.root, absent.map((name) => [`${place}/${name}`, textOf(name)]), { within: shared });
     // What is there by now is the app's. The same command again adds the rest.
     if (!added.ok) return { status: "failed", code: added.code, place, added: added.made.map((name) => name.slice(place.length + 1)) };
-    return { status: "ok", code: absent.length > 0 ? "added" : "already_there", place, added: absent, library: library && offer(index, library) };
+    return { status: "ok", code: absent.length > 0 ? "added" : "already_there", place, added: absent, lacks: lacking(kit, held, place), library: library && offer(index, library) };
   }
   return { status: "degraded", code: "names_taken", place: shared };
 }

@@ -1,8 +1,13 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { closeSync, mkdirSync, openSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 const LIMIT = 1024 * 1024;
+/** So long a command that was told to end may take over it. */
+const GRACE_MS = 5_000;
+/** What a command started may keep its output open once it has ended itself. That is over after so long without a word, and after so long in any case. */
+const QUIET_MS = 1_000;
+const DRAIN_MS = 5_000;
 
 /** Variables that move where the toolchain reads, writes or which tools it calls. */
 const REDIRECTS = ["NSH_TSC", "NSH_CACHE", "NSH_HOME", "NSH_VERSION", "NSH_CHANNEL", "NSH_VERBOSE", "CARGO_TARGET_DIR"];
@@ -17,6 +22,38 @@ function openSink(file) {
   if (!file) return null;
   mkdirSync(path.dirname(file), { recursive: true });
   return openSync(file, "w", 0o600);
+}
+
+/** What runs here: who started it, and when, as a number is given again once its process has ended. */
+function running() {
+  const { stdout } = spawnSync("ps", ["-A", "-o", "pid=,ppid=,lstart="], { encoding: "utf8", maxBuffer: 16 * LIMIT });
+  const lines = (stdout ?? "").matchAll(/^\s*(\d+)\s+(\d+)\s+(.*?)\s*$/gm);
+  return new Map([...lines].map(([, pid, above, since]) => [Number(pid), { above: Number(above), since }]));
+}
+
+/** Tells a command and all that it started to end, and gives back what ends those that have not. */
+function endTree(root) {
+  if (process.platform === "win32") {
+    spawnSync("taskkill", ["/pid", String(root), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+    return () => {};
+  }
+  const before = running();
+  const all = [root];
+  for (const one of all) for (const [pid, { above }] of before) if (above === one && !all.includes(pid)) all.push(pid);
+  const send = (signal, to) => {
+    for (const pid of to) {
+      try {
+        process.kill(pid, signal);
+      } catch {
+        // It has ended.
+      }
+    }
+  };
+  send("SIGTERM", all);
+  return () => {
+    const now = running();
+    send("SIGKILL", all.filter((pid) => now.has(pid) && now.get(pid).since === before.get(pid)?.since));
+  };
 }
 
 /**
@@ -40,7 +77,9 @@ export function run(command, args, { cwd, env, timeoutMs = 10_000, onChild, sink
     } finally {
       if (file !== null) closeSync(file);
     }
+    let heard = performance.now();
     const collect = (key) => (chunk) => {
+      heard = performance.now();
       if (out[key].length < most) out[key] += chunk;
     };
     child.stdout?.setEncoding("utf8").on("data", collect("stdout"));
@@ -49,17 +88,34 @@ export function run(command, args, { cwd, env, timeoutMs = 10_000, onChild, sink
     // A program that ends without reading its input is judged by how it ended.
     child.stdin?.on("error", () => {});
     child.stdin?.end(input);
+    let waiting;
+    let last;
+    let finish = () => {};
     const timer = setTimeout(() => {
       out.timedOut = true;
-      child.kill("SIGTERM");
-      setTimeout(() => child.kill("SIGKILL"), 5_000).unref();
+      finish = endTree(child.pid);
+      last = setTimeout(finish, GRACE_MS);
     }, timeoutMs);
+    child.on("exit", () => {
+      // It has ended in time, or was told to. Its number may be another's from here on.
+      clearTimeout(timer);
+      const ended = performance.now();
+      heard = ended;
+      waiting = setInterval(() => {
+        if (performance.now() - heard < QUIET_MS && performance.now() - ended < DRAIN_MS) return;
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+      }, QUIET_MS / 4);
+    });
     child.on("error", (error) => {
       clearTimeout(timer);
       resolve({ ...out, missing: true, stderr: String(error) });
     });
     child.on("close", (exit, signal) => {
       clearTimeout(timer);
+      clearTimeout(last);
+      clearInterval(waiting);
+      finish();
       if (sink) out.stdout = readSink(sink, most);
       resolve({ ...out, exit, signal });
     });
@@ -98,8 +154,8 @@ const NO_COMPILER = /running (cargo|rustc)\b.*(no such file|not found)|(cargo|ru
 
 /** A command's result in the core's words. The text itself goes to the log only. */
 export function outcomeOf(result) {
-  if (result.exit === 0) return { ok: true };
   if (result.timedOut) return { ok: false, code: "timeout" };
+  if (result.exit === 0) return { ok: true };
   if (result.missing) return { ok: false, code: "unsupported" };
   if (result.signal) return { ok: false, code: "interrupted" };
   const text = `${result.stdout}\n${result.stderr}`;

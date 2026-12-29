@@ -1,11 +1,16 @@
-import { existsSync, realpathSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
+import path from "node:path";
 
 const SANDBOX = "/usr/bin/sandbox-exec";
 
-/** Whether this machine can run a command with no network and no writes outside given places. */
+let confines = null;
+
+/** Whether a command can be run here with no network and no writes outside given places. It cannot where this process is held that way itself. */
 export function canConfine() {
-  return process.platform === "darwin" && existsSync(SANDBOX);
+  confines ??= process.platform === "darwin" && spawnSync(SANDBOX, ["-p", "(version 1)\n(allow default)", "/usr/bin/true"], { stdio: "ignore" }).status === 0;
+  return confines;
 }
 
 const quoted = (file) => `"${file.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
@@ -33,6 +38,25 @@ export function confined(command, args, { read = [], write = [] }) {
 /** The command wrapped so that it cannot write below `protect`; as it is where the machine cannot do that. */
 export function shielded(command, args, protect) {
   if (!canConfine()) return [command, args];
-  const profile = `(version 1)\n(allow default)\n(deny file-write* (subpath ${quoted(realpathSync(protect))}))`;
-  return [SANDBOX, ["-p", profile, command, ...args]];
+  return [SANDBOX, ["-p", `(version 1)\n(allow default)\n(deny file-write* (subpath ${quoted(realpathSync(protect))}))`, command, ...args]];
+}
+
+/** Where a file is, or would be: what leads to it may be a link, and it may not be there yet. */
+function placeOf(file) {
+  try {
+    return realpathSync(file);
+  } catch {
+    const above = path.dirname(file);
+    return above === file ? file : path.join(placeOf(above), path.basename(file));
+  }
+}
+
+/** The command wrapped so that it writes only below `write`, or anywhere where that is not given, and never to the files in `keep`. */
+export function writing(command, args, { write = null, keep = [] }) {
+  if (!canConfine()) throw new Error("this machine cannot confine a command");
+  const of = (kind, files) => files.map((file) => `(${kind} ${quoted(placeOf(file))})`).join(" ");
+  const profile = ["(version 1)", "(allow default)"];
+  if (write) profile.push("(deny file-write*)", `(allow file-write* (literal "/dev/null") ${of("subpath", write)})`);
+  if (keep.length > 0) profile.push(`(deny file-write* ${of("literal", keep)})`);
+  return [SANDBOX, ["-p", profile.join("\n"), command, ...args]];
 }

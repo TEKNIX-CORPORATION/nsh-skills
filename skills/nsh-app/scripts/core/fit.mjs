@@ -1,0 +1,317 @@
+/**
+ * Whether the screens of an app hold together in windows of other sizes and
+ * with larger text. The app's own tests are run again at each size; what they
+ * bring to the screen comes in as frames, and what is wrong with those is
+ * decided here.
+ */
+import { lead } from "./modules.mjs";
+
+/** Of these the content moves or lies elsewhere, so it may be larger than they are. */
+const MOVES = new Set(["scroll", "list"]);
+/** These lie on top of everything and stand for themselves. */
+const APART = new Set(["modal", "overlay", "popover", "portal"]);
+const WORDS = new Set(["text", "input"]);
+/** Pictures are cut to their frame on purpose. */
+const PICTURES = new Set(["image", "canvas", "svg", "video"]);
+/** Points that nobody sees: rounding, the space a font keeps above and below its letters, and a border. */
+const SPARE = 2;
+const SPARE_BELOW_TEXT = 4;
+const LONGEST_EXCERPT = 40;
+const MOST_NAMED = 3;
+/** So many runs of a test file take a few minutes; an app with more files is measured at fewer sizes. */
+const MOST_RUNS = 240;
+const FEWEST_SIZES = 3;
+/** The usual size and the smallest are enough to see what an app has for one more system only. */
+const SIZES_BESIDE = 2;
+const MOST_READ = 3_000;
+/** A small phone, for an app that does not say what it is made for. */
+const NARROWEST = 360;
+const MARGINS = 32;
+/** Nothing is wrong with the app where one of these is why it was not measured. */
+export const NOT_MEASURED = ["no_tests", "no_screens", "no_platform", "unsupported"];
+
+const percent = (text) => `${Math.round(text * 100)} %`;
+const nameOf = ({ width, height, text, beside, as }) => `${width}x${height}${text === 1 ? "" : `, text ${percent(text)}`}${beside ? ` on ${as}` : ""}`;
+const points = (value) => (typeof value === "number" && Number.isFinite(value) && value >= 1 ? Math.round(value) : null);
+
+/**
+ * What an app is made for, by what its manifest says, or else its tests, or
+ * else by its having a window. Of several systems with the same sizes the
+ * first is measured at all of them, and those `beside` it at a few.
+ */
+export function familiesOf({ platforms, window }, texts, families) {
+  const said = (names) => Object.entries(families).flatMap(([family, { names: own }]) => own.filter((name) => names.includes(name)).map((as, at) => ({ family, as, beside: at > 0 })));
+  const tested = texts.flatMap((text) => [...text.matchAll(/\bplatform\s*:\s*["'`](\w+)["'`]/g)].map((match) => match[1]));
+  const found = [said(platforms), said(tested)].find((list) => list.length > 0);
+  if (found) return found;
+  return window ? Object.entries(families).filter(([, item]) => item.window).map(([family, { names }]) => ({ family, as: names[0], beside: false })) : [];
+}
+
+const leastOf = ({ window }) => ({ width: points(window?.minSize?.width), height: points(window?.minSize?.height) });
+
+/** The sizes to measure at, each once, none smaller than the window can be made. */
+export function sizesFor({ family, as, beside = false }, design, families) {
+  const { sizes, window: windowed = false } = families[family];
+  const opens = windowed ? { width: points(design.window?.defaultSize?.width), height: points(design.window?.defaultSize?.height) } : {};
+  const least = windowed ? leastOf(design) : {};
+  const found = sizes.slice(0, beside ? SIZES_BESIDE : sizes.length).map((item) => {
+    const given = { default: opens, smallest: least }[item.size] ?? {};
+    // The more a system is zoomed, the fewer points the same window has.
+    const atLeast = (side) => Math.max(Math.round((given[side] ?? item[side]) / (item.zoom ?? 1)), least[side] ?? 0);
+    return { width: atLeast("width"), height: atLeast("height"), text: item.text, safe: item.safe ?? null, why: item.why };
+  });
+  const named = found.map((item) => ({ ...item, name: nameOf({ ...item, beside, as }), family, as, beside }));
+  return named.filter((item, at) => named.findIndex((other) => other.name === item.name) === at).map((item, at) => ({ ...item, usual: at === 0 }));
+}
+
+/** How wide the narrowest window is inside the margins a screen usually has. */
+export function roomOf(design, families) {
+  const widths = familiesOf(design, [], families).flatMap((family) => sizesFor(family, design, families)).map(({ width }) => width);
+  return (widths.length > 0 ? Math.min(...widths) : NARROWEST) - MARGINS;
+}
+
+/** As many of the sizes as there is time for, taken from every family in turn, and every system at its usual one. */
+export function chosen(perFamily, files) {
+  const fewest = perFamily.reduce((sum, [first]) => sum + (first.beside ? 1 : FEWEST_SIZES), 0);
+  const most = Math.max(fewest, Math.floor(MOST_RUNS / Math.max(1, files)));
+  const after = ({ beside }, at) => (beside ? FEWEST_SIZES - 0.5 + at : at);
+  const inTurn = perFamily.flatMap((sizes) => sizes.map((item, at) => ({ item, at: after(item, at) }))).sort((a, b) => a.at - b.at).map(({ item }) => item);
+  return { sizes: inTurn.slice(0, most), left: inTurn.slice(most) };
+}
+
+/**
+ * The test files with everything in them that has to be told otherwise in a
+ * copy: `turns` are the names of what they load. A helper through which a test
+ * opens the app is copied with it; all else is loaded from where it is.
+ */
+export function copiesOf({ tests, facts, aliases, module }) {
+  const names = { files: new Map([...facts.keys()].map((name) => [name, true])), manifest: { exports: {} }, aliases };
+  const linked = new Map([...facts].map(([name, { links }]) => [name, links.map((link) => ({ link, file: lead(names, name, link.from).file }))]));
+  const reaches = new Set([...facts].filter(([, { links }]) => links.some(({ from }) => from === module)).map(([name]) => name));
+  for (let before = -1; before !== reaches.size; ) {
+    before = reaches.size;
+    for (const [name, links] of linked) if (links.some(({ file }) => reaches.has(file))) reaches.add(name);
+  }
+  const copy = (name) => ({
+    name,
+    text: facts.get(name).text,
+    turns: linked.get(name).flatMap(({ link, file }) => {
+      if (link.at === undefined) return [];
+      const place = { at: link.at, length: link.from.length };
+      if (link.from === module) return [{ ...place, to: "harness" }];
+      if (reaches.has(file)) return [{ ...place, to: "copy", file }];
+      return link.from.startsWith(".") ? [{ ...place, to: "original", spelled: link.from }] : [];
+    }),
+  });
+  const withHelpers = (test) => {
+    const found = [test];
+    for (const name of found) for (const { file } of linked.get(name)) if (reaches.has(file) && !found.includes(file)) found.push(file);
+    return found;
+  };
+  return tests.filter((name) => reaches.has(name)).map((name) => ({ name, files: withHelpers(name).map(copy) }));
+}
+
+const round = (value) => Math.round(value * 10) / 10;
+/** Rows of a list have the same thing wrong with them; elsewhere a number tells one control from another, unless it is some record's. */
+const nameIn = (id, listed) => (listed ? id.replace(/\d+/g, "#") : id.replace(/[\da-f]{8}-[\da-f-]{27}|[\da-f]{16,}|\d{4,}/gi, "#"));
+const shorter = (text) => (text.length > LONGEST_EXCERPT ? `${text.slice(0, LONGEST_EXCERPT - 1)}…` : text);
+const seen = ({ hidden, width, height }) => !hidden && width > 0 && height > 0;
+const apartFrom = (one, other) => one.x >= other.x + other.width || one.y >= other.y + other.height || one.x + one.width <= other.x || one.y + one.height <= other.y;
+
+/** How far one frame leaves another, by side; only what is more than nobody sees. */
+function beyond(inner, outer, spareBelow = SPARE) {
+  const sides = {
+    right: [inner.x + inner.width - outer.x - outer.width, SPARE],
+    left: [outer.x - inner.x, SPARE],
+    bottom: [inner.y + inner.height - outer.y - outer.height, spareBelow],
+    top: [outer.y - inner.y, spareBelow],
+  };
+  return Object.fromEntries(Object.entries(sides).filter(([, [by, least]]) => by > least).map(([side, [by]]) => [side, round(by)]));
+}
+
+/**
+ * Everything on one screen, by its place, that leaves the box it lies in or
+ * the window. What only lies in something that leaves the window, and does so
+ * on the same side by no more, is not told of again.
+ */
+export function leaving({ tree, texts, window }) {
+  const found = [];
+  const inView = new Set();
+  const words = [];
+  /** Whether there is anything to read or to use in it: nobody misses the rest. */
+  const says = new Map();
+  const collect = (node) => {
+    if (node.hidden) return false;
+    if (node.type === "text" && seen(node)) words.push(node);
+    const inside = node.children.map(collect).some(Boolean);
+    says.set(node, !PICTURES.has(node.type) && (WORDS.has(node.type) || node.id !== null || inside));
+    return says.get(node);
+  };
+  tree.forEach(collect);
+  // Which text is which is only known while there are as many as the screen says it has. One that is off the screen may not be among those.
+  const named = [words, words.filter((node) => !apartFrom(node, window))].find((list) => list.length === texts.length) ?? [];
+  const saying = new Map(named.map((node, index) => [node, texts[index].replace(/\s+/g, " ").trim()]));
+  /** What a person would know a part of the screen by. */
+  const within = (node) => (saying.has(node) ? [saying.get(node)] : node.children.flatMap(within)).filter(Boolean).slice(0, MOST_NAMED);
+
+  const walk = (node, { box, inWindow, told, ids, kinds, listed }) => {
+    if (node.hidden) return;
+    const apart = APART.has(node.type);
+    const path = node.id === null ? ids : [...ids, nameIn(node.id, listed)];
+    const below = node.id === null ? [...kinds, node.type] : [node.type];
+    let known = apart ? {} : told;
+    if (seen(node)) {
+      const text = node.type === "text";
+      const item = { place: [...path, ...(path.length > 0 ? below.slice(1) : below), `(${node.type})`].join("/"), path, text, words: within(node) };
+      if (says.get(node) && !apartFrom(node, window)) inView.add(item.place);
+      const add = (of, container, sides) => {
+        const [side, by] = Object.entries(sides).sort((a, b) => b[1] - a[1])[0] ?? [];
+        if (side && says.get(node)) found.push({ ...item, of, side, by, gone: apartFrom(node, container) });
+      };
+      if (inWindow || apart) {
+        const past = Object.fromEntries(Object.entries(beyond(node, window)).filter(([side, by]) => by > (known[side] ?? 0) + SPARE));
+        add("window", window, past);
+        known = { ...known, ...past };
+      }
+      if (box && !apart) add("box", box, beyond(node, box, text ? SPARE_BELOW_TEXT : SPARE));
+    }
+    const moves = MOVES.has(node.type);
+    // What hangs on a point without a size of its own is meant to stand out from it.
+    const inside = { box: moves || !seen(node) ? null : node, inWindow: (inWindow || apart) && !moves, told: known, ids: path, kinds: node.id === null ? below : [], listed: listed || moves };
+    for (const child of node.children) walk(child, inside);
+  };
+  for (const node of tree) walk(node, { box: null, inWindow: true, told: {}, ids: [], kinds: [], listed: false });
+  return { found, inView };
+}
+
+function sentence({ item: { text, words, path, of, side, by, gone }, sizes, screen, level }) {
+  const named = words.map((word) => `"${shorter(word)}"`).join(", ");
+  const what = text ? `the text ${named}`.trim() : named ? `the part with ${named}` : "something";
+  const where = path.length > 0 ? ` in ${path.slice(-2).join(" > ")}` : "";
+  const how = gone && of === "window" ? "is outside the window" : of === "window" ? `leaves the window by ${Math.round(by)} pt (${side})` : `is ${Math.round(by)} pt too ${["left", "right"].includes(side) ? "wide" : "high"} for its box`;
+  const [first, ...others] = sizes.map((size) => (size.usual ? `${size.name} (the usual size)` : size.name));
+  const more = others.length === 0 ? "" : `, and at ${others.length === 1 ? others[0] : `${others.length} more sizes`}`;
+  return `${what}${where} ${how} at ${first}${more}${level === "gone" ? ", and was in view there before" : ""}. Seen in ${screen.file} after ${screen.step}`;
+}
+
+/**
+ * What is wrong with an app by its screens at each size, and what was in view
+ * at the usual one. The others are held against that: what stands out of its
+ * box there is meant to, so only what is worse than there is told. `before`
+ * is what was in view when the work began.
+ */
+export function judged(screens, before = []) {
+  const places = new Map();
+  const view = new Set();
+  for (const screen of screens) {
+    const { size } = screen;
+    const told = leaving({ ...screen, window: { x: 0, y: 0, width: size.width, height: size.height } });
+    if (size.usual) for (const place of told.inView) view.add(`${size.as} ${place}`);
+    for (const item of told.found) {
+      const key = `${size.as} ${item.place}`;
+      const kept = places.get(key) ?? places.set(key, { window: new Map(), box: new Map() }).get(key);
+      if (!(kept[item.of].get(size.name)?.item.by >= item.by)) kept[item.of].set(size.name, { item, screen });
+    }
+  }
+  const seenBefore = new Set(before);
+  const wrong = (key, sizes) => {
+    const all = [...sizes.values()];
+    const usual = all.find(({ screen }) => screen.size.usual)?.item;
+    // Nobody can tell a drawer kept outside from a button that has slipped there, but by where it was.
+    const lost = usual?.gone && usual.of === "window" && seenBefore.has(key) && !view.has(key);
+    // Text that needs more room than it has does so to the right or below; to the other sides it was put there.
+    const own = lost || (usual && !usual.gone && (usual.of === "window" || (usual.text && ["right", "bottom"].includes(usual.side))));
+    // What is kept outside until it is called for is no more wrong at another size.
+    const worse = ({ item, screen }) => !screen.size.usual && item.by > (usual?.by ?? 0) + SPARE && !(item.gone && (usual?.gone || !view.has(key)));
+    const counted = all.filter(own ? ({ item }) => item === usual : worse).sort((a, b) => b.item.by - a.item.by);
+    return counted.length > 0 ? { ...counted[0], sizes: counted.map(({ screen }) => screen.size), level: lost ? "gone" : own ? "usual" : "other" } : null;
+  };
+  const findings = [...places].flatMap(([key, { window, box }]) => {
+    // One thing that leaves both its box and the window is one thing.
+    const found = wrong(key, window) ?? wrong(key, box);
+    if (!found) return [];
+    const rule = found.level !== "gone" && found.item.text ? "text_cut" : found.item.of === "window" ? "out_of_window" : "out_of_box";
+    return [{ rule, severity: "error", file: null, line: null, text: sentence(found), key: `${key} ${found.level}`, size: found.screen.size, same: sameness(rule, found) }];
+  });
+  return { findings: together(findings), view: [...view] };
+}
+
+const placeOf = ({ width, height, text }) => nameOf({ width, height, text });
+/** What makes a mistake on one system the same on another: the place, what it leaves and how far, and the size. */
+const sameness = (rule, { item: { place, of, side, by }, screen: { size }, level }) => JSON.stringify([rule, place, level, of, side, Math.round(by), placeOf(size)]);
+
+/** The same mistake on several systems is told in the same words, so that whoever reads it hears of it once. */
+function together(findings) {
+  const groups = new Map();
+  for (const item of findings) groups.set(item.same, [...(groups.get(item.same) ?? []), item]);
+  return findings.map(({ same, size, ...finding }) => {
+    const [first, ...others] = groups.get(same);
+    return others.length === 0 ? finding : { ...finding, text: `${first.text}. The same at ${placeOf(size)} on ${others.map((other) => other.size.as).join(" and ")}` };
+  });
+}
+
+/** What the tests load, so that those that open the app can be copied: all of the app is read only where they do it through a helper. */
+async function readTests({ apps, scanner }, root, { files, tests, aliases }, module) {
+  const texts = await apps.read(root, [...tests, ...files]);
+  const opens = [...texts].filter(([, text]) => text?.includes(module)).map(([name]) => name);
+  const wanted = opens.every((name) => tests.includes(name)) ? opens : [...new Set([...tests, ...files])];
+  if (wanted.length > MOST_READ) return { ok: false, code: "too_large" };
+  const read = await scanner.look(root, wanted);
+  if (!read.ok) return read;
+  const said = tests.map((name) => texts.get(name) ?? "");
+  return { ok: true, copies: copiesOf({ tests: tests.filter((name) => read.value.has(name)), facts: read.value, aliases, module }), texts: said };
+}
+
+/** The size a screen was at: a test may have given the window one of its own. Null for one that the window cannot have. */
+function sizeAt(size, at, { sizes, design, families }) {
+  if (at === null) return size;
+  const { window: windowed } = families[size.family];
+  const [width, height] = at.map(points);
+  const least = windowed ? leastOf(design) : {};
+  if (!width || !height || width < (least.width ?? 0) || height < (least.height ?? 0)) return null;
+  const own = { ...size, width, height, usual: false };
+  return sizes.find(({ as, name }) => as === size.as && name === nameOf(own)) ?? { ...own, name: nameOf(own) };
+}
+
+/** Which names a test may give for its system to be run at these sizes: one that is measured for itself is not run for another too. */
+function namesFor({ family, as }, sizes, families) {
+  const others = new Set(sizes.filter((size) => size.as !== as).map((size) => size.as));
+  return families[family].names.filter((name) => !others.has(name));
+}
+
+/** Runs the app's tests at each size and says what does not hold together there. `before` is what was in view when the work began. */
+export async function fitStep(deps, { path, root, job, untouched = false, before = [], onChild }) {
+  const { apps, fit, scanner, sizing, auditRules } = deps;
+  const without = (code) => ({ ran: false, code, findings: [] });
+  if (!fit.capabilities().measure || !scanner.capabilities().look) return without("unsupported");
+  const project = await apps.project(root);
+  const { tests, design, large } = project;
+  const readable = (names) => names.filter((name) => !large.includes(name));
+  if (tests.length === 0) return without("no_tests");
+  const read = await readTests(deps, root, { files: readable(project.files), tests: readable(tests), aliases: project.aliases }, `${auditRules.platform}/test`);
+  if (!read.ok) return without(read.code);
+  if (read.copies.length === 0) return without("no_screens");
+  const families = familiesOf(design, read.texts, sizing.families);
+  if (families.length === 0) return without("no_platform");
+  const { sizes, left } = chosen(families.map((family) => sizesFor(family, design, sizing.families)), read.copies.length);
+  const asked = sizes.map((size) => ({ ...size, names: namesFor(size, sizes, sizing.families) }));
+  const seenAt = await fit.measure({ toolchain: path, root, job, tests: read.copies, sizes: asked, untouched, onChild });
+  const screens = seenAt.screens.flatMap(({ size: index, test, at = null, ...screen }) => {
+    const size = sizeAt(sizes[index], at, { sizes, design, families: sizing.families });
+    return size ? [{ ...screen, size, file: read.copies[test].name }] : [];
+  });
+  // A test written for one size may well end early at another. That it cannot be run at all, even at the usual size, is told.
+  const closed = seenAt.files.filter(({ size, failed, again }) => failed && !again && sizes[size].usual).map(({ test }) => read.copies[test].name);
+  const seen = {
+    sizes: sizes.filter((size) => screens.some((screen) => screen.size === size)).map(({ name }) => name),
+    left: left.map(({ name }) => name),
+    screens: screens.length,
+    tests: seenAt.files.reduce((sum, { tests: count }) => sum + count, 0),
+    stopped: seenAt.files.reduce((sum, { stopped }) => sum + stopped, 0),
+    not_run: [...new Set(closed)],
+    for_others: seenAt.other,
+  };
+  const code = !seenAt.ran ? seenAt.code : screens.length > 0 ? null : closed.length > 0 || seen.stopped > 0 ? "failed" : "no_screens";
+  const { findings, view } = judged(screens, code === null ? before : []);
+  return { ran: code === null, code, findings, view, seen };
+}

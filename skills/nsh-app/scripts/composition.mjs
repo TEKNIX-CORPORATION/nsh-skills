@@ -16,6 +16,7 @@ import { createHomebrew } from "./adapters/homebrew/index.mjs";
 import { createLocalApp } from "./adapters/local-app/index.mjs";
 import { createJscpd } from "./adapters/jscpd/index.mjs";
 import { createLocalChecks } from "./adapters/local-checks/index.mjs";
+import { createLocalFit } from "./adapters/local-fit/index.mjs";
 import { createLocalBox } from "./adapters/local-box/index.mjs";
 import { createLocalWorkspace } from "./adapters/local-workspace/index.mjs";
 import { createNshSite } from "./adapters/nsh-site/index.mjs";
@@ -155,10 +156,12 @@ export function compose() {
         scanner: createAstGrep({ directory, pin: tools.scanner, log }),
         repeats: createJscpd({ directory, pin: tools.repeats, log }),
         auditRules: data("audit"),
+        fit: createLocalFit({ log }),
       };
     },
     kit: { ...data("kit"), text: (name) => readFileSync(new URL(name, ASSETS), "utf8") },
     places: data("audit"),
+    sizing: data("platforms"),
     keyOf,
     ...listening(),
     reminding: { ...data("reminders"), shimText: readFileSync(new URL("../assets/hook/nsh-app.mjs", import.meta.url), "utf8") },

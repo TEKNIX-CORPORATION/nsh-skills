@@ -30,6 +30,9 @@ const MOST_LINKED = 5000;
 const ASKING = /(^|\/)(nsh\.(json|lock)|Cargo\.(toml|lock))$/;
 const CODE = /\.tsx?$/;
 const NOT_APP_CODE = /(\.d\.ts|\.(test|spec|stories)\.tsx?)$/;
+const TEST = /\.test\.tsx?$/;
+/** The kinds of device a manifest has a part of its own for. */
+const PLATFORMS = ["macos", "windows", "linux", "ios", "android", "web"];
 /** Where packages are installed, for the app and for all of its repository. */
 const INSTALLED = ["node_modules", ".nsh/vendor"];
 /** The files that say which versions an app is made for and with. */
@@ -215,15 +218,34 @@ const NAMED_COLORS = ["background", "foreground", "card", "popover", "primary", 
 /** What the theme of every app has. An app that gives one of these another value still means the same by it. */
 const USUAL = new Set([...NAMED_COLORS, ...NAMED_COLORS.map((name) => `${name}-foreground`), ...[1, 2, 3, 4, 5].map((at) => `chart-${at}`), "radius", "font-sans", "font-mono"]);
 
+const entriesOf = (value) => (typeof value === "object" && value !== null && !Array.isArray(value) ? Object.entries(value) : []);
+
+/** What an app says it is made for: kinds of devices, and a window with its sizes. */
+const madeFor = (manifest) => ({ platforms: PLATFORMS.filter((name) => Object(manifest[name]) === manifest[name]), window: Object(manifest.window) === manifest.window ? manifest.window : null });
+
+/** What an app's theme says for each appearance, and on which line of which file. */
+function themeOf(root, manifest) {
+  const apart = typeof manifest.theme === "string";
+  const file = path.resolve(root, apart ? manifest.theme : MANIFEST);
+  const text = textOf(file);
+  const { cssVars } = Object(apart ? readJson(file) : manifest.theme);
+  const lineOf = (part, name) => {
+    const quoted = (word, from) => text.indexOf(JSON.stringify(word), from);
+    const at = quoted(name, Math.max(0, quoted(part, Math.max(0, quoted("cssVars", 0)))));
+    return at < 0 ? 1 : text.slice(0, at).split("\n").length;
+  };
+  const side = (part) => Object.fromEntries(entriesOf(Object(cssVars)[part]).map(([name, value]) => [name, { value, line: lineOf(part, name) }]));
+  return { file: relativeTo(root, file), both: side("theme"), light: side("light"), dark: side("dark") };
+}
+
 /** The names an app has added to its theme, each with where it is defined and what it stands for. */
 function tokensOf(root, manifest) {
-  const entries = (value) => (typeof value === "object" && value !== null && !Array.isArray(value) ? Object.entries(value) : []);
   const theme = typeof manifest.theme === "string" ? readJson(path.resolve(root, manifest.theme)) : manifest.theme;
   const groups = [
-    ...entries(manifest.tailwind).map(([kind, names]) => [`tailwind.${kind}`, names, kind === "colors"]),
-    ...entries(theme?.cssVars).map(([part, names]) => [`theme.cssVars.${part}`, names, true]),
+    ...entriesOf(manifest.tailwind).map(([kind, names]) => [`tailwind.${kind}`, names, kind === "colors"]),
+    ...entriesOf(theme?.cssVars).map(([part, names]) => [`theme.cssVars.${part}`, names, true]),
   ];
-  return groups.flatMap(([place, names, usual]) => entries(names).filter(([name]) => !(usual && USUAL.has(name))).map(([name, value]) => ({ name, place, value })));
+  return groups.flatMap(([place, names, usual]) => entriesOf(names).filter(([name]) => !(usual && USUAL.has(name))).map(([name, value]) => ({ name, place, value })));
 }
 
 /** Where a locked library comes from, however its version was chosen. */
@@ -321,22 +343,28 @@ export function createLocalApp({ most = MOST_FOLLOWED, linked = MOST_LINKED, put
       const manifest = readJson(path.join(root, MANIFEST));
       const entry = typeof manifest.entry === "string" ? relativeTo(root, path.resolve(root, manifest.entry)) : "App.tsx";
       const names = [];
+      const tests = [];
       const large = [];
       const outside = [];
       const home = resolved(root);
       const closed = [];
       for (const file of await written(root, path.join(root, entry), { most: linked, aside, closed: (dir) => closed.push(relativeTo(root, dir)) })) {
-        if (!CODE.test(file) || NOT_APP_CODE.test(file)) continue;
+        const test = TEST.test(file);
+        if (!CODE.test(file) || (NOT_APP_CODE.test(file) && !test)) continue;
         const facts = await stat(file).catch(() => null);
         if (!facts) continue;
-        names.push(relativeTo(root, file));
         const real = resolved(file);
-        if (!real || !inside(home, real)) outside.push(relativeTo(root, file));
+        const own = Boolean(real) && inside(home, real);
+        // What a link brings in from elsewhere is tested there.
+        if (test && !own) continue;
+        (test ? tests : names).push(relativeTo(root, file));
+        if (!own) outside.push(relativeTo(root, file));
         if (facts.size > LONGEST_CODE) large.push(relativeTo(root, file));
       }
       const aliases = aliasesOf(root, manifest, path.dirname(path.join(root, entry)));
       // Nobody can say what lies in a folder that could not be opened.
-      return { files: [...names, ...closed].sort(), large: [...large, ...closed], outside, entry, aliases, tokens: tokensOf(root, manifest) };
+      const design = { ...madeFor(manifest), appearance: ["light", "dark"].includes(manifest.appearance) ? manifest.appearance : null, theme: themeOf(root, manifest) };
+      return { files: [...names, ...closed].sort(), tests: tests.sort(), large: [...large, ...closed], outside, entry, aliases, tokens: tokensOf(root, manifest), design };
     },
 
     /** The places a transaction may have been begun for, from here up: the directory itself first. */
@@ -389,7 +417,7 @@ export function createLocalApp({ most = MOST_FOLLOWED, linked = MOST_LINKED, put
         const { dependencies } = manifest;
         const named = typeof dependencies === "object" && dependencies !== null ? Object.keys(dependencies) : [];
         const native = manifest.rust !== undefined || existsSync(path.join(root, "Cargo.toml"));
-        return { kind: "app", root, range: text ? range : null, rangeInvalid: range !== null && !text, dependencies: named, native, id: said(manifest.id), name: said(manifest.name) ?? path.basename(root) };
+        return { kind: "app", root, range: text ? range : null, rangeInvalid: range !== null && !text, dependencies: named, native, id: said(manifest.id), name: said(manifest.name) ?? path.basename(root), design: madeFor(manifest) };
       } catch {
         return { ...NONE, kind: "broken", root };
       }

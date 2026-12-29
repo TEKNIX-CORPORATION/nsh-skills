@@ -50,6 +50,15 @@ test("called again it adds nothing, and a file changed since stays changed", asy
   assert.equal((await world.addKit()).code, "already_there");
 });
 
+test("an app with an older kit is told what its own copies do not have, which the new files may need", async () => {
+  const world = worldWith({ "src/ui/types.ts": "// kit;\nexport const WORDS = {\n  busy: \"Lädt\",\n};\nexport const mine = 1;\n", "src/ui/controls.tsx": "// kit;" });
+  world.kit.text = (name) => (name === "types.ts" ? '// kit;\nexport const WORDS = {\n  busy: "Loading",\n  empty: "Nothing",\n  required: (label) => label,\n};\nexport function Skeleton() {}\n' : `// kit; ${name}\n`);
+  const { added, lacks } = await world.addKit();
+  assert.deepEqual([added, lacks], [["index.ts"], { "types.ts": ["Skeleton", "empty", "required"] }]);
+  assert.match(world.files.get("src/ui/types.ts"), /Lädt/, "it is the app's");
+  assert.deepEqual((await worldWith().addKit()).lacks, {});
+});
+
 const THERE = { "src/ui/types.ts": "// kit;", "src/ui/index.ts": "// kit;" };
 
 test("called again it names the library its controls are built on, not the one that would be picked by now", async () => {

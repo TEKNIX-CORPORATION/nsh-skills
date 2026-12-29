@@ -119,6 +119,21 @@ test("a manifest that cannot be read is fixed before anything is judged by it", 
   assert.deepEqual([npmStyle.steps[0], npmStyle.app.range, npmStyle.app.fits], ["fix_manifest", null, null]);
 });
 
+test("the answer names the kinds of devices an app is made for, as its manifest has them", async () => {
+  const world = createWorld();
+  const named = async (design) => {
+    world.app = { ...OLD, design };
+    return (await ask(world, "read")).app.platforms;
+  };
+  assert.deepEqual(await named({ platforms: ["phone", "desk"], window: null }), ["desk", "phone"]);
+  assert.deepEqual(await named({ platforms: ["phone"], window: { title: "It" } }), ["phone"]);
+  assert.deepEqual(await named({ platforms: [], window: {} }), ["desk"]);
+  // It does not say, or nobody could read it.
+  assert.deepEqual(await named({ platforms: [], window: null }), []);
+  world.app = { kind: "broken", root: "/work/app-a", range: null, rangeInvalid: false };
+  assert.deepEqual((await ask(world, "change")).app.platforms, []);
+});
+
 test("an app that declares no range fits", async () => {
   const world = createWorld();
   world.app = { ...OLD, range: null };

@@ -1,4 +1,4 @@
-import { Overlay, Scroll, signal, View, type ViewRef } from "nsh";
+import { Overlay, resource, Scroll, signal, View, type ViewRef } from "nsh";
 import { GalleryDialogs } from "./GalleryDialogs";
 import type { KitUi } from "./kit-types";
 
@@ -18,20 +18,25 @@ export function Gallery(props: GalleryProps) {
     Caption,
     ConfirmButton,
     CopyButton,
+    DataState,
     EmptyState,
     ErrorState,
     Figure,
     IconButton,
     Label,
     LoadingState,
+    PRESS,
     PageHeader,
     SearchInput,
     SecretField,
     Section,
     SettingsRow,
+    Skeleton,
     StatusChip,
     TextField,
+    ThemePicker,
     Title,
+    ms,
   } = props.ui;
 
   const fieldA = signal("");
@@ -51,6 +56,7 @@ export function Gallery(props: GalleryProps) {
   const copyCount = signal(0);
   const confirmCount = signal(0);
   const retryCount = signal(0);
+  const sampleData = resource(async () => ["Alpha", "Beta"]);
 
   return (
     <AppRoot testID="app-root">
@@ -280,6 +286,21 @@ export function Gallery(props: GalleryProps) {
                 testID="error-state"
               />
               <Caption testID="retry-count">{`Retries: ${retryCount()}`}</Caption>
+              <Skeleton lines={3} testID="gallery-skeleton" />
+              <DataState source={sampleData} testID="gallery-data-state">
+                {(items) => <Body>{items().join(", ")}</Body>}
+              </DataState>
+            </Section>
+
+            <Section title="Appearance & Motion" testID="appearance-section">
+              <ThemePicker testID="gallery-theme-picker" />
+              <View
+                onPress={() => {}}
+                class={`rounded-lg border border-border bg-card px-3 py-2 ${PRESS}`}
+                testID="gallery-press"
+              >
+                <Caption>{`Base duration: ${ms("base")} ms`}</Caption>
+              </View>
             </Section>
 
             <Section title="Dialogs" testID="dialogs-section">

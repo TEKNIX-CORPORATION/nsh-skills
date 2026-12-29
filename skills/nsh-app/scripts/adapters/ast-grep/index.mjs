@@ -42,6 +42,17 @@ function covers(parts, source) {
   return source.subarray(at).toString("utf8").trim() === "";
 }
 
+/** Gives each match its place in the text: the scanner counts bytes. */
+function place(matches, source) {
+  let bytes = 0;
+  let at = 0;
+  for (const match of matches.sort((a, b) => a.start - b.start)) {
+    at += source.subarray(bytes, match.start).toString("utf8").length;
+    bytes = match.start;
+    match.at = at;
+  }
+}
+
 /** The same text with inline types as plain words of the same length, and what they named. */
 export function plainly(text) {
   const named = [];
@@ -156,6 +167,7 @@ export function createAstGrep({ directory, pin, log, request }) {
         const { byteOffset, start, end } = match.range;
         file.matches.push({ id: match.ruleId.replace(/-tsx?$/, ""), text: match.text, start: byteOffset.start, end: byteOffset.end, line: start.line + 1, lastLine: end.line + 1 });
       }
+      for (const { matches: own, source } of files.values()) place(own, source);
       return { ok: true, value: files };
     } finally {
       rmSync(work, { recursive: true, force: true });

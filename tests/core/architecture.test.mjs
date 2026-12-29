@@ -48,6 +48,14 @@ test("dependencies point inwards", () => {
   assert.deepEqual(broken(SCRIPTS), []);
 });
 
+/** What Node 18 does not have. An import of a missing name stops the whole command, whatever is written behind it. */
+const YOUNGER = /import\s*\{[^}]*\bavailableParallelism\b|\.(?:toSorted|toReversed|toSpliced)\(|\bgroupBy\(|\bwithResolvers\b|\bfromAsync\b|\bimport\.meta\.(?:dirname|filename)\b|node:sqlite/;
+
+test("nothing needs a younger Node than the one that is asked for", () => {
+  assert.deepEqual(files(SCRIPTS).filter((file) => YOUNGER.test(readFileSync(file, "utf8"))), []);
+  for (const line of ['import { cpus, availableParallelism } from "node:os";', "list.toSorted()", "Object.groupBy(a, b)", "import.meta.dirname"]) assert.match(line, YOUNGER);
+});
+
 test("each rule notices its own violation", () => {
   const box = mkdtempSync(path.join(tmpdir(), "nsh-rules-"));
   try {

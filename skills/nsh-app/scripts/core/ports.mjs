@@ -34,6 +34,7 @@
  * @property {boolean} rangeInvalid   declared as something other than text
  * @property {string | null} id        what it goes by wherever a copy of it lies
  * @property {string | null} name
+ * @property {{ platforms: string[], window: object | null }} [design]  what its manifest says it is made for; only of an app
  *
  * @typedef {object} AppProject
  * @property {(target: string) => Promise<AppInfo>} inspect  reads only
@@ -56,11 +57,14 @@
  *
  * @typedef {object} Project
  * @property {string[]} files      the app's own code, by name
+ * @property {string[]} tests      its test files that lie in it themselves
  * @property {string[]} large      those of them that are too long to be read, and folders nobody may open
  * @property {string[]} outside    those of them that only a link brings into the app
  * @property {string} entry
  * @property {object[]} aliases
+ * @property {{ platforms: string[], window: object | null, appearance: "light" | "dark" | null, theme: { file: string, both: Shades, light: Shades, dark: Shades } }} design  the kinds of device its manifest has a part for, its window as declared there, the one appearance it is held to, and what its theme says for each
  * @property {{ name: string, place: string, value: any }[]} tokens  the names it has added to its theme, for colours, sizes and fonts
+ * @typedef {Record<string, { value: any, line: number }>} Shades
  *
  * @typedef {{ state: "none" | "unreadable" | "read", packages: { name: string, version: string | null, origin: string, commit: string | null, native: boolean }[] }} AppLock
  *
@@ -130,7 +134,7 @@
  * @property {(root: string, names: string[]) => Promise<Result<Map<string, FileFacts>>>} scan  of unknown code, confined
  * @property {(root: string, names: string[]) => Promise<Result<Map<string, FileFacts & { look: Look, text: string }>>>} look  of the user's own app; `text` is what all the rest was read in
  * @typedef {{ complete: boolean, odd: boolean, links: object[], exports: object[], imported: Record<string, { from: string, original: string }>, parts: object[] }} FileFacts  a part has its `line` and `lastLine`; a link says `at` which character of the file the name of what it loads begins, unless that is a type named in the middle of the code
- * @typedef {{ tags: Spot[], pressed: Spot[], texts: object[], joined: object[], pairs: object[], notes: object[], codeFrom: number }} Look
+ * @typedef {{ tags: Spot[], pressed: Spot[], texts: object[], joined: object[], pairs: object[], notes: object[], codeFrom: number, moves: { call: string, first: string, line: number }[], timed: { text: string, line: number }[], loads: { name: string, line: number }[], wide: { text: string, width: number, line: number }[] }} Look  `moves` are the calls that move something whatever the person's settings are
  * @typedef {{ name: string, line: number }} Spot
  *
  * @typedef {object} DuplicateScan
@@ -149,6 +153,14 @@
  *
  * `run` takes `protect` as well: a directory nothing may be written below, where the machine can see to it.
  * For "test" it also names what passed: `passed: { file, name }[]`.
+ *
+ * @typedef {object} Fit                          the app's own tests, run again without a window at each of several sizes
+ * @property {() => { measure: boolean, untouched: boolean }} capabilities  `untouched` where the machine can see to it that nothing in the app is written meanwhile
+ * @property {(request: { toolchain: string, root: string, job: string, tests: TestCopy[], sizes: Size[], untouched?: boolean, onChild?: (pid: number) => void }) => Promise<{ ran: boolean, code: string | null, screens: Screen[], files: { size: number, test: number, failed: boolean, tests: number, stopped: number }[], other: number }>} measure  what was seen before it had to end comes with `ran: false` as well; `other` counts what was opened for other kinds of device
+ * @typedef {{ name: string, files: { name: string, text: string, turns: object[] }[] }} TestCopy  a test and the helpers it opens the app through; each of `turns` is a name in the text that leads elsewhere from a copy: `{ at, length, to: "harness" | "copy" | "original" }`
+ * @typedef {{ width: number, height: number, text: number, safe: object | null, as: string, names: string[] }} Size  `names` are what tests may call this kind of device, `as` the one for those that do not say
+ * @typedef {{ size: number, test: number, step: string, tree: Frame[], texts: string[] }} Screen
+ * @typedef {{ type: string, id: string | null, x: number, y: number, width: number, height: number, hidden: boolean, children: Frame[] }} Frame
  *
  * @typedef {{ rule: string, severity: "error" | "warning", file: string | null, line: number | null, text: string, test?: string }} Finding  `test` is the name of the one that failed
  *

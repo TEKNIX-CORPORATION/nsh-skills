@@ -133,3 +133,68 @@ export function StatusChip(props: StatusChipProps) {
     </View>
   );
 }
+
+export interface SkeletonProps {
+  lines?: number;
+  class?: string;
+  testID?: string;
+}
+
+function normalizeLines(lines?: number): number {
+  if (lines === undefined || !Number.isFinite(lines)) {
+    return 1;
+  }
+  const whole = Math.floor(lines);
+  if (whole < 1) {
+    return 1;
+  }
+  return whole;
+}
+
+function lineWidthClass(index: number, total: number): string {
+  if (index === 0) {
+    return "w-full";
+  }
+  if (index === total - 1) {
+    return "w-2/3";
+  }
+  return "w-5/6";
+}
+
+/** Decorative placeholder shape using theme tokens, pulsing only when motion is allowed. */
+export function Skeleton(props: SkeletonProps) {
+  const count = () => normalizeLines(props.lines);
+  const blockClass = (index: number, total: number) => {
+    const base = `h-4 ${lineWidthClass(index, total)} rounded-md bg-muted motion-safe:animate-pulse`;
+    if (props.class) {
+      return `${base} ${props.class}`;
+    }
+    return base;
+  };
+  const indices = () => Array.from({ length: count() }, (_, index) => index);
+
+  return (
+    <If
+      when={count() === 1}
+      else={
+        <View
+          testID={props.testID}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          class="w-full gap-2"
+        >
+          <Each of={indices()} key={(index) => index}>
+            {(index) => <View class={blockClass(index(), count())} />}
+          </Each>
+        </View>
+      }
+    >
+      <View
+        testID={props.testID}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        class={blockClass(0, 1)}
+      />
+    </If>
+  );
+}

@@ -14,7 +14,7 @@ const files = (directory) =>
     .map((entry) => path.join(entry.parentPath ?? entry.path, entry.name));
 const own = [...["skills", "tests", "tools", "evals", "plans"].filter((name) => existsSync(path.join(ROOT, name))).flatMap(files), ...["README.md", "LICENSE", "context.md", "package.json"].map((name) => path.join(ROOT, name)).filter(existsSync)];
 const scripts = (...names) => names.map((name) => read(SKILL, "scripts", name)).join("\n");
-const documents = ["SKILL.md", ...readdirSync(path.join(SKILL, "references")).map((name) => `references/${name}`)].map((name) => [name, read(SKILL, name)]);
+const documents = ["SKILL.md", ...files("skills/nsh-app/references").map((name) => path.relative(SKILL, name).split(path.sep).join("/"))].map((name) => [name, read(SKILL, name)]);
 const said = (text) => new Set([...text.matchAll(/`([a-z_]+)`/g)].map((match) => match[1]));
 
 test("nothing here says whose machine it was written on", () => {
@@ -71,7 +71,7 @@ test("every file a document sends to is there, and every option it names is one 
   const taken = new Set([...entry.matchAll(/\["(?:force|target)", [^\]]*\]/g)].flatMap(([list]) => JSON.parse(list)));
   for (const [name, text] of documents) {
     for (const [, target] of text.matchAll(/`(?:<skill>\/)?((?:references|data|assets|scripts)\/[\w./-]+)`/g)) assert.ok(existsSync(path.join(SKILL, target)), `${name}: ${target}`);
-    for (const line of text.split("\n").filter((item) => /nsh-app\.mjs|`(start|verify|catalog|kit|repair|reminders|audit)\b[^`]*--/.test(item))) {
+    for (const line of text.split("\n").filter((item) => /nsh-app\.mjs|`(start|verify|catalog|kit|repair|reminders|audit|fit)\b[^`]*--/.test(item))) {
       for (const [, option] of line.matchAll(/--([a-z-]+)/g)) assert.ok(taken.has(option), `${name}: --${option}`);
     }
   }
@@ -141,9 +141,13 @@ test("the ways to pass a ready-made component by are shown as the audit reads th
   const shown = [...page.matchAll(/^ *\/\/ (nsh-app: allow .*)$/gm)].map((match) => match[1]);
   assert.deepEqual(shown.map((line) => /^nsh-app: allow catalog_has_it(?: for [a-z0-9-]+)? because .{8,}$/.test(line)), [true, true]);
   const { fixes } = JSON.parse(read(SKILL, "data/audit.json"));
-  const rules = new Set([...scripts("core/audit.mjs", "core/reuse.mjs").matchAll(/rule: "([a-z_]+)"|add\("([a-z_]+)"/g)].map((match) => match[1] ?? match[2]));
+  const rules = new Set([...scripts("core/audit.mjs", "core/reuse.mjs", "core/theme.mjs", "core/motion.mjs").matchAll(/rule: "([a-z_]+)"|add\("([a-z_]+)"/g)].map((match) => match[1] ?? match[2]));
   assert.deepEqual([...rules].sort(), Object.keys(fixes).sort());
   assert.match(/^\| `same_look` \|.*$/m.exec(page)[0], /ask again with `--needs` by its name and the same `--look`/, "what is listed there may not fit the app");
+  const design = said(read(SKILL, "references/design.md"));
+  const looks = [...scripts("core/theme.mjs", "core/motion.mjs").matchAll(/rule: "([a-z_]+)"|add\("([a-z_]+)"/g)].map((match) => match[1] ?? match[2]);
+  assert.ok(new Set(looks).size >= 6, String(looks));
+  assert.deepEqual(looks.filter((rule) => !design.has(rule)), []);
   for (const rule of ["catalog_has_it", "not_reusable"]) assert.ok(said(page).has(rule), rule);
   for (const code of ["found", "nothing_found", "partly_looked"]) assert.ok(said(read(SKILL, "SKILL.md")).has(code) && scripts("core/look.mjs").includes(`"${code}"`), code);
   // What became of the whole, and of a single file.
@@ -180,4 +184,42 @@ test("no commit carries a private address once the repository has somewhere to g
   if (remotes === "") return t.skip("nothing is published from here");
   const addresses = new Set(git("log", "--all", "--format=%ae%n%ce").split("\n"));
   assert.deepEqual([...addresses].filter((address) => !/@users\.noreply\.github\.com$|^noreply@/.test(address)), []);
+});
+
+test("each kind of device has a page, which start leads to and which names the sizes that are measured", () => {
+  const { families, fixes } = JSON.parse(read(SKILL, "data/platforms.json"));
+  const common = read(SKILL, "references/design.md");
+  const pages = [...common.matchAll(/^\| `([a-z]+)` \| `(references\/platforms\/[a-z]+\.md)` \|$/gm)].map((match) => match.slice(1));
+  assert.deepEqual(pages, Object.keys(families).map((family) => [family, `references/platforms/${family}.md`]));
+  assert.deepEqual(readdirSync(path.join(SKILL, "references/platforms")).sort(), Object.keys(families).map((family) => `${family}.md`).sort());
+  const named = { default: "`defaultSize`", smallest: "`minSize`" };
+  for (const [family, page] of pages) {
+    const text = read(SKILL, page);
+    const rows = families[family].sizes.map(({ size, width, height, zoom, text: scale, why }) => `| ${named[size] ?? `${width}x${height}`}${zoom ? ` / ${zoom}` : ""} | ${Math.round(scale * 100)} % | ${why} |`);
+    const [, table] = /\| Points \| Text \| What it stands for \|\n\|[-|]+\|\n((?:\|.*\n)+)/.exec(text);
+    assert.deepEqual(table.trim().split("\n"), rows, page);
+    // Which of them somebody has used on an app, and which only read about.
+    assert.equal(/\*\*Not tried on a real app yet:\*\*/.test(text), family !== "desktop", page);
+    for (const name of families[family].names) assert.ok(common.includes(`\`${name}\``), name);
+  }
+  const { width, height } = families.desktop.sizes.find(({ size }) => size === "smallest");
+  const usual = families.desktop.sizes[0];
+  assert.ok(read(SKILL, "references/platforms/desktop.md").includes(`it is ${usual.width}x${usual.height} and ${width}x${height}`));
+  const rules = [...scripts("core/fit.mjs").matchAll(/"(text_cut|out_of_[a-z]+)"/g)].map((match) => match[1]);
+  assert.deepEqual([...new Set(rules)].sort(), Object.keys(fixes).sort());
+  assert.deepEqual(rules.filter((rule) => !said(common).has(rule)), []);
+  assert.ok(read(SKILL, "SKILL.md").includes("`app.platforms`"));
+  const [, list] = /NOT_MEASURED = (\[[^\]]*\])/.exec(scripts("core/fit.mjs"));
+  const codes = [...JSON.parse(list), ...codesIn(scripts("core/fit.mjs", "adapters/local-fit/index.mjs")), "timeout", "done", "found", "nothing_found", "partly_looked", "changed_meanwhile", "running"];
+  assert.deepEqual(codes.filter((code) => !said(common).has(code)), []);
+  for (const field of ["sizes", "left", "screens", "tests", "stopped", "not_run", "for_others"]) assert.ok(said(common).has(field) && scripts("core/fit.mjs").includes(`${field}:`), field);
+});
+
+test("what the kit has is named where it is described", () => {
+  const { names } = JSON.parse(read(SKILL, "data/kit.json"));
+  const page = read(SKILL, "references/screens.md");
+  // These come from the library the app has, under the kit's names.
+  const controls = ["Button", "IconButton", "Icon", "Spinner", "TextField", "Dialog"];
+  assert.deepEqual(names.filter((name) => !controls.includes(name) && !page.includes(`\`${name}\``)), []);
+  for (const name of ["ms", "PRESS", "MOTION", "keepAppearance"]) assert.ok(page.includes(`\`${name}\``) && [scripts("../assets/ui/motion.ts"), scripts("../assets/ui/appearance.tsx")].some((text) => new RegExp(`export (?:const|function) ${name}\\b`).test(text)), name);
 });

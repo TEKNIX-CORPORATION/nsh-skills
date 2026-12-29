@@ -5,6 +5,7 @@
 import { audit, readOwn, repeatable } from "./audit.mjs";
 import { noted, sourceKeys, sourcesFor } from "./catalog.mjs";
 import { keepAll, owe, owedBy, packed, switchedOffOwn } from "./components.mjs";
+import { fitStep, NOT_MEASURED, roomOf } from "./fit.mjs";
 import { counted, lostTests, MOST_SHOWN, newOnes, shown, shownTests } from "./findings.mjs";
 import { FORGOTTEN_MS } from "./leases.mjs";
 import { reviewLock, trustedBy } from "./mend.mjs";
@@ -19,7 +20,12 @@ const UPDATE_WAIT_MS = 10 * 60 * 1000;
 /** A job that was launched and has not taken its lock yet. */
 const BOOT_MS = 10_000;
 export const PHASES = ["before", "after"];
-export const STEPS = ["check", "test", "build", "audit"];
+export const STEPS = ["check", "test", "build", "audit", "fit"];
+/** Told of for themselves: a repair has nothing to do with either. */
+const OURS = ["audit", "fit"];
+/** For whoever only wants to know how the screens stand. */
+const LOOK = "look";
+const MOST_LISTED = 100;
 
 /** What the catalog has for this app, or had when the work began, and whose app it is. */
 async function knownFor(deps, app, note) {
@@ -32,7 +38,7 @@ async function knownFor(deps, app, note) {
 }
 
 export async function auditStep(deps, root, { phase, note }) {
-  const { apps, scanner, repeats, auditRules } = deps;
+  const { apps, scanner, repeats, auditRules, sizing } = deps;
   if (!scanner.capabilities().look) return { ran: false, code: "unsupported", findings: [] };
   const app = await apps.inspect(root);
   const project = await apps.project(root);
@@ -43,7 +49,7 @@ export async function auditStep(deps, root, { phase, note }) {
   const since = note?.written ?? null;
   // Before the work it is only noted what there is: nothing of it has to be otherwise.
   const everything = phase === "before" ? { all: null, shared: {} } : since;
-  const { findings, written, items, instead } = audit({ project, facts: read.value, repeats: found.ok ? found.value : [], rules: auditRules, known, since: everything });
+  const { findings, written, items, instead } = audit({ project, facts: read.value, repeats: found.ok ? found.value : [], rules: auditRules, known, since: everything, room: roomOf(project.design, sizing.families) });
   const { tokens = [] } = project;
   // What is kept has to be what was looked at, so it is put together from that and not read once more.
   const portable = items.filter((item) => !item.trouble);
@@ -61,7 +67,7 @@ export async function auditStep(deps, root, { phase, note }) {
 }
 
 /** Runs the steps on the app as it lies there. The audit goes beside the toolchain's own steps, which take turns. */
-async function runSteps(deps, { root, path, only, phase, note, onChild, beat }) {
+async function runSteps(deps, { job, root, path, only, phase, note, onChild, beat }) {
   const wanted = (step) => only === null || only === step;
   const outcome = {};
   const guarded = async (step, work) => {
@@ -75,6 +81,7 @@ async function runSteps(deps, { root, path, only, phase, note, onChild, beat }) 
   };
   const toolchain = async () => {
     for (const step of ["check", "test", "build"]) if (wanted(step)) outcome[step] = await guarded(step, () => deps.checks.run(path, root, step, { onChild }));
+    if (wanted("fit")) outcome.fit = await guarded("fit", () => fitStep(deps, { job, path, root, untouched: phase === LOOK, before: note?.view, onChild }));
   };
   const reading = async () => {
     if (wanted("audit")) outcome.audit = await guarded("audit", () => auditStep(deps, root, { phase, note }));
@@ -83,19 +90,27 @@ async function runSteps(deps, { root, path, only, phase, note, onChild, beat }) 
   return outcome;
 }
 
-const passed = ({ ran, code }) => ran || code === "no_tests";
+const passed = ([step, { ran, code }]) => ran || (step === "fit" ? NOT_MEASURED : ["no_tests"]).includes(code);
+/** Whether anything can be held against what this step found: of screens that nobody measured nothing is known. */
+const counts = ([step, outcome]) => (step === "fit" ? outcome.ran : passed([step, outcome]));
+
+function fixesFor({ auditRules, sizing }, findings) {
+  const known = { ...auditRules.fixes, ...sizing.fixes };
+  const rules = new Set(findings.filter(({ step }) => OURS.includes(step)).map(({ rule }) => rule));
+  return Object.fromEntries([...rules].map((rule) => [rule, known[rule]]));
+}
 
 function summary(deps, { outcome, findings, fresh, compared }) {
   const steps = Object.fromEntries(Object.entries(outcome).map(([step, { ran, code }]) => [step, code ?? (ran ? "done" : "failed")]));
   const groups = shown(fresh);
-  const rules = new Set(fresh.filter((finding) => finding.step === "audit").map((finding) => finding.rule));
   return {
     steps,
     compared,
     new: groups.slice(0, MOST_SHOWN),
     more: Math.max(0, groups.length - MOST_SHOWN),
     earlier: findings.length - fresh.length,
-    fixes: Object.fromEntries([...rules].map((rule) => [rule, deps.auditRules.fixes[rule]])),
+    fixes: fixesFor(deps, fresh),
+    ...(outcome.fit?.seen && { fit: outcome.fit.seen }),
   };
 }
 
@@ -124,11 +139,11 @@ function notesOf({ store, leases, edition }, appKey, build) {
   return all.filter(({ note }) => note?.build === build && note.edition === edition).map((item) => ({ ...item, open: leases.open(appKey, item.work) }));
 }
 
-/** A note without what another one, that looked at the same steps, did not find. */
+/** A note without what another one, that looked at the same steps, did not find, and with all that either had in view. */
 function knownToBoth(note, other) {
   const least = (key, count) => (other.steps.includes(JSON.parse(key)[0]) ? Math.min(count, other.findings[key] ?? 0) : count);
   const findings = Object.entries(note.findings).map(([key, count]) => [key, least(key, count)]);
-  return { ...note, findings: Object.fromEntries(findings.filter(([, count]) => count > 0)), written: writtenInBoth(note.written, other.written), sources: note.sources && other.sources ? note.sources.filter((key) => other.sources.includes(key)) : undefined };
+  return { ...note, findings: Object.fromEntries(findings.filter(([, count]) => count > 0)), view: [...new Set([...(note.view ?? []), ...(other.view ?? [])])], written: writtenInBoth(note.written, other.written), sources: note.sources && other.sources ? note.sources.filter((key) => other.sources.includes(key)) : undefined };
 }
 
 /** The components both have seen; one that was another in each counts as changed, whichever it is held against. */
@@ -141,8 +156,8 @@ function writtenInBoth(one, other) {
 /**
  * What a piece of work is held against whose own note may be any of these.
  * Nothing is excused that one of them did not find, or could not look for, a
- * test that any of them saw pass has to be there, and a library is an old one
- * only if they all had it from where it is.
+ * test that any of them saw pass and what any of them had in view have to be
+ * there, and a library is an old one only if they all had it from where it is.
  */
 function common(notes) {
   if (notes.length === 0) return null;
@@ -173,7 +188,7 @@ function remember({ store, leases, clock }, appKey, work, note) {
 }
 
 /** Two pieces of work with the same note can be told the same. */
-const measureOf = ({ keyOf }, note) => (note === null ? null : keyOf(JSON.stringify([note.findings, note.steps, note.tests, note.lock, note.written, note.sources])));
+const measureOf = ({ keyOf }, note) => (note === null ? null : keyOf(JSON.stringify([note.findings, note.steps, note.tests, note.view, note.lock, note.written, note.sources])));
 
 /** The shared components that a piece of work has brought or changed, and those that are still owed from an earlier one. */
 function toKeep({ store }, appKey, { items, bundles, keeps }, note) {
@@ -225,7 +240,7 @@ export async function runVerify(deps, { job, app: appKey }) {
     if (toolchain?.build !== build) return finish({ status: "degraded", code: "toolchain_changed" });
     const before = await deps.apps.fingerprint(root);
     const lockBefore = await deps.apps.lock(root);
-    const outcome = await runSteps(deps, { root, path, only, phase, note, onChild: (pid) => lock.attachChild(job, pid), beat });
+    const outcome = await runSteps(deps, { job, root, path, only, phase, note, onChild: (pid) => lock.attachChild(job, pid), beat });
     const reused = outcome.audit?.reused ?? null;
     written = await deps.apps.written(root);
     const now = await deps.apps.fingerprint(root);
@@ -235,12 +250,19 @@ export async function runVerify(deps, { job, app: appKey }) {
     // Also when it changed meanwhile: what came in then would be old news to the next check.
     if (now.whole) seen = now.key;
     const findings = Object.entries(outcome).flatMap(([step, { findings: list }]) => list.map((finding) => ({ ...finding, step })));
-    const whole = Object.values(outcome).every(passed);
+    const whole = Object.entries(outcome).every(passed);
     const lockNow = await deps.apps.lock(root);
     // From here on nothing is waited for: what is written down is written by whoever holds the lock.
     beat();
 
-    const noted = { at: clock.now(), build, edition: deps.edition, findings: counted(findings), steps: Object.keys(outcome).filter((step) => passed(outcome[step])), tests: outcome.test?.passed ?? [], lock: lockNow, ...(reused && { written: reused.written, sources: reused.sources }) };
+    if (phase === LOOK) {
+      const groups = shown(findings);
+      const facts = { fit: outcome.fit.code ?? "done", ...(outcome.fit.seen && { seen: outcome.fit.seen }), found: groups.slice(0, MOST_LISTED), more: Math.max(0, groups.length - MOST_LISTED), fixes: fixesFor(deps, findings) };
+      const code = moved ? "changed_meanwhile" : !outcome.fit.ran ? "partly_looked" : findings.length > 0 ? "found" : "nothing_found";
+      return finish({ status: moved || !outcome.fit.ran ? "degraded" : "ok", code, ...facts });
+    }
+
+    const noted = { at: clock.now(), build, edition: deps.edition, findings: counted(findings), steps: Object.entries(outcome).filter(counts).map(([step]) => step), tests: outcome.test?.passed ?? [], view: outcome.fit?.view ?? [], lock: lockNow, ...(reused && { written: reused.written, sources: reused.sources }) };
     if (phase === "before") {
       const facts = summary(deps, { outcome, findings, fresh: [], compared: false });
       // Half of an edit must not be taken for what was there before it.
@@ -249,17 +271,18 @@ export async function runVerify(deps, { job, app: appKey }) {
     }
 
     const fresh = newOnes(findings, note?.findings ?? {});
-    const blind = Object.keys(outcome).filter((step) => !note?.steps.includes(step));
+    // Screens that nobody could measure have nothing that wants comparing.
+    const blind = Object.entries(outcome).filter(([step, { ran }]) => (step !== "fit" || ran) && !note?.steps.includes(step)).map(([step]) => step);
     const unchecked = uncheckedIn(deps, lockNow, note?.lock ?? lockBefore);
     // Whether they were meant to go is for whoever took them out to say, and until then the app is not called clean.
-    const gone = outcome.test && passed(outcome.test) ? lostTests(note?.tests ?? [], outcome.test) : [];
+    const gone = outcome.test && passed(["test", outcome.test]) ? lostTests(note?.tests ?? [], outcome.test) : [];
     const facts = { ...summary(deps, { outcome, findings, fresh, compared: note !== null }), uncompared: blind, unchecked, tests_gone: shownTests(gone), written_instead: reused?.instead ?? [] };
     const items = reused ? toKeep(deps, appKey, reused, note) : [];
     const fine = fresh.length === 0;
     // One step says nothing of the others.
     const code = moved ? "changed_meanwhile" : !fine ? "new_problems" : !whole ? "partly_checked" : only !== null ? "step_clean" : gone.length > 0 ? "tests_gone" : "clean";
     if (code === "clean") {
-      const errors = findings.filter((finding) => finding.severity === "error" && finding.step !== "audit");
+      const errors = findings.filter((finding) => finding.severity === "error" && !OURS.includes(finding.step));
       changeRecord(store, appKey, { clean: { build, version: asked.version, known: counted(errors), tests: noted.tests } });
     }
     // Whoever goes on with this may begin with a note that has these in it already.
@@ -309,6 +332,19 @@ export async function verify(deps, { target, phase, only, lease = null, job }) {
     }
   }
   return answer;
+}
+
+/** How the screens of an app stand at other sizes. Nothing is noted or held, and nothing in the app can be written meanwhile. */
+export async function lookAtSizes(deps, { target, job }) {
+  const { apps, store, fit, keyOf } = deps;
+  const { app } = await appAt(apps, target);
+  if (app.kind === "none") return { status: "ok", code: "nothing_to_do" };
+  if (app.kind !== "app") return { status: "degraded", code: "fix_manifest" };
+  if (!store.writable()) return { status: "failed", code: "state_unwritable" };
+  // Its tests are run where it lies, and here nobody could keep them from writing there.
+  if (!fit.capabilities().untouched) return { status: "degraded", code: "partly_looked", fit: "unsupported" };
+  const answer = await answerFor(deps, { app, appKey: keyOf(app.root), phase: LOOK, only: "fit", work: job, begun: false, job });
+  return { app: app.root, ...answer };
 }
 
 async function answerFor(deps, { app, appKey, phase, only, work, begun, job }) {

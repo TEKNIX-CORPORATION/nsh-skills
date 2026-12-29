@@ -183,6 +183,11 @@ export function createFakeChecks(clock, files = new Map()) {
     facts: new Map(),
     plain: { complete: true, odd: false, links: [], exports: [], imported: {}, parts: [], look: { tags: [], pressed: [], texts: [], joined: [], pairs: [], notes: [], codeFrom: 1 } },
     repeats: { ok: true, value: [] },
+    /** What the app's tests bring to the screen: `screens` for each size, by its place in the request. */
+    screens: () => [],
+    fit: { ran: true, code: null },
+    fits: [],
+    canShield: true,
     during: () => {},
     /** Right after the reader has read. */
     read: () => {},
@@ -206,6 +211,19 @@ export function createFakeChecks(clock, files = new Map()) {
         return { ok: true, value };
       } },
     repeats: { capabilities: () => ({ repeats: true }), repeats: async () => fake.repeats },
+    fit: {
+      capabilities: () => ({ measure: true, untouched: fake.canShield }),
+      async measure(request) {
+        fake.fits.push(request);
+        request.onChild?.(4444);
+        await clock.sleep(fake.ms);
+        await fake.during("fit");
+        const screens = request.sizes.flatMap((size, at) => fake.screens(size).map((screen) => ({ size: at, test: 0, step: "open", texts: [], ...screen })));
+        const files = request.sizes.flatMap((_, size) => request.tests.map((__, test) => ({ size, test, failed: false, tests: 1, stopped: 0 })));
+        return { screens, files, other: 0, ...fake.fit };
+      },
+    },
+    sizing: { families: { desk: { names: ["desk"], window: true, sizes: [{ size: "default", width: 1000, height: 800, text: 1 }, { size: "smallest", width: 400, height: 300, text: 1 }, { size: "default", width: 1000, height: 800, text: 1.5 }] }, phone: { names: ["phone"], sizes: [{ width: 390, height: 800, text: 1 }, { width: 320, height: 600, text: 2 }] } }, fixes: { text_cut: "Let it wrap.", out_of_window: "Let it scroll.", out_of_box: "Let it grow." } },
     auditRules: { ui: ["src/ui"], screens: ["src/screens"], platform: "tool", basics: {}, surfaces: [], fixes: { catalog_has_it: "Take that one.", not_reusable: "Pass it in.", unread_file: "Write it plainly.", exception_without_reason: "Say why." } },
   };
   return fake;
@@ -296,7 +314,7 @@ export function createWorld(options = {}) {
   world.edition = "e1";
   world.pins = "p1";
   world.lock = { state: "none", packages: [] };
-  world.project = { files: ["App.tsx"], large: [], outside: [], entry: "App.tsx", aliases: [] };
+  world.project = { files: ["App.tsx"], tests: [], large: [], outside: [], entry: "App.tsx", aliases: [], design: { platforms: [], window: null, appearance: null, theme: { file: "app.json", both: {}, light: {}, dark: {} } } };
   world.files = new Map();
   world.checks = createFakeChecks(world.clock, world.files);
   world.as = (pid) => {

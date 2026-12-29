@@ -614,7 +614,7 @@ test("sessions that ask at the very same moment, before any job has come up: nob
 
   world.fingerprint = "f2";
   const other = await Promise.all([ask(world, "after", { as: world.as(100) }), ask(world, "after", { as: world.as(200), only: "check" }), ask(world, "after", { as: world.as(300), only: "audit" })]);
-  assert.deepEqual(other.map(({ code, steps }) => [code, Object.keys(steps).length]), [["clean", 4], ["step_clean", 1], ["step_clean", 1]], "each gets what it asked for");
+  assert.deepEqual(other.map(({ code, steps }) => [code, Object.keys(steps).length]), [["clean", 5], ["step_clean", 1], ["step_clean", 1]], "each gets what it asked for");
 });
 
 test("a job of another session that never came up is not waited for longer than a job takes to come up", async () => {

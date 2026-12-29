@@ -97,7 +97,7 @@ test("an app is found from a directory inside it, through a link, and not beyond
   place("work/app/src/screens/a.tsx", "");
   symlinkSync(path.join(box, "work", "app"), path.join(box, "link"));
   const root = path.join(box, "work", "app");
-  assert.deepEqual(await apps.inspect(path.join(root, "src", "screens")), { kind: "app", root, range: ">=0.11", rangeInvalid: false, dependencies: [], native: false, id: null, name: "app" });
+  assert.deepEqual(await apps.inspect(path.join(root, "src", "screens")), { kind: "app", root, range: ">=0.11", rangeInvalid: false, dependencies: [], native: false, id: null, name: "app", design: { platforms: [], window: null } });
   assert.equal((await apps.inspect(path.join(box, "link"))).root, root);
   place("nsh.json", "{}");
   mkdirSync(path.join(box, "elsewhere"));

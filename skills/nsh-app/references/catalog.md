@@ -21,6 +21,8 @@ Copies shared blocks into the app and never writes over a file. Then install the
 | `no_base`, `outside` | There is no library to stand on here, or the shared folder, or the folder in it that this belongs into, is a link to somewhere else. Say so and go on with the catalog |
 | `not_an_app`, `fix_manifest` | The target is not the app's folder, or `nsh.json` cannot be read. Run `start` and do what it says |
 
+`lacks` names what the kit has today and the app's own older copies do not, by file. A file that was just added may need it, and `check` says so then: bring that part over by hand from the same file in `<skill>/assets/ui`, and leave what the app has changed.
+
 `installed_differs` in `library` means that the app has another release under that name, or another library altogether, than the one the blocks were written for. Run `verify` before you build on them, and do not change its version on your own.
 
 ## `catalog`

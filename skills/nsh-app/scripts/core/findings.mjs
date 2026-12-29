@@ -2,7 +2,7 @@
 
 const MOST_LINES = 8;
 export const MOST_SHOWN = 30;
-const ORDER = ["rules", "update", "check", "build", "test", "audit"];
+const ORDER = ["rules", "update", "check", "build", "test", "audit", "fit"];
 
 export const keyOf = (finding) => JSON.stringify([finding.step, finding.rule, finding.file, finding.key ?? finding.text]);
 

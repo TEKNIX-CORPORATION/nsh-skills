@@ -1,5 +1,6 @@
 import { ensureDiscovery } from "./discovery.mjs";
 import { decide, INTENTS, mayUpdate } from "./decide.mjs";
+import { familiesOf } from "./fit.mjs";
 import { buildAt, ensureGuides } from "./guides.mjs";
 import { isRange, satisfies } from "./version.mjs";
 import { readRecord, toolchainFor } from "./record.mjs";
@@ -90,6 +91,8 @@ export async function start(deps, { target, intent, force, still = false, job })
       root: app.root,
       range: app.rangeInvalid ? null : app.range,
       fits: toolchain && app.range !== null && !app.rangeInvalid ? satisfies(app.range, toolchain.version) : null,
+      // Each has a page of its own on what is different there.
+      platforms: app.design ? [...new Set(familiesOf(app.design, [], deps.sizing.families).map(({ family }) => family))] : [],
     },
   };
 }

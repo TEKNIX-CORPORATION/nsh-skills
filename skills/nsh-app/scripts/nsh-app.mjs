@@ -86,6 +86,9 @@ async function main() {
     } else if (command === "audit") {
       const { look } = await import("./core/look.mjs");
       answer({ ...(await look({ ...deps, ...deps.checking() }, { target: given.target ?? process.cwd(), rule: given.rule ?? null })), log: deps.log.path() });
+    } else if (command === "fit") {
+      const { lookAtSizes } = await import("./core/verify.mjs");
+      answer({ ...(await lookAtSizes({ ...deps, ...deps.checking() }, { target: given.target ?? process.cwd(), job: deps.newJob() })), log: deps.log.path() });
     } else if (command === "reminders") {
       const { reminders } = await import("./core/wiring.mjs");
       answer({ ...(await reminders(deps, { target: given.target ?? process.cwd(), remove: given.remove ?? false, job: deps.newJob() })), log: deps.log.path() });
