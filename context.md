@@ -18,13 +18,15 @@ Một skill mã nguồn mở giúp agent dựng app Native Shell: luôn ở bả
 - Chỉ là một skill, không làm MCP server. Bản thử qua MCP cất ở tag `archive/skills-over-mcp`.
 - Luật thiết kế (sáng / tối, đang tải, chuyển động, màn hẹp và người dùng phóng 125–150%) nằm trong cùng skill: một phần chung và một trang cho mỗi nền tảng, agent chỉ đọc trang của nền tảng mà app nhắm tới. Desktop làm kỹ trước; iOS, Android, web viết theo tài liệu chính thức và ghi rõ là chưa thử trên app thật (anh chốt 29/12/2026).
 - Dữ liệu bản ghi: cửa sổ từ 1024 và đủ chỗ cho mọi cột thì hiện bảng, không thì hiện item rút gọn, bấm vào mở popup đủ thông tin như một dòng bảng. Áp dụng cho mọi app (anh chốt 29/12/2026).
+- `PerformancePanel` là bước cuối cùng của app mới: panel nổi, bật / tắt trong Cài đặt của app, giả lập máy yếu và mạng yếu chỉ trong app đó, mỗi trường hợp có số đo và mức nên đạt. Skill chỉ hướng dẫn, không viết sẵn component trong repo này (anh chốt 29/12/2026).
 - NSH lên minor mới thì lên luôn. App gãy và mọi khuyết điểm khác do phần tự sửa trong cùng skill xử lý.
 
-Chi tiết: [plans/nsh-skills/README.md](plans/nsh-skills/README.md), [plans/official-guides/README.md](plans/official-guides/README.md), [plans/own-catalog/README.md](plans/own-catalog/README.md), [plans/reminders/README.md](plans/reminders/README.md), [plans/design-rules/README.md](plans/design-rules/README.md).
+Chi tiết: [plans/nsh-skills/README.md](plans/nsh-skills/README.md), [plans/official-guides/README.md](plans/official-guides/README.md), [plans/own-catalog/README.md](plans/own-catalog/README.md), [plans/reminders/README.md](plans/reminders/README.md), [plans/design-rules/README.md](plans/design-rules/README.md), [plans/performance-panel/README.md](plans/performance-panel/README.md).
 
 ## Câu hỏi mở
 
 1. Phát hành dưới tài khoản hoặc tổ chức GitHub nào?
+2. `PerformancePanel` đang chỉ có ở bản dev (đề xuất của em). Có cần cho cả bản đưa người khác thử không?
 
 ## Nhật ký
 

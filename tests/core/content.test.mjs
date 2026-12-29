@@ -223,3 +223,25 @@ test("what the kit has is named where it is described", () => {
   assert.deepEqual(names.filter((name) => !controls.includes(name) && !page.includes(`\`${name}\``)), []);
   for (const name of ["ms", "PRESS", "MOTION", "keepAppearance"]) assert.ok(page.includes(`\`${name}\``) && [scripts("../assets/ui/motion.ts"), scripts("../assets/ui/appearance.tsx")].some((text) => new RegExp(`export (?:const|function) ${name}\\b`).test(text)), name);
 });
+
+test("the performance panel is a new app's last step, and each of its cases says what to look at and what is good", () => {
+  const page = read(SKILL, "references/performance.md");
+  const steps = read(SKILL, "references/screens.md").match(/^\d+\. .*$/gm);
+  assert.ok(steps.at(-1).includes("`references/performance.md`"), steps.at(-1));
+  assert.ok(/^6\. .*`references\/performance\.md`.*only when the person asks for it\.$/m.test(read(SKILL, "SKILL.md")));
+  const table = (head) => new RegExp(`\\n\\| ${head}.*\\n\\|[-|]+\\|\\n((?:\\|.*\\n)+)`).exec(page)[1].trim().split("\n").map((row) => row.split("|").slice(1, -1).map((cell) => cell.trim()));
+  const figures = table("Figure").flatMap(([names]) => [...names.matchAll(/`([a-z]+)`/g)].map((match) => match[1]));
+  const [, counted] = /const fresh = \(\) => \(\{([^}]*)\}\)/.exec(page);
+  assert.deepEqual([...counted.matchAll(/([a-z]+):/g)].map((match) => match[1]).filter((name) => !figures.includes(name)), []);
+  const cases = table("Case");
+  const links = [...page.matchAll(/^ {2}"(slow-[a-z0-9]+)": \{ latency/gm)].map((match) => match[1].replace("-", " "));
+  assert.equal(links.length, 2);
+  for (const name of ["normal", "weak machine", "offline", ...links]) assert.ok(cases.some(([title]) => title.toLowerCase() === name), name);
+  for (const [title, look, ...rest] of cases) {
+    const named = [...look.matchAll(/`([a-z]+)`/g)].map((match) => match[1]);
+    assert.ok(named.length > 0 && named.every((name) => figures.includes(name)), `${title}: ${look}`);
+    assert.ok(rest.length === 2 && rest.every((cell) => cell.length > 10), title);
+  }
+  // What must not be read past: who gets it, what it costs, and what it does not do.
+  for (const words of ["only a development build has it", "An app without Rust of its own does not get any for this", "The graphics chip cannot be made weaker", "Nothing stays behind", "real network"]) assert.ok(page.includes(words), words);
+});

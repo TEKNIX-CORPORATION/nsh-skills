@@ -82,6 +82,7 @@ For a skill that `guides.skills` does not name, do as for `missing`. Where they 
    The audit finds what is written although the catalog has it (`catalog_has_it`). In the last two cases the reason stands above the component, as `references/catalog.md` says; never give one the person did not give. What you wrote is put into the catalog by itself once the app is `clean`, and the next app takes it from there.
 4. **`verify --target <app> --phase after --lease <lease>`** when an edit is complete, again and again until the `code` is `clean`. An empty `new` alone is not enough. For one quick look in between, add `--only check`, `test`, `build`, `fit` or `audit`. `fit` opens each screen that has a test at other window and text sizes; `references/design.md` explains what it finds. `fixes` says what to do about each rule of the audit and of `fit`. Do not hide a finding with an exception, `as any` or a deleted test.
 5. **Look at the result.** `verify` measures where things lie, and only on screens a test opens. It sees no colours and no pictures, nor whether it looks right. Take a screenshot in light and dark for every screen you changed, at the usual size and at the narrowest, as the `nsh` skill describes.
+6. **A new app gets its performance panel last.** Once everything else is `clean`, read `references/performance.md` and follow it: an overlay, switched on in Settings and only in development builds, that holds the app back as a weak machine or a poor connection would and shows the figures of each case. In an app that is there, only when the person asks for it.
 
 A note that begins with `[nsh-app]` when you are about to stop is this skill's own: the app has changed, and no check has found it clean since. Do what it says.
 
@@ -130,7 +131,7 @@ Say what it comes down to, the worst first, with one or two places as examples; 
 
 ## 3. At the end
 
-Say in the person's language what changed on the screen, which libraries were added (repository and commit), which components were written in place of a ready-made one, which are kept for their other apps, whether NSH was updated or the app repaired, and what could not be checked. Leave out names of steps and codes.
+Say in the person's language what changed on the screen, which libraries were added (repository and commit), which components were written in place of a ready-made one, which are kept for their other apps, whether NSH was updated or the app repaired, how the app does on a weak machine and a poor connection where you went through that, and what could not be checked. Leave out names of steps and codes.
 
 ## Limits
 
