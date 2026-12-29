@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { createAstGrep } from "../../skills/nsh-app/scripts/adapters/ast-grep/index.mjs";
+import { createAstGrep, factsOf } from "../../skills/nsh-app/scripts/adapters/ast-grep/index.mjs";
 import { createJscpd } from "../../skills/nsh-app/scripts/adapters/jscpd/index.mjs";
 import { createLocalApp } from "../../skills/nsh-app/scripts/adapters/local-app/index.mjs";
 import { audit, layoutOf, readOwn, repeatable } from "../../skills/nsh-app/scripts/core/audit.mjs";
@@ -306,6 +306,15 @@ test("what is only loaded later is told with its place in the text, and what can
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("a row of comments where a module is loaded is read in no time, however long it is", () => {
+  const between = `${"/** a * b **/".repeat(4000)}${"// c\n".repeat(4000)}`;
+  const dynamic = (text) => ({ id: "dynamic", text, start: 0, end: text.length });
+  const began = performance.now();
+  const { loads } = factsOf([dynamic(`import(${between}x)`), dynamic(`import(${between}"./y")`)], Buffer.alloc(0));
+  assert.deepEqual(loads.map(({ from }) => from), ["./y"]);
+  assert.ok(performance.now() - began < 1000);
 });
 
 test("a file too long to be read is not searched for repeats either", () => {

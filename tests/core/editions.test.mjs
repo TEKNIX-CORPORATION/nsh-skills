@@ -56,8 +56,15 @@ test("work goes on with the version it was begun with, and only with that one", 
   assert.equal(await other(newer, next.lease), null, "the next work begins with the new one");
   assert.ok(await other(newer, lease));
   assert.ok((await other(world.deps, next.lease)).includes("e2"), "also where an older one is put back");
-  world.app = { ...world.app, kind: "none" };
+  const { app } = world;
+  world.app = { ...app, kind: "none" };
   assert.equal(await other(newer, lease), null, "the app is gone");
+  world.app = app;
+  await world.clock.sleep(6 * DAY);
+  await other(newer, lease);
+  await world.clock.sleep(2 * DAY);
+  await ask(world, "before", null, newer);
+  assert.ok(world.editions.sets.has("e1"), "it is not taken away from somebody who is just about to run it");
 });
 
 test("a version that is not there as it was is not run, nor one without a beginning, and trouble on the way is no answer", async () => {

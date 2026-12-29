@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -87,4 +88,17 @@ test("where the version it was begun with is gone or no longer whole, nothing of
   assert.deepEqual([changed.compared, changed.note_lost, existsSync(path.join(box, "was-run"))], [false, "other_version", false]);
   rmSync(kept, { recursive: true });
   assert.deepEqual([(await verify("after", lease)).note_lost, "note_lost" in (await verify("after"))], ["other_version", false]);
+});
+
+test("a version that no longer knows itself by its name answers once and by itself", async (t) => {
+  const { lease, steps } = await verify("before");
+  if (steps.audit !== "done") return t.skip("no build of the reader for this machine");
+  const kept = path.join(state, "editions", held()[0]);
+  const entry = path.join(kept, "skills", "scripts", "nsh-app.mjs");
+  update();
+  appendFileSync(entry, "\n// Written into, and the list with it.\n");
+  const list = path.join(kept, "files.json");
+  const sum = createHash("sha256").update(readFileSync(entry)).digest("hex");
+  writeFileSync(list, JSON.stringify({ ...JSON.parse(readFileSync(list, "utf8")), "scripts/nsh-app.mjs": sum }));
+  assert.equal((await verify("after", lease)).compared, false);
 });

@@ -31,14 +31,17 @@ export async function keepEdition({ clock, edition, editions, log }) {
 }
 
 /** What to run instead of this version, for work that was begun with another one; null where this one is right, or the other is not there as it was. */
-export async function begunWith({ apps, store, keyOf, edition, editions, log }, { target, lease }) {
+export async function begunWith({ apps, store, clock, keyOf, edition, editions, log }, { target, lease }) {
   if (lease === null) return null;
   try {
     const { app } = await appAt(apps, target);
     const note = app.kind === "app" ? store.read(noteName(keyOf(app.root), lease)) : null;
     if (typeof note?.edition !== "string" || note.edition === edition) return null;
     const kept = await editions.shelf.look(note.edition);
-    return kept?.names.includes(ENTRY) ? kept.place(ENTRY) : null;
+    if (!kept?.names.includes(ENTRY)) return null;
+    // From here on nobody takes it away.
+    await editions.shelf.used(note.edition, clock.now());
+    return kept.place(ENTRY);
   } catch (error) {
     log.write(TOPIC, String(error?.stack ?? error));
     return null;

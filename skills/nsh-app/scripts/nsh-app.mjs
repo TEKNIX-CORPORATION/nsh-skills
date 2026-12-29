@@ -34,8 +34,13 @@ function attempt(work, log) {
   }
 }
 
+/** Known to every version that runs in here: who was given a call answers it. */
+const HANDED = Symbol.for("nsh-app.handed");
+
 /** Leaves the answer to another version of this skill, which is run as if it had been called itself. False when that cannot be. */
 async function handedTo(entry, log) {
+  if (globalThis[HANDED]) return false;
+  globalThis[HANDED] = true;
   try {
     await import(pathToFileURL(entry).href);
     return true;
