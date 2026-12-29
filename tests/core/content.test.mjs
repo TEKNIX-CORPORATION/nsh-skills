@@ -43,6 +43,7 @@ test("the skill's own page is short, and is found by what people ask for", () =>
   assert.match(head, /^name: nsh-app$/m);
   assert.ok(description.length <= 1024, `${description.length} characters`);
   assert.match(description, /before every edit/);
+  assert.match(description, /names a skill, a site or a design for the look, load that skill too/);
   assert.ok(text.split("\n").length < 200);
   // A command put into the page itself would keep the whole skill from loading where it is refused.
   for (const [name, document] of documents) assert.doesNotMatch(document, /!`|^```!/m, name);
@@ -246,4 +247,14 @@ test("the performance panel is a new app's last step, and each of its cases says
   // What the table names is said to do something: nobody can write a part that is only a name.
   for (const name of ["startPerformance()", "PerformanceRow", "PerformancePanel"]) assert.ok(page.includes(`\n- \`${name}\` `), name);
   for (const words of ["only a development build has it", "An app without Rust of its own does not get any for this", "The graphics chip cannot be made weaker", "Nothing stays behind", "real network", "Normal is taken twice, and both stay", "Figures to compare, no sentence to read", "goes through the weak machine as well", "which you delete before the last `verify`", "`Tabs` come apart on a second line", "a case would show the frames of the one before", "by its name alone it may be another app's"]) assert.ok(page.includes(words), words);
+});
+
+test("a look that another skill gives goes together with this one", () => {
+  const skill = read(SKILL, "SKILL.md");
+  const design = read(SKILL, "references/design.md");
+  const [, name] = /"([^"]+)" in `references\/design\.md` says what to take from it/.exec(skill);
+  assert.ok(design.includes(`\n## ${name}\n`), name);
+  // Such a skill may say of itself that it is for web pages only: that is no reason to leave it out.
+  assert.ok(skill.includes("Load the skill they named right away, also when its description speaks of web pages only or leaves apps out"));
+  for (const words of ["take the look, and leave the page", "make the other to match", "this page wins"]) assert.ok(design.includes(words), words);
 });

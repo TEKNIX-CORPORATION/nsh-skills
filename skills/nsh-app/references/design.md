@@ -25,6 +25,22 @@ Write these down for each screen you make or change much, in `ui-map.md` beside 
 
 "None" is an answer, a gap is not. The guide wants more on motion for a whole screen: "Motion inventory (required)".
 
+## A look from somewhere else
+
+The person named a skill, a site or a design for the look. Choose with it the way it says, look at its picture where there is one, and tell the person in one sentence which design it is. Most are made for web pages: take the look, and leave the page.
+
+| Take | Put it into |
+|---|---|
+| Colours | The app's theme (`"theme"` in `nsh.json`), each for light and for dark. When the design has only one of the two, make the other to match; leave it out only when the person wants one alone |
+| Typefaces, weights, sizes | The theme. The files go along with the app, and have every letter of the language it speaks |
+| Corners, lines, shadows, glass, spacing | The theme, and the shared blocks for what it cannot say |
+| How things move | The app's motion file: its times and curves |
+| The one thing people remember it for | One place in the app, such as the figure at the top of the first screen, or an empty screen |
+
+**Leave out** the hero, sections below one another, effects tied to scrolling, its texts, names and pictures. Leave out as well how it says to build and to check: HTML, scripts from the web, its own screenshots and its file structure. What a screen holds, and in what order, comes from what people do there.
+
+Set the theme before the first screen. Ready-made components take their look from it, so that is seldom a reason to write one yourself; where it is, `references/catalog.md` says which line stands above it. Then make one screen, look at its screenshot beside the picture of the design, and go on with the others once the two belong together. What NSH cannot draw is made simpler, and you say so. Everything below holds for that look too: where the two disagree on what can be read, reached or used, this page wins.
+
 ## Light and dark
 
 - An app follows the system unless `"appearance"` in `nsh.json` says otherwise. One that follows the system and has a settings screen gets the kit's `ThemePicker` there, and calls `keepAppearance()` once when it starts so that the choice holds. One that has settled on `light` or `dark` offers no choice.

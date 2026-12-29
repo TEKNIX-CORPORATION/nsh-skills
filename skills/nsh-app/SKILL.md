@@ -1,6 +1,6 @@
 ---
 name: nsh-app
-description: 'Read this first for any work in a Native Shell (NSH) app: a folder with nsh.json, or .tsx files that import from "nsh". Needed before every edit there, also when it is one word, one colour or one line, and for new apps, screens and components, type, test and build errors, an app that stopped working after an update, and updating NSH. It says which checks have to run before and after an edit, finds ready-made components, keeps blocks shared between screens, keeps NSH current and repairs apps that a new version broke. It brings the official NSH skills along, in the version that is installed: the API and the design rules.'
+description: 'Read this first for any work in a Native Shell (NSH) app: a folder with nsh.json, or .tsx files that import from "nsh". Needed before every edit there, also when it is one word, one colour or one line, and for new apps, screens and components, type, test and build errors, an app that stopped working after an update, and updating NSH. It says which checks have to run before and after an edit, finds ready-made components, keeps blocks shared between screens, keeps NSH current and repairs apps that a new version broke. It brings the official NSH skills along, in the version that is installed: the API and the design rules. When the person also names a skill, a site or a design for the look, load that skill too: the two work together.'
 hooks:
   Stop:
     - hooks:
@@ -65,6 +65,8 @@ The answer names the app's folder in `app.root`: use that as the target of every
 | `off` | The person keeps these skills themselves: use the installed ones |
 
 **Before you design, change or judge a screen**, also read each file in `app.pages`. `start` has picked them for what the app is made for, which `app.platforms` names: `references/design.md`, and the page of each platform. Read no other page of `references/platforms/`, unless one of these sends you there. When `app.platforms` is empty, as for a new app, `references/design.md` says how to tell and which page to add. They say what is checked about light and dark, waiting and failing, motion, narrow windows and large text, and when records are a table and when items with a popup.
+
+**When the person names where the look comes from**, such as another skill, a site or a design, both hold at once: that one for how the app looks, this one for how it is built and checked. Load the skill they named right away, also when its description speaks of web pages only or leaves apps out: they have asked for it. When no skill here has that name, say so and ask what they mean. "A look from somewhere else" in `references/design.md` says what to take from it and what not.
 
 For a skill that `guides.skills` does not name, do as for `missing`. Where they say how to run `check`, `test` or `build`, or to upgrade NSH, this file comes first.
 
