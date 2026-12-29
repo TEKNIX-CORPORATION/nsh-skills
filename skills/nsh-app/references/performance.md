@@ -185,12 +185,12 @@ impl Machine {
 
 | System | What there is |
 |---|---|
-| macOS | The above: the whole app moves to the slow cores, behind everything else, and its disk and new connections come last as well. On an M4 Pro its code then runs at about 35 % of its speed. It is no number of cores: Apple silicon lets no app choose them |
+| macOS | The above: the whole app moves to the slow cores, behind everything else, and its disk and new connections come last as well. On an M4 Pro its code then runs at about 35 % of its speed; while the machine is busy with something else, such as a build, the app nearly stands still. It is no number of cores: Apple silicon lets no app choose them |
 | Windows | A job object with a hard limit (`SetInformationJobObject`, `JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP`), or `SetProcessAffinityMask` for 2 or 4 cores. Not tried here: `speed` has to show that it took hold |
 | Linux | `sched_setaffinity` for every thread in `/proc/self/task`, for 2 or 4 cores. Not tried here either |
 | iOS, Android, web | Nothing from inside. Leave `slow` out, and the panel has no such switch. Use an old phone, an emulator with few cores, or "CPU throttling" in the browser's developer tools |
 
-**An app without Rust of its own does not get any for this:** from then on everybody would need Rust to build it. Leave `slow` out. On a Mac hold the running app back from a terminal instead, `taskpolicy -b -p <pid>`, and set it free with `taskpolicy -B -p <pid>`. When the person wants the switch in the panel all the same, say what it costs and add it on a yes.
+**An app without Rust of its own does not get any for this:** from then on everybody would need Rust to build it. Leave `slow` out. On a Mac hold the running app back from a terminal instead, `taskpolicy -b -p <pid>`, and set it free with `taskpolicy -B -p <pid>`. Its process is `nsh-macos-host`, and `pgrep -n nsh-macos-host` names the one that was started last. When the person wants the switch in the panel all the same, say what it costs and add it on a yes.
 
 **The graphics chip cannot be made weaker**, neither here nor from outside. NSH's own monitor shows what share of it the app uses on a Mac: `nsh run --target macos --fps`.
 
@@ -211,7 +211,7 @@ impl Machine {
 
 ## The cases, and what each has to show
 
-Do the same in every case: open each screen, scroll the longest list from end to end, open and close a popup, save something.
+Do the same in every case: open each screen, scroll the longest list from end to end, open and close a popup, save something. Take Normal first and once more at the end. When the two are far apart the machine was busy with something else, and none of the figures count: measure again later.
 
 | Case | Look at | Good is | When not |
 |---|---|---|---|
