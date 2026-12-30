@@ -5,6 +5,8 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { brokenLinks } from "../../tools/take-pages/core.mjs";
+import { SETS } from "../../tools/take-pages/sets.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SKILL = path.join(ROOT, "skills", "nsh-app");
@@ -15,9 +17,10 @@ const files = (directory) =>
     .map((entry) => path.join(entry.parentPath ?? entry.path, entry.name));
 const own = [...["skills", "tests", "tools", "evals", "plans"].filter((name) => existsSync(path.join(ROOT, name))).flatMap(files), ...["README.md", "LICENSE", "context.md", "package.json"].map((name) => path.join(ROOT, name)).filter(existsSync)];
 const scripts = (...names) => names.map((name) => read(SKILL, "scripts", name)).join("\n");
-/** Pages of another project: they name files of their own, and options of commands that are not here. */
-const TAKEN = path.join(SKILL, "references", "search");
-const documents = ["SKILL.md", "GUIDE.md", ...files("skills/nsh-app/references").filter((name) => !name.startsWith(TAKEN + path.sep)).map((name) => path.relative(SKILL, name).split(path.sep).join("/"))].map((name) => [name, read(SKILL, name)]);
+/** Pages of other projects: they name files of their own, and options of commands that are not here. */
+const TAKEN = Object.fromEntries(Object.entries(SETS).map(([name, { target }]) => [name, path.join(SKILL, ...target.split("/"))]));
+const isTaken = (file) => Object.values(TAKEN).some((folder) => file.startsWith(folder + path.sep));
+const documents = ["SKILL.md", "GUIDE.md", ...files("skills/nsh-app/references").filter((name) => !isTaken(name)).map((name) => path.relative(SKILL, name).split(path.sep).join("/"))].map((name) => [name, read(SKILL, name)]);
 const said = (text) => new Set([...text.matchAll(/`([a-z_]+)`/g)].map((match) => match[1]));
 
 test("nothing here says whose machine it was written on", () => {
@@ -35,25 +38,67 @@ test("what is shipped is written in English", () => {
   // Without the signs for "times" and "divided by", which stand among them.
   const letters = /[\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f\u1ea0-\u1ef9]/;
   for (const file of own.filter((name) => name.startsWith(path.join(ROOT, "skills")) || name.endsWith("README.md") && path.dirname(name) + path.sep === ROOT)) {
-    const line = readFileSync(file, "utf8").split("\n").find((text) => letters.test(text));
+    // The pages about Vietnamese are written in it. The page that leads to them quotes it, and says the rest in English.
+    if (file.startsWith(TAKEN["vietnamese-humanizer"] + path.sep)) continue;
+    const quotes = file === path.join(SKILL, "references", "writing.md") ? /`[^`\n]*`/g : /(?!)/g;
+    const line = readFileSync(file, "utf8").split("\n").find((text) => letters.test(text.replace(quotes, "")));
     assert.equal(line, undefined, file);
   }
 });
 
-test("the pages of another project are the ones that were read, lead nowhere that is not there, and are no skill of their own", () => {
-  const { files: sums, commit, repository } = JSON.parse(read(TAKEN, "taken.json"));
-  const there = files("skills/nsh-app/references/search").map((name) => path.relative(TAKEN, name).split(path.sep).join("/"));
-  assert.deepEqual(there.filter((name) => name !== "taken.json").sort(), Object.keys(sums).sort());
-  for (const [name, sum] of Object.entries(sums)) {
-    const text = read(TAKEN, name);
-    assert.equal(createHash("sha256").update(text).digest("hex"), sum, `${name} was changed here: take it anew with tools/take-search-pages.mjs`);
-    assert.ok(!name.endsWith("SKILL.md"), "what installs skills would take it for one");
-    if (!name.endsWith(".md")) continue;
-    assert.doesNotMatch(text, /!`|^```!/m, name);
-    for (const [, link] of text.matchAll(/\]\(([^)\s]+)\)/g)) if (!/^(?:https?:|mailto:|#)/.test(link)) assert.ok(existsSync(path.join(TAKEN, path.dirname(name), link.split("#")[0])), `${name}: ${link}`);
+test("the pages of other projects are the ones that were read, lead nowhere that is not there, and are no skill of their own", () => {
+  for (const [set, folder] of Object.entries(TAKEN)) {
+    const { files: sums, commit, repository } = JSON.parse(read(folder, "taken.json"));
+    const there = files(path.relative(ROOT, folder)).map((name) => path.relative(folder, name).split(path.sep).join("/")).filter((name) => name !== "taken.json");
+    assert.deepEqual(there.sort(), Object.keys(sums).sort());
+    const pages = new Map(there.map((name) => [name, read(folder, name)]));
+    for (const [name, text] of pages) {
+      assert.equal(createHash("sha256").update(text).digest("hex"), sums[name], `${name} was changed here: take it anew with tools/take-pages.mjs ${set}`);
+      assert.ok(!name.endsWith("SKILL.md"), "what installs skills would take it for one");
+      if (name.endsWith(".md")) assert.doesNotMatch(text, /!`|^```!/m, name);
+    }
+    assert.deepEqual(brokenLinks(pages), []);
+    assert.match(commit, /^[0-9a-f]{40}$/);
+    const leads = set === "search" ? "references/search.md" : "references/writing.md";
+    assert.ok(read(SKILL, leads).includes(`https://github.com/${repository}`) && sums.LICENSE, "whose they are is said");
   }
-  assert.match(commit, /^[0-9a-f]{40}$/);
-  assert.ok(read(SKILL, "references/search.md").includes(`https://github.com/${repository}`) && sums.LICENSE, "whose they are is said");
+});
+
+test("the pages about words are about words: they have nothing run, sent or asked, and each is named where they are led to", () => {
+  const leads = read(SKILL, "references", "writing.md");
+  for (const set of ["humanizer", "vietnamese-humanizer"]) {
+    const pages = files(path.relative(ROOT, TAKEN[set])).filter((name) => name.endsWith(".md"));
+    assert.ok(pages.length > 0, set);
+    for (const page of pages) {
+      assert.doesNotMatch(readFileSync(page, "utf8"), /\bgh (?:issue|repo|api|pr)\b|\bpython3?\b|\bgit push\b|\bcurl\b|\bnp[mx] |[\w/]+\.py\b|rồi dừng\.|hỏi người dùng|thì hỏi, |báo người dùng|mở thử/iu, page);
+      assert.ok(leads.includes(`\`${path.relative(SKILL, page).split(path.sep).join("/")}\``), `${page} is not named in writing.md`);
+    }
+  }
+  // The numbers of the Vietnamese rules are said to be where they are.
+  const said = { "vietnamese.md": [[30, 38], [56, 62], [67, 67]], "prose.md": [[1, 27]], "whole-text.md": [[45, 55]] };
+  assert.match(leads, /1 to 27 are in `prose\.md`, 30 to 38, 56 to 62 and 67 in `vietnamese\.md`, 45 to 55 in `whole-text\.md`/);
+  for (const [name, spans] of Object.entries(said)) {
+    const text = read(TAKEN["vietnamese-humanizer"], "patterns", name);
+    const numbers = [...text.matchAll(/^### (\d+)\. /gm)].map(([, number]) => Number(number));
+    assert.deepEqual(numbers, spans.flatMap(([from, to]) => Array.from({ length: to - from + 1 }, (_, at) => from + at)), name);
+  }
+});
+
+test("whoever writes a word is led to the page about words, and it says whose word counts where", () => {
+  for (const page of ["GUIDE.md", "references/design.md", "references/screens.md", "references/search.md"]) assert.ok(read(SKILL, page).includes("`references/writing.md`"), page);
+  const guide = read(SKILL, "GUIDE.md");
+  assert.match(guide, /\*\*Before you write or change a text somebody will read\*\*[^\n]*one word is the whole request[^\n]*a notification/);
+  assert.match(guide, /Go through the words you wrote before the last one, as "Before you are done" in `references\/writing\.md` says/);
+  const page = read(SKILL, "references", "writing.md");
+  assert.match(page, /\n## \d\. Before you are done\n\nDo this before the last `verify`, and on the web before the pages are made/);
+  // An app in English stays in English although the person writes in Vietnamese, and its other words stay as they are.
+  assert.match(page, /\*\*An app that is there\*\* goes on in the language it speaks[^\n]*into each of them[^\n]*the words of its other screens and what `words\.ts` says already stay as they are/);
+  assert.match(page, /never by these\. Where they and the official guide differ on a label or a dialog, the official guide holds/);
+  assert.match(page, /\*\*What the person wrote stays letter by letter\*\*/);
+  // The part of the English page that holds in every language ends where this says.
+  const [, end] = /`references\/writing\/humanizer\/guide\.md` up to "([^"]+)"/.exec(page);
+  assert.ok(read(TAKEN.humanizer, "guide.md").includes(`\n## ${end}\n`), end);
+  assert.ok(page.split("\n").length < 80, "it is read for every screen");
 });
 
 test("the skill's own page is short, and is found by what people ask for", () => {

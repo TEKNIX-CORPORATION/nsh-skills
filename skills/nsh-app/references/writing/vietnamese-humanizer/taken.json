@@ -1,0 +1,15 @@
+{
+  "about": "Pages of another project, taken by tools/take-pages.mjs. What it leaves out or words differently is in tools/take-pages/sets.mjs. Change nothing here: take them anew.",
+  "repository": "anhnx000/viet-nhu-nguoi",
+  "commit": "5d876fe470ba88da2faf6e854be53871c67feb4c",
+  "files": {
+    "LICENSE": "2cd45a910b533ef9710f9932e4d1e7f8074ad338933f24a920766d59a9cd0efc",
+    "LICENSE-humanizer": "4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96",
+    "check-words.md": "44b5e8adaffe6dcc2c2ae20379f14d9984661aedb3ac60b598f805debe5bd5bc",
+    "from-english.md": "29e8963ff4a317dd53640945638b722b56b27ccca8cec3290558bd702adcf930",
+    "guide.md": "f0240bd105ea246c841f6bc611bc0adc5a0d6cdb76beb516c636fb1601170595",
+    "patterns/prose.md": "e850225a5ec860b361bfd9da8003c775b164019a9446c1d1efdb6ad994003813",
+    "patterns/vietnamese.md": "fdb8fa06e9f23ab014348f77be860d6d7bccb207adcb65eacc765421f9e49444",
+    "patterns/whole-text.md": "661d3f20a3ecc1e774ac84750ff8544493a37d8b8abb5a3f39a1424c5655b3d5"
+  }
+}

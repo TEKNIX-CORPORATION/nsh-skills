@@ -98,8 +98,8 @@ export async function start(deps, { target, intent, force, still = false, job, u
       range: app.rangeInvalid ? null : app.range,
       fits: toolchain && app.range !== null && !app.rangeInvalid ? satisfies(app.range, toolchain.version) : null,
       platforms,
-      // What to read about its screens: the common page, and for each kind of device the one on what is different there.
-      pages: app.root !== null || intent === "create" ? ["design", ...platforms.map((family) => `platforms/${family}`)].map(deps.pageOf) : [],
+      // What to read about its screens: the common page, the one about the words on them, and for each kind of device the one on what is different there.
+      pages: app.root !== null || intent === "create" ? ["design", "writing", ...platforms.map((family) => `platforms/${family}`)].map(deps.pageOf) : [],
       // Only of an app that is published on the web: whether it is to be found there, and what to read about it.
       ...(search && { search }),
     },

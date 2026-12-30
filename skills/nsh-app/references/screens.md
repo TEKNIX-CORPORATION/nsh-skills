@@ -52,7 +52,7 @@ The layout `verify` understands is `src/ui` and `src/screens/<name>/`. It also k
 | Pictures and video | `Media`: a picture or a clip in a box of a fixed shape |
 | Motion | `Enter`, which brings in what has come up; `MOTION`, `EASE`, `DISTANCE`, `ms`, `PRESS` in `motion.ts` |
 
-Wrap the root component in `AppRoot`. Every word the kit says by itself is in `words.ts`; translate it there. `primitives.tsx` is the only file that imports a component library, so another library means changing that one file.
+Wrap the root component in `AppRoot`. Every word the kit says by itself is in `words.ts`, in English. When the kit comes into an app that speaks another language, write them anew there, as `references/writing.md` says. In one with several languages have it take them from where the app keeps its texts. `primitives.tsx` is the only file that imports a component library, so another library means changing that one file.
 
 ## Exceptions
 

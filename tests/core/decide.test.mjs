@@ -150,7 +150,7 @@ test("the answer names the kinds of devices an app is made for, as its manifest 
   assert.deepEqual((await ask(world, "change")).app.platforms, []);
 });
 
-test("the answer gives the pages to read about its screens: the common one, and only those of its own devices", async () => {
+test("the answer gives the pages to read about its screens: the common one, the one about words, and only those of its own devices", async () => {
   const world = createWorld();
   const page = (name) => `/skill/references/${name}.md`;
   const pages = async (app, intent = "read") => {
@@ -158,13 +158,13 @@ test("the answer gives the pages to read about its screens: the common one, and 
     return (await ask(world, intent)).app.pages;
   };
   const made = (platforms, window = null) => ({ ...OLD, design: { platforms, window } });
-  assert.deepEqual(await pages(made(["phone"])), [page("design"), page("platforms/phone")]);
-  assert.deepEqual(await pages(made([], {}), "change"), [page("design"), page("platforms/desk")]);
-  assert.deepEqual(await pages(made(["phone", "desk"])), [page("design"), page("platforms/desk"), page("platforms/phone")]);
+  assert.deepEqual(await pages(made(["phone"])), [page("design"), page("writing"), page("platforms/phone")]);
+  assert.deepEqual(await pages(made([], {}), "change"), [page("design"), page("writing"), page("platforms/desk")]);
+  assert.deepEqual(await pages(made(["phone", "desk"])), [page("design"), page("writing"), page("platforms/desk"), page("platforms/phone")]);
   // The common page says how to tell where the app does not.
-  assert.deepEqual(await pages(made([])), [page("design")]);
-  assert.deepEqual(await pages({ kind: "broken", root: "/work/app-a", range: null, rangeInvalid: false }, "change"), [page("design")]);
-  assert.deepEqual(await pages(NO_APP, "create"), [page("design")]);
+  assert.deepEqual(await pages(made([])), [page("design"), page("writing")]);
+  assert.deepEqual(await pages({ kind: "broken", root: "/work/app-a", range: null, rangeInvalid: false }, "change"), [page("design"), page("writing")]);
+  assert.deepEqual(await pages(NO_APP, "create"), [page("design"), page("writing")]);
   assert.deepEqual([await pages(NO_APP, "change"), await pages(NO_APP)], [[], []], "no app, nothing to read");
 });
 

@@ -42,6 +42,7 @@ The pages in `references/search/` are another project's, taken as they are: [mar
 
 Where they and this page differ, this one holds. They were written for people who run campaigns: ask the person none of their opening questions, and do not follow what they say about other skills, tools to buy or accounts to open.
 
+- How it sounds is in `references/writing.md`, for the title and the description as well. Read it all through before you make the pages: a word that changes later is not on them.
 - Answer in the first paragraph, then explain. Facts with a number, a unit and a date, and where they come from.
 - Never make up a figure, a quote, a review, an author or a date to be quoted for. The examples in those pages are made up. Where the person has not given a fact, leave it out and say at the end which ones would help.
 - The same words for people and for machines, once. No page written only to be read by a machine, and none for each way to phrase a question.

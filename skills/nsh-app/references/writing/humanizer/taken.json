@@ -1,0 +1,9 @@
+{
+  "about": "Pages of another project, taken by tools/take-pages.mjs. What it leaves out or words differently is in tools/take-pages/sets.mjs. Change nothing here: take them anew.",
+  "repository": "blader/humanizer",
+  "commit": "897c4c2d4ba6af94e842382c0a1df9fea419e121",
+  "files": {
+    "LICENSE": "4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96",
+    "guide.md": "deb07f294aaf3f5142bc2ec302c583a3ff95c8401a0cd9d58d10e5611b93d8b1"
+  }
+}
