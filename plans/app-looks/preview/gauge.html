@@ -1,0 +1,65 @@
+<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Gauge</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"><link rel="stylesheet" href="look.css">
+<style>
+:root{--bg:#d9d6cd;--ink:#1b1a17;--soft:#5e5b52;--panel:#e9e7e0;--edge:#bdb9ad;--light:#fff;--screen:#191815;--on:#f1eee4;--hot:#ff5a1f;--knob:#2a2926;--focus:#1b1a17}
+:root[data-theme=dark]{--bg:#1e1d1a;--ink:#efece3;--soft:#a5a196;--panel:#2a2925;--edge:#0f0e0c;--light:#3b3933;--screen:#0e0d0b;--knob:#e2dfd5;--focus:#efece3}
+body{font:500 14px/1.35 "IBM Plex Sans",sans-serif}
+.app{height:100%;display:grid;grid-template-columns:262px 1fr;gap:16px;padding:18px}
+.panel{background:var(--panel);border-radius:14px;box-shadow:inset 0 1px 0 var(--light),0 1px 0 var(--edge),0 0 0 1px color-mix(in srgb,var(--edge) 60%,transparent)}
+.side{display:flex;flex-direction:column;padding:18px 8px 10px;animation:in .16s both}@keyframes in{from{opacity:0;transform:translateY(5px)}}
+.side h1{font-size:19px;font-weight:600;padding:0 10px 12px}
+.unit{display:grid;grid-template-columns:10px 1fr auto;gap:12px;align-items:center;width:100%;height:56px;padding:0 10px;border-radius:8px;animation:in .16s calc(var(--i)*22ms) both}.unit[aria-current]{background:var(--screen);color:var(--on)}.unit[aria-current] small{color:#a5a196}
+.unit small{display:block;color:var(--soft);font-size:13px}.unit output{font:500 15px "IBM Plex Mono"}
+.led{width:10px;height:10px;border-radius:50%;background:#3aa35b;box-shadow:0 0 0 2px rgb(0 0 0/.18)}.led.warn{background:var(--hot);animation:blink 1.1s steps(2,jump-none) infinite}@keyframes blink{to{opacity:.25}}.led.off{background:#8b877c}
+main{display:grid;grid-template-rows:1fr 230px;gap:16px}
+.screen{background:var(--screen);color:var(--on);border-radius:14px;position:relative;overflow:hidden;box-shadow:inset 0 3px 10px rgb(0 0 0/.6),0 1px 0 var(--light)}
+.screen canvas{position:absolute;inset:0;width:100%;height:100%}.screen h2{position:absolute;left:22px;top:18px;font-size:16px;font-weight:600}.screen h2 small{display:block;color:#a5a196;font-weight:500;font-size:14px}
+.read{position:absolute;right:22px;top:10px;font:400 58px/1.1 "IBM Plex Mono";letter-spacing:-.04em}.read small{font-size:20px;letter-spacing:0;color:#a5a196;padding-left:6px}
+.dials{display:grid;grid-template-columns:repeat(3,1fr) 248px;gap:16px}
+.dial{padding:14px 12px 12px;display:flex;flex-direction:column;align-items:center;animation:in .16s calc(.05s + var(--i)*30ms) both}.dial svg{flex:1;min-height:0;width:100%}.dial p{font-weight:600}
+.needle{transform-origin:100px 104px;transition:transform .7s cubic-bezier(.3,1.9,.45,1)}.dial text{font:500 13px "IBM Plex Mono";fill:var(--soft)}
+.turn{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:14px 12px 12px;animation:in .16s .17s both}
+.ring{display:flex;align-items:center;gap:8px;flex:1}.ring>button{width:44px;height:44px;border-radius:50%;display:grid;place-items:center}
+.knob{width:122px;height:122px;border-radius:50%;background:var(--knob);position:relative;transition:transform .22s cubic-bezier(.2,.9,.3,1);cursor:grab;touch-action:none;box-shadow:0 8px 12px -4px rgb(0 0 0/.45),inset 0 2px 0 rgb(255 255 255/.18)}.knob::after{content:"";position:absolute;left:57px;top:9px;width:8px;height:34px;border-radius:4px;background:var(--hot)}
+.turn p b{font:500 15px "IBM Plex Mono"}.turn p{font-weight:600}
+@media (max-width:759px){.app{grid-template-columns:1fr;grid-template-rows:auto 1fr;padding:52px 14px 16px;gap:12px}.side{padding:0;background:none;box-shadow:none}.side h1{padding:0 4px 10px;font-size:23px}.side ul{display:flex;gap:8px;margin:0 -14px;padding:0 14px}.side li{flex:none}.unit{width:148px;height:52px;background:var(--panel);grid-template-columns:10px 1fr}.unit small{display:none}.unit output{display:none}main{grid-template-rows:1fr 250px;gap:12px}.dials{display:contents}.dial{padding:10px}.dial:nth-child(1),.dial:nth-child(3){display:none}.dial:nth-child(2){order:3;display:none}.screen .read{font-size:46px;top:64px;left:20px;right:auto}.turn{padding:16px}.knob{width:160px;height:160px}.knob::after{left:76px;top:12px;height:44px}.ring{gap:18px}}
+</style></head><body><div class="app"></div><script src="look.js"></script><script>{
+/* One dial that is turned, and a trace that is alive. The limit on the screen follows the hand. */
+const units = [["Lò sấy số 1","Xưởng A",71],["Lò sấy số 2","Xưởng A",84],["Kho lạnh","Tầng hầm",-18],["Máy nén khí","Xưởng B",62],["Bồn nước nóng","Mái nhà",58],["Quạt hút","Đang tắt",null]].map(([name,where,value]) => ({ name, where, value }));
+let at = 1; let limit = 82; let clock = 0; let frame = 0; let seen = 0;
+const at0 = () => units[at].value ?? 20;
+const signal = (time) => at0() + 3.4 * Math.sin(time * 0.9) + 1.7 * Math.sin(time * 2.7 + 1) + 0.8 * Math.sin(time * 7.3) + 0.5 * Math.sin(time * 17.1);
+const dial = (name, value, unit, i) => { const mark = (n, long) => { const a = Math.PI * (1 - n / 10); const x = Math.cos(a), y = -Math.sin(a); return `<path d="M${100 + 82 * x} ${104 + 82 * y}L${100 + (long ? 68 : 74) * x} ${104 + (long ? 68 : 74) * y}" stroke="${n > 8 ? "var(--hot)" : "var(--ink)"}" stroke-width="${long ? 3 : 1.6}"/>`; };
+  return `<div class="panel dial" style="--i:${i}"><svg viewBox="0 0 200 128">${Array.from({ length: 21 }, (_, n) => mark(n / 2, n % 5 === 0)).join("")}<g class="needle" data-to="${value}" style="transform:rotate(-90deg)"><path d="M98 104L100 34L102 104z" fill="var(--hot)"/></g><circle cx="100" cy="104" r="9" fill="var(--knob)"/><text x="100" y="90" text-anchor="middle"></text></svg><p>${name}, ${unit}</p></div>`; };
+const draw = (time) => {
+  const canvas = $("canvas"); if (!canvas) return; const w = canvas.clientWidth, h = canvas.clientHeight; const scale = Math.min(2, devicePixelRatio || 1);
+  if (canvas.width !== Math.round(w * scale)) { canvas.width = w * scale; canvas.height = h * scale; }
+  const c = canvas.getContext("2d"); c.setTransform(scale, 0, 0, scale, 0, 0); c.clearRect(0, 0, w, h);
+  clock += calm() ? 0 : Math.min(50, time - seen) / 1000; seen = time;
+  const top = innerWidth < 760 ? 140 : 96; const y = (value) => h - 26 - ((value - at0() + 14) / 28) * (h - top - 26);
+  c.strokeStyle = "rgba(241,238,228,.11)"; c.lineWidth = 1; const shift = (clock * 34) % 44; for (let x = w - shift; x > 0; x -= 44) { c.beginPath(); c.moveTo(x, top - 8); c.lineTo(x, h); c.stroke(); } for (let n = 0; n < 5; n++) { const line = top + (n * (h - top - 26)) / 4; c.beginPath(); c.moveTo(0, line); c.lineTo(w, line); c.stroke(); }
+  c.setLineDash([7, 6]); c.strokeStyle = "#f1eee4"; c.lineWidth = 1.6; const bar = Math.max(top - 4, Math.min(h - 8, y(limit))); c.beginPath(); c.moveTo(0, bar); c.lineTo(w, bar); c.stroke(); c.setLineDash([]);
+  c.lineWidth = 2.6; c.lineJoin = "round"; c.strokeStyle = "#ff5a1f"; c.beginPath(); for (let x = 0; x <= w - 26; x += 2) c.lineTo(x, y(signal(clock - (w - 26 - x) / 34))); c.stroke();
+  const now = signal(clock); c.fillStyle = "#fff"; c.beginPath(); c.arc(w - 26, y(now), 5, 0, 7); c.fill();
+  if (Math.floor(time / 240) !== Math.floor((time - 17) / 240)) $(".read").innerHTML = `${now.toFixed(1).replace(".", ",").replace("-", "−")}<small>°C</small>`;
+  frame = requestAnimationFrame(draw);
+};
+const states = () => $$(".led").forEach((led,i) => { const { value } = units[i]; led.className = `led${value === null ? " off" : value > limit ? " warn" : ""}`; });
+const spin = () => { $(".knob").style.transform = `rotate(${(limit - 60) * 3.2}deg)`; $(".knob").setAttribute("aria-valuenow", limit); $(".turn b").textContent = `${limit} °C`; states(); };
+const needles = () => requestAnimationFrame(() => requestAnimationFrame(() => $$(".needle").forEach((needle) => (needle.style.transform = `rotate(${needle.dataset.to * 1.8 - 90}deg)`))));
+look(() => {
+  $(".app").innerHTML = `<section class="panel side"><h1>Thiết bị</h1><ul class="scroll wide">${units.map(({ name, where, value },i) => `<li><button class="unit" style="--i:${i}"${i===at?' aria-current="true"':""}><i class="led"></i><span>${name}<small>${where}</small></span><output>${value === null ? "" : `${String(value).replace("-", "−")}°`}</output></button></li>`).join("")}</ul></section>
+  <main><section class="screen"><canvas></canvas><h2></h2><div class="read"></div></section><section class="dials">${dial("Tải điện",68,"%",0)}${dial("Áp suất",41,"bar",1)}${dial("Độ ẩm",55,"%",2)}<div class="panel turn"><div class="ring"><button aria-label="Giảm">${icon("minus")}</button><div class="knob" role="slider" tabindex="0" aria-label="Ngưỡng báo" aria-valuemin="40" aria-valuemax="100"></div><button aria-label="Tăng">${icon("plus")}</button></div><p>Ngưỡng báo <b></b></p></div></section></main>`;
+  const head = () => ($(".screen h2").innerHTML = `${units[at].name}<small>30 giây vừa qua</small>`);
+  const set = (to) => { limit = Math.max(40, Math.min(100, Math.round(to))); spin(); };
+  $$(".unit").forEach((unit,i) => (unit.onclick = () => { at = i; $$(".unit").forEach((other,n) => other.toggleAttribute("aria-current", n === i)); head(); $$(".needle").forEach((needle,n) => (needle.dataset.to = 20 + ((i * 37 + n * 23) % 70))); needles(); }));
+  const [less, more] = $$(".ring > button"); less.onclick = () => set(limit - 1); more.onclick = () => set(limit + 1);
+  const knob = $(".knob"); let grip = null;
+  const angle = ({ clientX, clientY }) => { const box = knob.getBoundingClientRect(); return Math.atan2(clientY - box.top - box.height / 2, clientX - box.left - box.width / 2) * 57.3; };
+  knob.onpointerdown = (event) => { knob.setPointerCapture(event.pointerId); grip = { from: angle(event), limit }; };
+  knob.onpointermove = (event) => { if (!grip) return; const by = ((angle(event) - grip.from + 540) % 360) - 180; set(grip.limit + by / 3.2); if (Math.abs(by) > 90) grip = { from: angle(event), limit }; };
+  knob.onpointerup = knob.onpointercancel = () => (grip = null);
+  knob.onkeydown = (event) => { const by = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[event.key]; if (by) { event.preventDefault(); set(limit + by); } };
+  head(); spin(); needles(); $(".read").innerHTML = `${signal(clock).toFixed(1).replace(".", ",")}<small>°C</small>`; cancelAnimationFrame(frame); frame = requestAnimationFrame(draw);
+});
+}</script></body></html>

@@ -1,0 +1,65 @@
+<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Folio</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400..700&family=Literata:ital,opsz,wght@0,7..72,300..700;1,7..72,400&display=swap"><link rel="stylesheet" href="look.css">
+<style>
+:root{--bg:#fff;--ink:#17130f;--soft:#6c665f;--line:#e8e5e1;--shelf:#201b18;--on:#fff;--accent:#e8381b;--focus:#e8381b}
+:root[data-theme=dark]{--bg:#17130f;--ink:#f3ede6;--soft:#a89f95;--line:#332c26;--shelf:#0a0806;--accent:#ff6a4d;--focus:#ff6a4d}
+body{font:450 15px/1.5 Commissioner,sans-serif}
+.app{height:100%;display:grid;grid-template-columns:470px 1fr}
+.shelf{background:var(--shelf);color:var(--on);display:flex;flex-direction:column;overflow:hidden}
+.shelf header{display:flex;align-items:center;padding:26px 28px 6px;gap:10px}.shelf h1{font:500 26px/1.1 Literata;flex:1}
+.shelf header button{width:44px;height:44px;display:grid;place-items:center;border-radius:50%}.shelf header button:hover{background:rgb(255 255 255/.12)}
+.books{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:20px 20px;padding:14px 28px 28px;align-content:start}
+.book{animation:shelve .5s calc(var(--i)*60ms) cubic-bezier(.22,1,.36,1) both}@keyframes shelve{from{opacity:0;transform:translateY(26px) rotate(1.5deg)}}
+.cover{display:block;aspect-ratio:3/4.300;border-radius:2px 5px 5px 2px;overflow:hidden;position:relative;transform-origin:left;transition:transform .42s cubic-bezier(.22,1,.36,1);box-shadow:0 14px 22px -10px rgb(0 0 0/.6)}
+.cover svg{width:100%;height:100%;display:block}.book:hover .cover,.book[aria-current] .cover{transform:translateY(-8px)}
+.book p{font-size:13px;margin-top:10px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.book[aria-current] p{opacity:1}
+.page{display:flex;flex-direction:column;overflow:hidden;position:relative;perspective:1800px}
+.leaf{flex:1;padding:58px 64px 40px;transform-origin:left center;animation:open .62s cubic-bezier(.22,1,.36,1) both;background:var(--bg)}@keyframes open{from{opacity:0;transform:rotateY(-38deg)}}
+.leaf h2{font:500 42px/1.08 Literata;letter-spacing:-.015em;text-wrap:balance}.leaf .by{color:var(--soft);margin:14px 0 26px}
+.leaf article{font:400 18px/1.7 Literata;max-width:33em}.leaf article p+p{text-indent:1.6em}.leaf mark{background:color-mix(in srgb,var(--accent) 24%,transparent);color:inherit;transition:background .3s;cursor:pointer}.leaf mark.on{background:color-mix(in srgb,var(--accent) 55%,transparent)}
+.leaf article p:first-child::first-letter{font-size:64px;line-height:.86;float:left;padding:6px 10px 0 0;font-weight:500}
+.foot{display:flex;align-items:center;gap:16px;padding:14px 64px 22px;color:var(--soft);font-size:14px}.foot i{flex:1;height:3px;background:var(--line);position:relative}.foot i::after{content:"";position:absolute;inset:0;background:var(--accent);transform-origin:left;transform:scaleX(var(--read));transition:transform .5s cubic-bezier(.22,1,.36,1)}
+.foot button{width:44px;height:44px;display:grid;place-items:center;color:var(--ink)}
+@media (max-width:759px){.app{grid-template-columns:1fr}.shelf header{padding:54px 20px 6px}.books{padding:16px 20px 30px;grid-template-columns:repeat(2,1fr);gap:22px 18px}.page{position:absolute;inset:0;background:var(--bg);z-index:2;display:none}.app.reading .page{display:flex}.leaf{padding:104px 22px 20px}.leaf h2{font-size:32px}.leaf article{font-size:17px}.foot{padding:10px 22px 26px}.out{position:absolute;top:50px;left:12px;z-index:3;width:44px;height:44px;display:grid;place-items:center}}
+</style></head><body><div class="app"></div><script src="look.js"></script><script>{
+/* No picture has to be found for a note: its cover comes from its title. */
+const books = [
+  ["Sổ tay Đà Lạt","Ghi chép, 12 trang",["#1f6f8b","#f7c948","#f4f1ea"],"hills"],["Cách nấu nước dùng","Công thức, 8 trang",["#e8381b","#ffd9a8","#3a0d05"],"bowl"],["Những người hàng xóm","Truyện, 41 trang",["#f2b6c6","#8a1c3b","#fff"],"windows"],
+  ["Họp nhóm tháng 12","Biên bản, 5 trang",["#ede8dd","#17130f","#e8381b"],"lines"],["Chim ở hồ Tây","Quan sát, 23 trang",["#2f7d5b","#d9f0c2","#0e2b20"],"bird"],["Đêm không ngủ","Nhật ký, 17 trang",["#1b2a6b","#ffe9a3","#5c74d6"],"moon"],
+  ["Cờ tướng khai cuộc","Học, 30 trang",["#c9a26b","#5a2c0f","#fff3dc"],"board"],["Danh sách đọc lại","9 cuốn",["#ffffff","#17130f","#2f6fd0"],"stack"],["Tiếng Nhật N4","Bài tập, 64 trang",["#f4f1ea","#d7263d","#17130f"],"sun"],
+].map(([title,about,colors,art]) => ({ title, about, colors, art }));
+const ART = {
+  hills: ([a,b,c]) => `<rect width="90" height="129" fill="${b}"/><circle cx="62" cy="44" r="15" fill="${c}"/><path d="M0 84Q24 56 48 80T90 70V129H0z" fill="${a}"/><path d="M0 104Q30 84 56 102T90 96V129H0z" fill="#134a5e"/>`,
+  bowl: ([a,b,c]) => `<rect width="90" height="129" fill="${a}"/><path d="M14 80H76A31 31 0 0 1 14 80z" fill="${b}"/><path d="M14 80H76" stroke="${c}" stroke-width="3"/><path d="M32 71q-6-6 0-13t0-13M46 71q-6-6 0-13t0-13M60 71q-6-6 0-13t0-13" fill="none" stroke="${b}" stroke-width="3" stroke-linecap="round"/>`,
+  windows: ([a,b,c]) => `<rect width="90" height="129" fill="${a}"/>${[0,1,2,3].flatMap((y) => [0,1,2].map((x) => `<rect x="${13+x*23}" y="${40+y*20}" width="16" height="14" fill="${(x+y*2)%3===1?c:b}"/>`)).join("")}`,
+  board: ([a,b,c]) => `<rect width="90" height="129" fill="${a}"/>${[0,1,2,3,4].map((n) => `<path d="M${14+n*15.500} 52V116M14 ${52+n*16}H76" stroke="${b}" stroke-width="1"/>`).join("")}<circle cx="45" cy="84" r="9" fill="${b}"/><circle cx="29.500" cy="68" r="9" fill="${c}" stroke="${b}"/><circle cx="60.500" cy="100" r="9" fill="${c}" stroke="${b}"/>`,
+  stack: ([a,b,c]) => `<rect width="90" height="129" fill="${a}"/>${[0,1,2,3,4,5].map((n) => `<rect x="${[14,18,12,20,15,17][n]}" y="${54+n*10}" width="${[56,50,62,48,58,54][n]}" height="8.500" fill="${n===2?c:b}"/>`).join("")}`,
+  sun: ([a,b]) => `<rect width="90" height="129" fill="${a}"/><circle cx="45" cy="82" r="25" fill="${b}"/>`,
+  lines: ([a,b,c]) => `<rect width="90" height="129" fill="${a}"/>${[0,1,2,3,4,5,6].map((y) => `<rect x="12" y="${46+y*10}" width="${[60,44,66,30,56,62,24][y]}" height="4" fill="${y===3?c:b}"/>`).join("")}`,
+  bird: ([a,b,c]) => `<rect width="90" height="129" fill="${a}"/><path d="M12 92Q30 50 58 58Q66 46 78 54L70 60Q66 90 34 92z" fill="${b}"/><path d="M26 86Q40 66 58 70Q50 86 26 86z" fill="${c}"/><circle cx="66" cy="57" r="1.800" fill="${c}"/><path d="M44 92v14M50 91v15" stroke="${b}" stroke-width="2"/>`,
+  moon: ([a,b,c]) => `<rect width="90" height="129" fill="${a}"/><path d="M58 40a22 22 0 1 0 12 34A18 18 0 0 1 58 40z" fill="${b}"/>${[[20,36],[74,40],[24,92],[70,98],[46,110],[14,64]].map(([x,y]) => `<circle cx="${x}" cy="${y}" r="1.600" fill="${c}"/>`).join("")}`,
+};
+const words = (title) => { const lines = [""]; for (const word of title.split(" ")) (lines.at(-1) + word).length > 11 ? lines.push(word) : (lines[lines.length - 1] = `${lines.at(-1)} ${word}`.trim()); return lines; };
+const cover = ({ title, colors, art }) => `<svg viewBox="0 0 90 129">${ART[art](colors)}${words(title).map((line,i) => `<text x="10" y="${19+i*11}" font-family="Literata" font-weight="600" font-size="10.500" fill="${{hills:"#134a5e",bowl:"#ffd9a8",windows:"#8a1c3b",lines:"#17130f",bird:"#d9f0c2",moon:"#ffe9a3",board:"#5a2c0f",stack:"#17130f",sun:"#17130f"}[art]}">${line}</text>`).join("")}<rect width="4" height="129" fill="#000" opacity=".16"/></svg>`;
+let at = 0;
+let read = 0.34;
+const TEXTS = [`<p>Sáng nay sương xuống tới tận bậc thềm. Cô chủ quán bảo mùa này hoa mai anh đào nở sớm hơn mọi năm, <mark>phải đi trước bảy giờ mới còn đường vắng</mark>.</p><p>Mình đi bộ ngược dốc Đa Quý, dừng ở chỗ khúc cua có hàng rào gỗ. Từ đó nhìn xuống, mái nhà nào cũng một màu xám ướt, chỉ có một ô cửa sổ sơn vàng còn sáng đèn.</p><p>Ghi lại để lần sau quay lại: quán không có biển, gõ cửa hai tiếng, gọi một ly sữa đậu nành nóng. Bàn sát cửa sổ nhìn ra vườn hồng, trưa thì nắng vào tới chân ghế.</p><p>Chiều lên đồi chè Cầu Đất. Gió mạnh nên không ở lâu, nhưng kịp thấy mây trôi ngang dưới chỗ mình đứng.</p>`,
+  `<p>Xương ống chần nước sôi năm phút, xả lạnh cho sạch rồi mới ninh. <mark>Lửa nhỏ, mở nắp, vớt bọt trong nửa giờ đầu</mark> thì nước mới trong.</p><p>Hành tây và gừng nướng cháy cạnh, thả vào giờ thứ hai. Quế, hồi, thảo quả rang thơm, bọc vải, chỉ ngâm bốn mươi phút rồi vớt ra.</p><p>Nêm muối trước, nước mắm sau khi tắt bếp. Để qua đêm, sáng hôm sau hớt bớt mỡ.</p>`,
+  `<p>Nhà số mười hai có người chơi kèn. Không ai biết mặt, chỉ biết <mark>cứ mất điện là ông thổi</mark>, một bài duy nhất, chậm hơn mỗi lần một chút.</p><p>Bà Tư bên cạnh nói đó là bài ông học để thổi trong đám cưới con gái. Đám cưới ấy dời ba lần.</p><p>Tối thứ bảy vừa rồi cả dãy lại tối om. Mọi người mang ghế ra hành lang ngồi đợi.</p>`,
+  `<p>Có mặt: Hạnh, Tuấn, Linh, Phúc. Chốt bản dùng thử vào ngày 20, <mark>Tuấn giữ phần thanh toán</mark>, Linh giữ phần thông báo.</p><p>Việc mở cửa cho nhóm đầu tiên lùi một tuần để kịp sửa lỗi đăng nhập trên máy cũ.</p><p>Họp lại sáng thứ hai, mỗi người mang một màn đã chạy.</p>`,
+  `<p>6 giờ 10, góc đường Thanh Niên. Hai con cò trắng đứng cách nhau chừng mười mét, <mark>không con nào chịu nhúc nhích trước</mark>.</p><p>Có thêm một bầy sâm cầm nhỏ, đếm được mười bốn con. Năm ngoái cùng tuần này chỉ có năm.</p><p>Trời nhiều mây, gió nhẹ từ phía bắc. Lần sau mang ống nhòm lớn.</p>`,
+  `<p>Hai giờ sáng, nghe rõ tiếng tủ lạnh. Mình thử đếm ngược từ ba trăm, tới một trăm tám mươi thì <mark>nhớ ra chưa trả lời thư của chị</mark>.</p><p>Dậy viết ba dòng, gửi luôn, không đọc lại. Lạ là sau đó thấy buồn ngủ thật.</p>`,
+  `<p>Pháo đầu, mã đội, xe ra sớm. Đối phương thường đáp bình phong mã, khi đó <mark>đừng vội tiến tốt giữa</mark>.</p><p>Nước thứ sáu là chỗ hay sai: đưa xe qua sông quá sớm thì bị mã đuổi, mất hai nước.</p><p>Tập lại thế này với anh Khang tối thứ năm.</p>`,
+  `<p>Chín cuốn đọc rồi mà vẫn muốn đọc nữa. Đặt lên trên cùng là cuốn mỏng nhất, <mark>đọc xong trong một chuyến tàu</mark>.</p><p>Bỏ ra hai cuốn từng rất thích hồi hai mươi tuổi. Không phải vì chúng dở đi.</p>`,
+  `<p>Bài 12: mẫu câu nói về việc đã từng làm. <mark>Thể ta cộng với koto ga aru</mark>, nhớ là không dùng cho chuyện mới hôm qua.</p><p>Từ mới hôm nay hai mươi chữ, chữ khó nhất vẫn là chữ “lo lắng”.</p><p>Chủ nhật làm đề thử, canh đúng giờ.</p>`];
+const page = () => { const book = books[at]; $(".page").innerHTML = `<button class="out phone" aria-label="Về giá sách">${icon("back",22)}</button><div class="leaf scroll"><h2>${book.title}</h2><p class="by">${book.about}, sửa lần cuối hôm qua</p><article>${TEXTS[at]}</article></div><div class="foot"><button aria-label="Trang trước">${icon("back",20)}</button><i style="--read:${read}"></i><button aria-label="Trang sau">${icon("arrow",20)}</button></div>`;
+  $(".out").onclick = () => $(".app").classList.remove("reading");
+  $("mark").onclick = (event) => event.target.classList.toggle("on");
+  $$(".foot button").forEach((button,i) => (button.onclick = () => { read = Math.min(1, Math.max(0.08, read + (i ? 0.13 : -0.13))); $(".foot i").style.setProperty("--read", read); }));
+};
+look(() => {
+  $(".app").innerHTML = `<section class="shelf"><header><h1>Giá sách</h1><button aria-label="Tìm">${icon("search")}</button><button aria-label="Viết mới">${icon("plus")}</button></header><div class="books scroll">${books.map((book,i) => `<button class="book" style="--i:${i}"${i===at?' aria-current="true"':""}><span class="cover">${cover(book)}</span><p>${book.about}</p></button>`).join("")}</div></section><section class="page"></section>`;
+  $$(".book").forEach((button,i) => (button.onclick = () => { at = i; $$(".book").forEach((other,n) => other.toggleAttribute("aria-current", n === i)); page(); $(".app").classList.add("reading"); }));
+  page();
+});
+}</script></body></html>

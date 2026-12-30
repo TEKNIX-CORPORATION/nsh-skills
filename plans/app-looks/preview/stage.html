@@ -1,0 +1,63 @@
+<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Stage</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders:opsz,wght@10..72,500..900&family=Reddit+Sans:wght@400..700&display=swap"><link rel="stylesheet" href="look.css">
+<style>
+:root{--bg:#fff;--ink:#0c0a0b;--soft:#6a6467;--panel:#fff;--line:#e7e3e4;--focus:#0c0a0b}
+:root[data-theme=dark]{--bg:#0c0a0b;--ink:#fff;--soft:#a69fa2;--panel:#0c0a0b;--line:#2b2628;--focus:#fff}
+body{font:500 15px/1.4 "Reddit Sans",sans-serif}
+.app{height:100%;display:grid;grid-template-columns:1fr 340px;grid-template-rows:1fr 104px}
+.show{position:relative;overflow:hidden;color:#fff;background:var(--deep)}.show canvas{position:absolute;inset:0;width:100%;height:100%}
+.show h1{position:absolute;left:30px;right:20px;bottom:22px;font:850 132px/1.16 "Big Shoulders";letter-spacing:-.01em;text-transform:uppercase}
+.show h1 span{display:block;overflow:hidden;padding-top:.12em;margin-top:-.12em;white-space:nowrap}.show h1 i{display:block;font-style:normal;animation:up .62s calc(var(--i)*70ms) cubic-bezier(.16,1,.3,1) both}@keyframes up{from{transform:translateY(104%)}}
+.show p{position:absolute;left:32px;top:28px;font-weight:650;font-size:16px;animation:fade .5s .2s both}@keyframes fade{from{opacity:0}}
+.queue{background:var(--panel);padding:24px 14px;display:flex;flex-direction:column;overflow:hidden}.queue h2{font:800 27px/1 "Big Shoulders";padding:0 12px 12px}
+.track{display:grid;grid-template-columns:58px 1fr auto;gap:14px;align-items:center;width:100%;padding:8px 12px;border-radius:10px;animation:side .42s calc(.1s + var(--i)*50ms) cubic-bezier(.16,1,.3,1) both;transition:background .16s}@keyframes side{from{opacity:0;transform:translateX(26px)}}
+.track:hover{background:color-mix(in srgb,var(--ink) 7%,transparent)}.track[aria-current]{background:color-mix(in srgb,var(--ink) 11%,transparent)}.track small{display:block;color:var(--soft)}.track b{font-weight:650}.track time{color:var(--soft);font-variant-numeric:tabular-nums}
+.art{width:58px;height:58px;border-radius:6px;display:block}
+.bar{grid-column:1/-1;background:var(--deep);color:#fff;display:flex;align-items:center;gap:22px;padding:0 30px;transition:background .5s}
+.bar button{height:52px;width:44px;display:grid;place-items:center}.bar .main{width:60px;height:60px;border-radius:50%;background:var(--hot);color:var(--deep);transition:transform .16s,background .5s}.bar .main:active{transform:scale(.93)}
+.wave{flex:1;height:52px;display:flex;align-items:center;gap:3px;cursor:pointer}.wave i{flex:1;background:#fff;opacity:.34;height:calc(var(--h)*1%);border-radius:2px;transition:opacity .2s,background .3s}.wave i.on{opacity:1;background:var(--hot)}
+.playing .wave i.on{animation:beat .9s calc(var(--n)*-73ms) ease-in-out infinite alternate}@keyframes beat{to{transform:scaleY(.62)}}
+.bar time{font-variant-numeric:tabular-nums;font-size:14px}
+@media (max-width:759px){.app{grid-template-columns:1fr;grid-template-rows:452px 1fr 120px}.show h1{font-size:84px;left:20px;bottom:16px}.show p{left:20px;top:58px}.queue{padding:16px 8px}.queue h2{font-size:23px;padding-bottom:6px}.art{width:48px;height:48px}.track{grid-template-columns:48px 1fr auto;padding:6px 12px}.bar{gap:10px;padding:0 16px 20px}.bar time{display:none}.bar button{width:38px}.bar .main{width:54px;height:54px;flex:none}}
+</style></head><body><div class="app"></div><script src="look.js"></script><script>{
+/* The app takes its colours from what is playing. The moving picture stands where a video or the cover goes; on NSH it is a shader. */
+const songs = [["Đêm|Cần Giờ","Trạm Biến Áp","4:12",["#06262c","#0f6a72","#ff8fb1"]],["Nắng Quá","Hẻm 51","3:05",["#3a0d02","#d9420b","#ffd23f"]],["Ga Cuối","Lê Cát","5:20",["#101634","#3348c9","#c9f26b"]],["Mưa Trên|Mái","Sáu Dây","2:48",["#1d2a22","#5d8a6b","#f3e9d2"]],["Đi Qua|Mùa Lúa","Thảo Vy","3:51",["#33280a","#8d7413","#ffe98a"]],["Tàu|Đêm","Lê Cát","4:44",["#1c0f12","#7c1f33","#ffb38a"]]].map(([title,by,long,colors]) => ({ title, by, long, colors }));
+let at = 0; let part = 0.36; let playing = true; let frame = 0;
+const rgb = (hex) => [1,3,5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+let now = songs[0].colors.map(rgb);
+const FRAGMENT = `precision mediump float;uniform vec2 size;uniform float time;uniform vec3 deep,mid,hot;
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+void main(){vec2 p=gl_FragCoord.xy/size.y;vec2 q=p*1.7+vec2(time*.05,-time*.03);float n=noise(q)+.5*noise(q*2.1+n0())+.0;
+float bands=sin((p.y*7.+n*3.4+p.x*1.6)*2.2+time*.35);float edge=smoothstep(-.2,.75,bands);vec3 c=mix(deep,mid,edge);
+vec2 s=p-vec2(size.x/size.y*.68,.66);float sun=smoothstep(.31,.3,length(s)+.018*sin(p.y*42.+time*1.4));c=mix(c,hot,sun*(.35+.65*step(.0,sin(p.y*46.-time*.5)+1.1-p.y*1.1)));
+c*=.93+.1*hash(gl_FragCoord.xy+time);c=mix(c,deep,.55*smoothstep(.5,.0,p.y));gl_FragColor=vec4(c,1);}`.replace("+n0()", "").replace("+.0;", ";");
+function start(canvas) {
+  const gl = canvas.getContext("webgl", { preserveDrawingBuffer: true }); if (!gl) return;
+  const program = gl.createProgram();
+  for (const [kind, text] of [[gl.VERTEX_SHADER, "attribute vec2 at;void main(){gl_Position=vec4(at,0,1);}"],[gl.FRAGMENT_SHADER, FRAGMENT]]) { const shader = gl.createShader(kind); gl.shaderSource(shader, text); gl.compileShader(shader); if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(shader)); gl.attachShader(program, shader); }
+  gl.linkProgram(program); gl.useProgram(program); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,3,-1,-1,3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.bindAttribLocation(program, 0, "at"); gl.vertexAttribPointer(gl.getAttribLocation(program, "at"), 2, gl.FLOAT, false, 0, 0);
+  const spot = (name) => gl.getUniformLocation(program, name); let clock = 0; let last = 0;
+  cancelAnimationFrame(frame);
+  const draw = (time) => { if (!canvas.isConnected) return; const { clientWidth: w, clientHeight: h } = canvas; if (canvas.width !== w) { canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h); }
+    clock += playing && !calm() ? Math.min(50, time - last) / 1000 : 0; last = time; const goal = songs[at].colors.map(rgb); now = now.map((color, i) => color.map((value, n) => value + (goal[i][n] - value) * (calm() ? 1 : 0.07)));
+    gl.uniform2f(spot("size"), w, h); gl.uniform1f(spot("time"), clock + 4); ["deep","mid","hot"].forEach((name, i) => gl.uniform3fv(spot(name), now[i])); gl.drawArrays(gl.TRIANGLES, 0, 3); frame = requestAnimationFrame(draw); };
+  frame = requestAnimationFrame(draw);
+}
+const art = ({ colors: [deep, mid, hot] }, i) => `<svg class="art" viewBox="0 0 58 58"><rect width="58" height="58" fill="${deep}"/>${[`<circle cx="36" cy="24" r="14" fill="${hot}"/><path d="M0 40q15-9 29 0t29 0v18H0z" fill="${mid}"/>`,`<path d="M0 58L29 6l29 52z" fill="${mid}"/><circle cx="29" cy="20" r="9" fill="${hot}"/>`,`<path d="M8 58V22a21 21 0 0 1 42 0v36z" fill="${mid}"/><path d="M20 58V28a9 9 0 0 1 18 0v30z" fill="${hot}"/>`,`<path d="M0 30L29 12l29 18v28H0z" fill="${mid}"/><path d="M10 8v12M24 2v8M40 6v10M50 12v10" stroke="${hot}" stroke-width="3"/>`,`<path d="M0 58V34q15-10 29 0t29 0v24z" fill="${mid}"/><path d="M14 40V16M29 44V12M44 40V18" stroke="${hot}" stroke-width="5" stroke-linecap="round"/>`,`<rect y="22" width="58" height="22" fill="${mid}"/><path d="M6 28h10v9H6zM22 28h10v9H22zM38 28h10v9H38z" fill="${hot}"/>`][i]}</svg>`;
+const dress = () => { const [deep, , hot] = songs[at].colors; $(".app").style.cssText = `--deep:${deep};--hot:${hot}`; };
+const title = () => { $(".show h1").innerHTML = songs[at].title.split("|").map((line, i) => `<span><i style="--i:${i}">${line}</i></span>`).join(""); $(".show p").textContent = songs[at].by; };
+const heard = () => $$(".wave i").forEach((bar, i, all) => bar.classList.toggle("on", i / all.length < part));
+look(() => {
+  const bars = innerWidth < 760 ? 38 : 90;
+  $(".app").className = `app${playing ? " playing" : ""}`;
+  $(".app").innerHTML = `<section class="show"><canvas></canvas><p></p><h1></h1></section><section class="queue"><h2>Nghe tiếp</h2><div class="scroll">${songs.map((song,i) => `<button class="track" style="--i:${i}"${i===at?' aria-current="true"':""}>${art(song,i)}<span><b>${song.title.replace("|", " ")}</b><small>${song.by}</small></span><time>${song.long}</time></button>`).join("")}</div></section>
+  <section class="bar"><button aria-label="Bài trước">${icon("prev",22)}</button><button class="main" aria-label="Phát hoặc dừng">${icon(playing?"pause":"play",26)}</button><button aria-label="Bài sau">${icon("next",22)}</button><div class="wave">${Array.from({ length: bars }, (_, i) => `<i style="--n:${i};--h:${(24 + 70 * Math.abs(Math.sin(i * 0.47) * Math.cos(i * 0.13 + 1))).toFixed(0)}"></i>`).join("")}</div><time>1:31 / 4:12</time></section>`;
+  dress(); title(); heard(); start($("canvas"));
+  const go = (to) => { at = (to + songs.length) % songs.length; part = 0.02; $$(".track").forEach((track,i) => track.toggleAttribute("aria-current", i === at)); $(".bar time").textContent = `0:05 / ${songs[at].long}`; dress(); title(); heard(); };
+  $$(".track").forEach((track,i) => (track.onclick = () => go(i)));
+  const [prev, main, next] = $$(".bar button"); prev.onclick = () => go(at - 1); next.onclick = () => go(at + 1);
+  main.onclick = () => { playing = !playing; $(".app").classList.toggle("playing", playing); main.innerHTML = icon(playing ? "pause" : "play", 26); };
+  $(".wave").onclick = (event) => { const box = $(".wave").getBoundingClientRect(); part = (event.clientX - box.left) / box.width; heard(); };
+});
+}</script></body></html>

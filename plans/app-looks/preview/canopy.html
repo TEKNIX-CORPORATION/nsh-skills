@@ -1,0 +1,54 @@
+<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Canopy</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Quicksand:wght@500..700&display=swap"><link rel="stylesheet" href="look.css">
+<style>
+:root{--bg:#dcebc4;--ink:#1c2c14;--soft:#4c6040;--card:#f6fbea;--leaf:#4f8a35;--dark:#2f5d22;--coral:#e4573d;--shade:28,60,20;--strong:.34;--focus:#2f5d22}
+:root[data-theme=dark]{--bg:#12210f;--ink:#e9f5dc;--soft:#a5bd94;--card:#1d3018;--leaf:#8cc665;--dark:#b9e397;--coral:#ff8468;--shade:0,0,0;--strong:.5;--focus:#b9e397}
+body{font:500 15px/1.5 "Be Vietnam Pro",sans-serif}
+.shade{position:absolute;inset:-12%;width:124%;height:124%;animation:sway 14s ease-in-out infinite alternate;pointer-events:none}@keyframes sway{from{transform:translate(-1.5%,-1%) rotate(-.6deg)}to{transform:translate(2%,1.500%) rotate(1deg)}}
+.app{position:relative;height:100%;display:grid;grid-template-columns:1fr 408px;gap:20px;padding:30px 36px}
+h1{font:700 44px/1.08 Quicksand;letter-spacing:-.01em;max-width:12em;text-wrap:balance}
+.left{display:flex;flex-direction:column}.hi{color:var(--soft);margin-bottom:8px}
+.tree{flex:1;min-height:0;display:block;width:100%;overflow:visible;margin-top:4px}
+.tree .wood{fill:none;stroke:#7a5a3a;stroke-linecap:round;stroke-dasharray:1;animation:wood 1.1s cubic-bezier(.3,0,.2,1) both}:root[data-theme=dark] .tree .wood{stroke:#a07c55}@keyframes wood{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+.sprig{transform-box:fill-box;transform-origin:var(--ox) 100%;animation:sprout .9s calc(.35s + var(--i)*70ms) cubic-bezier(.34,1.45,.5,1) both}.sprig.new{animation-delay:.05s}@keyframes sprout{from{transform:scale(0) rotate(-30deg)}}
+.sprig path{fill:var(--leaf)}.sprig path+path{fill:none;stroke:var(--bg);stroke-width:1.4;opacity:.7}.sprig.new path:first-child{fill:var(--coral)}
+.right{display:flex;flex-direction:column;gap:14px}
+.card{background:var(--card);border-radius:26px;padding:20px 22px;animation:float .7s calc(.1s + var(--i)*.09s) cubic-bezier(.22,1,.36,1) both}@keyframes float{from{opacity:0;transform:translateY(18px)}}
+.card h2{font:700 19px/1.2 Quicksand}
+.sleep{display:flex;gap:18px;align-items:center}.sleep b{font:700 34px/1 Quicksand;display:block}.sleep span{color:var(--soft)}
+.moon{width:74px;height:74px;flex:none}
+.habits{flex:1;display:flex;flex-direction:column;overflow:hidden}.habits ul{margin-top:8px;flex:1;display:flex;flex-direction:column;justify-content:space-evenly}
+.habits li button{display:flex;align-items:center;gap:14px;width:100%;min-height:54px}.habits small{display:block;color:var(--soft);font-size:13px}.habits li span:nth-child(2){flex:1}
+.tick{width:32px;height:32px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--leaf);display:grid;place-items:center;color:var(--card);transition:background .35s,transform .5s cubic-bezier(.34,1.56,.64,1);flex:none}.tick svg{opacity:0;transform:scale(.4);transition:.35s cubic-bezier(.34,1.56,.64,1)}
+[aria-pressed=true] .tick{background:var(--leaf)}[aria-pressed=true] .tick svg{opacity:1;transform:none}button:active .tick{transform:scale(.86)}
+@media (max-width:759px){.app{grid-template-columns:1fr;grid-template-rows:auto 1fr;padding:54px 18px 20px;gap:10px;overflow:hidden}h1{font-size:30px}.hi{margin:0}.tree{height:196px;flex:none}.sleep{display:none}.card{padding:18px}.habits li button{min-height:50px}}
+</style></head><body><canvas class="shade wide" aria-hidden="true"></canvas><div class="app"></div><script src="look.js"></script><script>{
+/* Light through leaves: drawn soft once, and then only moved. On NSH this is a shader. */
+const leafShade = () => {
+  const canvas = $(".shade"); const c = canvas.getContext("2d");
+  canvas.width = 700; canvas.height = 460;
+  const css = getComputedStyle(root);
+  c.filter = "blur(7px)"; c.fillStyle = `rgba(${css.getPropertyValue("--shade")},${css.getPropertyValue("--strong")})`;
+  let seed = 7; const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 74; i++) { const side = next() < 0.68; const x = side ? 330 + next() * 390 : next() * 700; const y = (side ? next() * 0.75 : next() * 0.25) * 460; const size = 26 + next() * 44; c.save(); c.translate(x, y); c.rotate(0.5 + next() * 1.3); c.beginPath(); c.moveTo(0, -size); c.quadraticCurveTo(size * 0.42, 0, 0, size); c.quadraticCurveTo(-size * 0.42, 0, 0, -size); c.fill(); c.restore(); }
+};
+addEventListener("theme", leafShade);
+const habits = [["Uống nước khi thức dậy","6:40",true],["Đi bộ 20 phút","7:10",true],["Ăn sáng ở nhà","7:45",true],["Đứng dậy vươn vai","Mỗi 2 giờ",false],["Tắt màn hình trước 22:30","Tối nay",false]].map(([name,when,done]) => ({ name, when, done }));
+const SPOTS = [[96,196,-60],[128,166,20],[160,176,-70],[196,132,-8],[222,160,60],[250,116,-46],[284,136,48],[312,92,-24],[338,120,66],[362,78,-6],[178,96,-50],[212,70,8],[150,118,-78],[392,98,54],[410,62,20],[270,72,-20],[330,56,-40],[238,44,-10]];
+const sprig = ([x,y,turn], i, fresh = false) => `<g transform="translate(${x} ${y}) rotate(${turn})"><g class="sprig${fresh ? " new" : ""}" style="--i:${i};--ox:50%"><path d="M0 0C-17-13-15-34 0-46C15-34 17-13 0 0z"/><path d="M0-3V-35"/></g></g>`;
+let grown = 13;
+look(() => {
+  leafShade();
+  grown = 10 + habits.filter(({ done }) => done).length;
+  $(".app").innerHTML = `<section class="left"><p class="hi">Chào Hạnh</p><h1></h1><svg class="tree" viewBox="40 0 400 270" preserveAspectRatio="xMidYMax meet"><path class="wood" pathLength="1" d="M60 262Q100 230 118 190T230 136T420 76" stroke-width="7"/><path class="wood" pathLength="1" d="M138 172Q168 130 214 76" stroke-width="4"/><path class="wood" pathLength="1" d="M250 128Q290 96 326 66" stroke-width="3.500"/><g class="leaves">${SPOTS.slice(0, grown).map((spot,i) => sprig(spot,i)).join("")}</g></svg></section>
+  <section class="right"><div class="card sleep" style="--i:0"><svg class="moon" viewBox="0 0 74 74"><circle cx="37" cy="37" r="37" fill="var(--dark)"/><path d="M45 16a22 22 0 1 0 14 32A19 19 0 0 1 45 16z" fill="var(--card)"/></svg><div><b>7 giờ 20</b><span>Ngủ sâu hơn hôm qua</span></div></div>
+  <div class="card habits" style="--i:1"><h2>Hôm nay</h2><ul>${habits.map(({ name, when, done }, i) => `<li><button data-i="${i}" aria-pressed="${done}"><span class="tick">${icon("check",18)}</span><span>${name}<small>${when}</small></span></button></li>`).join("")}</ul></div></section>`;
+  const head = () => { const count = habits.filter(({ done }) => done).length; $("h1").textContent = count ? `Cây của bạn có thêm ${["","một","hai","ba","bốn","năm"][count]} lá trong hôm nay` : "Cây của bạn đang chờ lá đầu tiên hôm nay"; };
+  head();
+  $$(".habits button").forEach((button) => (button.onclick = () => {
+    const habit = habits[button.dataset.i]; habit.done = !habit.done; button.setAttribute("aria-pressed", habit.done); head();
+    const leaves = $(".leaves");
+    if (habit.done) leaves.insertAdjacentHTML("beforeend", sprig(SPOTS[Math.min(grown++, SPOTS.length - 1)], 0, true)); else { grown -= 1; leaves.lastElementChild?.remove(); }
+  }));
+});
+}</script></body></html>

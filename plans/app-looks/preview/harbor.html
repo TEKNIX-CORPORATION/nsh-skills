@@ -1,0 +1,78 @@
+<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Harbor</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..900&display=swap"><link rel="stylesheet" href="look.css">
+<style>
+:root{--bg:#fbfcfc;--ink:#15242d;--soft:#566973;--line:#dde6e9;--raise:#eef3f5;--focus:#a81f63;
+--nav:#e4edf1;--navink:#23404e;--navon:#fff;--navonink:#15242d;--act:#15242d;--acton:#fff;
+--water:#cfe1e9;--deep:#bfd6e0;--iso:#a9c6d2;--land:#efe5c9;--shore:#d8c999;--route:#1b3a49;--stop:#fff;--van:#b0246a;--pane:#fff;
+--f0:#fff;--f1:#efe0b4;--f2:#1f4456;--f3:#b0246a;--fe:rgb(21 36 45/.42)}
+:root[data-theme=dark]{--bg:#0d161b;--ink:#e8f0f2;--soft:#91a5ae;--line:#1f2e36;--raise:#16232a;--focus:#ff8abb;
+--nav:#111e25;--navink:#a9bec7;--navon:#223740;--navonink:#fff;--act:#e8f0f2;--acton:#0d161b;
+--water:#16303c;--deep:#122833;--iso:#234553;--land:#26353c;--shore:#5d7580;--route:#cfe3ea;--stop:#0d161b;--van:#ff74ae;--pane:#0d161b;
+--f0:#f3f1e8;--f1:#e6d7a6;--f2:#2f6177;--f3:#e0488a;--fe:rgb(255 255 255/.16)}
+:root[data-tint=b]{--bg:#f7f7fa;--ink:#1b2136;--soft:#60677d;--line:#e2e4ec;--raise:#ecedf4;--focus:#3d4b8f;
+--nav:#222a45;--navink:#c5cbe0;--navon:#38426a;--navonink:#fff;--act:#222a45;--acton:#fff;
+--water:#dcdfeb;--deep:#cfd4e4;--iso:#b9c0d8;--land:#f3efe6;--shore:#d9d0bd;--route:#222a45;--stop:#fff;--van:#b4640a;--pane:#fff;
+--f0:#fff;--f1:#f0c77e;--f2:#3d4b8f;--f3:#c24b35;--fe:rgb(27 33 54/.42)}
+:root[data-tint=b][data-theme=dark]{--bg:#12151f;--ink:#eceef6;--soft:#9aa1b8;--line:#252a3a;--raise:#1b2030;--focus:#aab6f0;
+--nav:#0d1018;--navink:#a5acc4;--navon:#2a3252;--navonink:#fff;--act:#eceef6;--acton:#12151f;
+--water:#1f2740;--deep:#1a2136;--iso:#313c60;--land:#2b3352;--shore:#5a6590;--route:#d5dbf0;--stop:#12151f;--van:#f5b04c;--pane:#12151f;
+--f0:#f1f1f6;--f1:#f0c77e;--f2:#5767b8;--f3:#e0694f;--fe:rgb(255 255 255/.16)}
+body{font:500 15px/1.4 Archivo,sans-serif}
+.app{height:100%;display:grid;grid-template-columns:216px 1fr}
+nav{background:var(--nav);color:var(--navink);padding:26px 14px;display:flex;flex-direction:column;gap:4px}
+nav b{color:var(--navink);font:800 25px/1 Archivo;font-stretch:118%;padding:0 10px 22px}
+nav button{display:flex;gap:12px;align-items:center;height:42px;padding:0 10px;border-radius:4px;transition:background .14s}
+nav button[aria-current]{background:var(--navon);color:var(--navonink);font-weight:700}nav button:hover:not([aria-current]){background:color-mix(in srgb,var(--navon) 45%,transparent)}
+main{display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;align-items:end;gap:16px;padding:26px 28px 16px}
+h1{font:800 34px/1 Archivo;font-stretch:112%;flex:1}
+.go{display:flex;align-items:center;gap:8px;height:42px;padding:0 16px;background:var(--act);color:var(--acton);border-radius:4px;font-weight:700;transition:transform .12s}.go:active{transform:scale(.97)}
+.route{margin:0 28px;background:var(--water);color:var(--ink);height:186px;position:relative;overflow:hidden;border-radius:4px;flex:none}
+.route svg{width:100%;height:100%;display:block;overflow:visible}.route text{font:700 13px Archivo;fill:var(--ink);paint-order:stroke;stroke:var(--water);stroke-width:5px;stroke-linejoin:round}
+.line{stroke-dasharray:1000;animation:draw .9s cubic-bezier(.2,.8,.2,1) both}
+@keyframes draw{from{stroke-dashoffset:1000}to{stroke-dashoffset:0}}
+.stop{animation:pop .24s calc(.2s + var(--i)*.11s) both;transform-box:fill-box;transform-origin:center}@keyframes pop{from{transform:scale(0)}}
+.van{offset-path:path("M40 128H230L286 72H520L576 128H770L826 72H960");animation:drive 9s cubic-bezier(.4,0,.6,1) infinite alternate}@keyframes drive{from{offset-distance:12%}to{offset-distance:88%}}
+.rows{flex:1;padding:12px 28px 20px}
+.row{display:grid;grid-template-columns:44px 92px 1.5fr 1.1fr 78px 132px;gap:14px;align-items:center;width:100%;height:56px;border-bottom:1px solid var(--line);animation:row .2s calc(var(--i)*30ms) cubic-bezier(.2,.8,.2,1) both;transition:background .12s}
+@keyframes row{from{opacity:0;transform:translateX(-14px)}}
+button.row:hover{background:var(--raise)}.head{height:34px;color:var(--soft);font-size:13px}
+.row b{font-weight:700}.row span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.num{font-variant-numeric:tabular-nums}
+.flag{width:34px;height:26px;display:block;perspective:200px}.flag svg{display:block;width:100%;height:100%;border-radius:2px;box-shadow:0 0 0 1px var(--fe)}
+.flag.turn svg{animation:flip .42s cubic-bezier(.3,0,.2,1)}@keyframes flip{0%{transform:rotateX(0)}50%{transform:rotateX(90deg)}100%{transform:rotateX(0)}}
+dialog{width:460px;background:var(--bg);color:var(--ink);border-radius:6px;animation:rise .2s cubic-bezier(.2,.8,.2,1)}@keyframes rise{from{opacity:0;transform:translateY(12px)}}
+.sheet{padding:24px}.sheet h2{font:800 25px/1.1 Archivo;font-stretch:112%;display:flex;gap:14px;align-items:center;margin-bottom:14px}
+.sheet dl{margin:0;display:grid;grid-template-columns:112px 1fr}.sheet dt,.sheet dd{margin:0;padding:9px 0;border-bottom:1px solid var(--line)}.sheet dt{color:var(--soft)}
+.sheet footer{display:flex;gap:10px;margin-top:20px;justify-content:flex-end}.sheet footer button{height:44px;padding:0 18px;border-radius:4px;font-weight:700}.sheet .main{background:var(--act);color:var(--acton)}.sheet .plain{background:var(--raise)}
+@media (max-width:759px){.app{grid-template-columns:1fr;grid-template-rows:1fr auto}nav{grid-row:2;flex-direction:row;padding:8px 12px 22px;justify-content:space-between}nav b,nav span{display:none}nav button{width:56px;justify-content:center;height:44px}
+header{padding:54px 18px 14px}h1{font-size:29px}.go span{display:none}.go{width:44px;padding:0;justify-content:center;height:44px}.route{margin:0 18px;height:142px}.route svg{width:760px}.rows{padding:8px 18px}.head{display:none}
+.row{grid-template-columns:40px 1fr auto;height:66px;gap:12px}.row .who,.row .state{display:none}.two small{display:block;color:var(--soft);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row .id{display:none}}
+@media (min-width:760px){.two small{display:none}}
+</style><script>document.documentElement.dataset.tint = new URLSearchParams(location.search).get("tint") ?? "a";</script></head><body><div class="app"></div><script src="look.js"></script><script>{
+/* Signal flags say the state: read from across a room, and by shape as well as by colour. */
+const FLAGS = {
+  late: ["Trễ giờ", '<rect width="34" height="26" style="fill:var(--f0)"/><path d="M0 0L34 26M34 0L0 26" style="stroke:var(--f3)" stroke-width="6"/><rect x=".5" y=".5" width="33" height="25" rx="1.5" fill="none" style="stroke:var(--fe)"/>'],
+  way: ["Đang chạy", '<rect width="17" height="26" style="fill:var(--f1)"/><rect x="17" width="17" height="26" style="fill:var(--f2)"/>'],
+  load: ["Đang xếp hàng", '<rect width="34" height="26" style="fill:var(--f1)"/><circle cx="17" cy="13" r="6" style="fill:var(--f2)"/>'],
+  done: ["Đã tới", '<rect width="34" height="26" style="fill:var(--f2)"/><rect x="9" y="7" width="16" height="12" style="fill:var(--f0)"/>'],
+};
+const trips = [["HP-204","Hải Phòng đi Vinh","Nguyễn Hữu Tài","09:40","late","18 tấn, hàng lạnh"],["SG-118","Cát Lái đi Biên Hoà","Trần Mỹ Linh","10:15","way","22 kiện máy in"],["DN-077","Đà Nẵng đi Huế","Phạm Quốc Bảo","10:50","way","6 tấn gạo"],["CT-031","Cần Thơ đi Cà Mau","Lê Thị Hoa","11:20","load","9 tấn tôm"],["HN-262","Hà Nội đi Lạng Sơn","Đỗ Văn Khang","12:05","load","14 kiện vải"],["SG-120","Cát Lái đi Tây Ninh","Võ Minh Đạt","13:30","done","30 kiện sữa"],["HP-209","Hải Phòng đi Nam Định","Bùi Thu Hà","14:10","done","11 tấn thép"]].map(([id,route,who,at,state,load]) => ({ id, route, who, at, state, load }));
+const flag = (state) => `<span class="flag"><svg viewBox="0 0 34 26">${FLAGS[state][1]}</svg></span>`;
+const stops = [["Hải Phòng",40,128],["Vinh",286,72],["Đà Nẵng",576,128],["Cát Lái",826,72]];
+look(() => {
+  $(".app").innerHTML = `<nav><b>Harbor</b>${[["truck","Chuyến"],["list","Đơn hàng"],["user","Tài xế"],["chart","Báo cáo"],["gear","Cài đặt"]].map(([name,label],i) => `<button aria-label="${label}"${i ? "" : ' aria-current="page"'}>${icon(name)}<span>${label}</span></button>`).join("")}</nav>
+  <main><header><h1>Chuyến hôm nay</h1><button class="go" aria-label="Thêm chuyến">${icon("plus",18)}<span>Thêm chuyến</span></button></header>
+  <div class="route"><svg viewBox="0 0 1010 186" preserveAspectRatio="xMidYMid meet"><g fill="none">
+    <path d="M-200 60C-60 20 60 74 190 44S420 -6 560 14 800 40 930 16 1120 2 1220 26V-200H-200Z" style="fill:var(--land);stroke:var(--shore)" stroke-width="1.5"/>
+    <path d="M-200 168C-40 138 120 176 300 158S600 128 760 158 1040 176 1220 148V400H-200Z" style="fill:var(--deep)"/>
+    ${[0,1,2].map((n) => `<path d="M-200 ${82+n*20}C-60 ${42+n*22} 60 ${96+n*17} 190 ${66+n*20}S420 ${18+n*24} 560 ${38+n*24} 800 ${66+n*22} 930 ${42+n*24} 1120 ${28+n*24} 1220 ${50+n*22}" style="stroke:var(--iso)" stroke-width="1"/>`).join("")}
+  </g><path class="line" d="M40 128H230L286 72H520L576 128H770L826 72H960" fill="none" style="stroke:var(--route)" stroke-width="9" stroke-linejoin="round" stroke-linecap="round" pathLength="1000"/>${stops.map(([name,x,y],i) => `<g class="stop" style="--i:${i}"><circle cx="${x}" cy="${y}" r="11" style="fill:var(--stop);stroke:var(--route)" stroke-width="5"/></g><text x="${x-14}" y="${y+(y>100?38:-26)}">${name}</text>`).join("")}<g class="van"><rect x="-24" y="-13" width="48" height="26" rx="5" style="fill:var(--van)"/><rect x="9" y="-8" width="9" height="16" rx="2" style="fill:var(--pane)"/></g></svg></div>
+  <div class="rows scroll"><div class="row head" style="--i:0"><span></span><span>Mã</span><span>Tuyến</span><span>Tài xế</span><span>Giờ tới</span><span>Trạng thái</span></div>${trips.map((trip,i) => `<button class="row" data-i="${i}" style="--i:${i+1}">${flag(trip.state)}<b class="id num">${trip.id}</b><span class="two">${trip.route}<small>${trip.id}, ${FLAGS[trip.state][0].toLowerCase()}</small></span><span class="who">${trip.who}</span><b class="num">${trip.at}</b><span class="state">${FLAGS[trip.state][0]}</span></button>`).join("")}</div></main>`;
+  $$("button.row").forEach((row) => (row.onclick = () => {
+    const trip = trips[row.dataset.i];
+    const box = popup(`<div class="sheet"><h2>${flag(trip.state)}${trip.id}</h2><dl>${[["Tuyến",trip.route],["Tài xế",trip.who],["Giờ tới",trip.at],["Hàng",trip.load],["Trạng thái",FLAGS[trip.state][0]]].map(([name,value]) => `<dt>${name}</dt><dd>${value}</dd>`).join("")}</dl><footer><button class="plain" data-close>Đóng</button>${trip.state === "done" ? "" : '<button class="main">Báo đã tới</button>'}</footer></div>`);
+    const main = $(".main", box);
+    if (main) main.onclick = () => { trip.state = "done"; box.close(); const at = $(".flag", row); at.classList.add("turn"); setTimeout(() => { $("svg", at).innerHTML = FLAGS.done[1]; $(".state", row).textContent = FLAGS.done[0]; $("small", row).textContent = `${trip.id}, đã tới`; }, 210); };
+  }));
+});
+}</script></body></html>
