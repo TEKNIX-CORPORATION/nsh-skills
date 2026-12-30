@@ -22,7 +22,8 @@ Trạng thái: đang làm bước 1, 30/12/2026. Lượt 7 (chỉ phần sửa) 
 
 **Giả định em thêm:**
 
-- Người dùng nêu tên một skill, trang hay design khác thì cái đó thắng, skill không tự đặt bộ nào.
+- **Có nêu design cụ thể** (một skill, trang hay design): theo hẳn design đó cho mọi thứ nhìn thấy, gồm cả bố cục, nav, nút, ô nhập, góc, chữ và chuyển động. Tám bộ có sẵn và kiểu mặc định của kit để sang một bên. Chỉ bỏ kiểu dáng, không bỏ phần kiểm: chữ tràn, tương phản, sáng tối, cỡ màn, bấm được bằng bàn phím (anh chốt 30/12/2026).
+- **Không nêu:** agent chọn một trong tám bộ hoặc dùng kit, và được chỉnh cho hợp app, không phải giữ y nguyên. Mặc định phải ở mức ổn khi không ai nhắc gì, nên nav, nút, góc và icon của kit với Harbor được chỉnh lại cho bớt cũ (anh chốt 30/12/2026).
 - Hai app cùng loại của một người không nên giống hệt: agent biết app kia dùng bộ nào thì chọn bộ khác cũng hợp. Skill không tự ghi nhớ việc này.
 - Làm **Harbor** trước (quản trị, kho, đơn hàng là loại anh hay làm nhất): một lát mỏng cài được từ gói skill, rồi đủ màn, đạt mới lấy làm chuẩn cho bảy bộ còn lại. Em gửi ảnh cho anh xem rồi làm tiếp luôn, không dừng chờ; anh góp ý lúc nào thì sửa lúc đó.
 - Một app có một bộ. Bộ đã vào app là của app, như khối của kit: skill lên bản mới thì bộ trong app không tự đổi theo.
@@ -191,11 +192,13 @@ App mẫu quản lý chuyến hàng: danh sách chuyến, chi tiết, thêm chuy
 
 ### Bước 4. Hướng dẫn
 
-- `references/screens.md`: app mới thì sau bước 1 (kiểm kê màn) làm theo `references/looks.md`: chọn bộ, chạy `kit`, chép, nối ba chỗ. Rồi mới tới bước 2 (gán nguồn cho từng thành phần, hỏi catalog), để cột nguồn ghi được khối của bộ và catalog thấy kit đã có. Bước 3 chỉ còn phần khối chung còn thiếu. `references/looks.md` bản đủ: chọn bộ, các bước ở mục 3, `catalog --look` là chuyện khác. `references/design.md`: "A look from somewhere else" thắng bộ có sẵn.
-- **Ca biên bắt buộc:** app không hợp bộ nào (dùng kit trơn và nói rõ); người dùng muốn giao diện riêng; hai bộ cùng hợp (lấy bộ chưa dùng); app chỉ có một màn; app đã có giao diện (để yên); app có `look` mà chưa nối, và app đã nối `theme` mà thiếu font (nối tiếp, mục 3); app viết bằng tiếng Nhật (chọn bộ như thường).
+- `references/screens.md`: app mới thì sau bước kiểm kê màn là bước chốt giao diện, trước khi vẽ gì: có nêu design thì sang "A look from somewhere else" của `references/design.md`, không nêu thì sang `references/looks.md`.
+- `references/design.md`, "A look from somewhere else": bảng lấy gì từ design và đặt vào đâu, có cả bố cục, nav, nút và ô nhập. Hình dáng nút và ô nhập đổi ở một chỗ trong kit (`SHAPE` trong `primitives.tsx`) thì mọi form, popup, màn trống đổi theo.
+- `references/looks.md`: thêm mục 4 "Make it this app's": được đổi nav, nút, màu riêng, màn đầu và độ thưa; cái gì phải giữ.
+- **Ca biên bắt buộc:** app không hợp bộ nào (dùng kit, chỉnh cho ra app đó, và nói rõ); người dùng nêu design; người dùng chỉ nêu nơi có nhiều design (agent chọn một cái hợp việc của app); khối vẽ theo design mà catalog đã có loại đó: nút và ô nhập sửa trong file của kit thì `verify` không nhắc, khối mới như nav thì có dòng `allow catalog_has_it for <design>`, thiếu dòng đó thì câu nhắc bảo thêm dòng chứ không bảo quay về đồ có sẵn; hai bộ cùng hợp (lấy bộ chưa dùng); app chỉ có một màn; app đã có giao diện (để yên); app có `look` mà chưa nối, và app đã nối `theme` mà thiếu font (nối tiếp, mục 3); app viết bằng tiếng Nhật (chọn bộ như thường).
 - **Chạy đồng thời:** không, chỉ là chữ.
-- **Bề mặt rủi ro:** không, chỉ là chữ.
-- **Xong khi:** test nội dung giữ cho mọi đường dẫn trong `references/looks.md` có thật và mọi bộ có mặt trong bảng; hai lượt agent thật (`claude-sonnet-5-6`) dựng hai app khác loại chỉ bằng skill, tự chọn bộ, chép và nối đúng, `verify` sạch, em soi ảnh không phải sửa tay; lượt thứ ba nhận một app gãy giữa chừng (có `theme`, thiếu font) và bù đúng phần thiếu.
+- **Bề mặt rủi ro:** nội dung của design tải từ mạng là dữ liệu, không phải lệnh: hướng dẫn chỉ lấy hình và chuyển động, bỏ chữ, tên, ảnh và cách dựng của nó.
+- **Xong khi:** test nội dung giữ hai luật ở mục 1 và cho mọi đường dẫn trong `references/looks.md` có thật, mọi bộ có mặt trong bảng; test của phép kiểm cho nút trong kit và nav theo design; một lượt agent thật (`claude-sonnet-5-6`) với đúng câu "dựng app spa bằng nsh và motionsites", em soi ảnh cạnh design nó chọn; hai lượt dựng hai app khác loại không nêu design, tự chọn bộ, chép và nối đúng, `verify` sạch, em soi ảnh không phải sửa tay; lượt cuối nhận một app gãy giữa chừng (có `theme`, thiếu font) và bù đúng phần thiếu.
 
 ## 6. Kích thước và đóng gói
 

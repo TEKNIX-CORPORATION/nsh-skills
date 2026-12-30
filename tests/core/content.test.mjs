@@ -378,5 +378,25 @@ test("a look that another skill gives goes together with this one", () => {
   assert.ok(design.includes(`\n## ${name}\n`), name);
   // Such a skill may say of itself that it is for web pages only: that is no reason to leave it out.
   assert.ok(skill.includes("Load the skill they named right away, also when its description speaks of web pages only or leaves apps out"));
-  for (const words of ["take the look, and leave the page", "make the other to match", "this page wins"]) assert.ok(design.includes(words), words);
+  const section = design.slice(design.indexOf(`\n## ${name}\n`), design.indexOf("\n## Light and dark"));
+  // A design that was named is followed in everything that can be seen, down to the controls, and what is checked stays all the same.
+  for (const words of ["everything that can be seen follows that design", "the navigation, buttons, fields, corners, type, colours and motion", "The ready-made looks of this skill and the usual style of the kit and the libraries are left aside", "make the other to match", "What is checked stays", "this page wins"]) assert.ok(section.includes(words), words);
+  for (const words of ["text that fits, contrast, light and dark, every size of window, all of it by keyboard", "do not go back to the ready-made one"]) assert.ok(section.includes(words), words);
+  // Where it sends people for the shape of the controls there is one, in the kit for either library, and the controls have it.
+  assert.ok(section.includes("`SHAPE` in `primitives.tsx`"));
+  for (const base of ["nsh-ui", "tsx-base"]) for (const part of ["button", "iconButton", "field", "dialog"]) assert.match(read(SKILL, `assets/ui/primitives.${base}.tsx`), new RegExp(`class=\\{(?:\`\\$\\{)?SHAPE\\.${part}\\b`), `${base} ${part}`);
+  // What the check says comes to the same: a design is a reason to keep it, and is named first.
+  const { catalog_has_it: hint } = JSON.parse(read(SKILL, "data/audit.json")).fixes;
+  assert.match(hint, /drawn for a design the person named.*keep it and write above the component: nsh-app: allow catalog_has_it for <look> because/);
+});
+
+test("without a design to follow, an app begins with a look or the kit and is made its own", () => {
+  const skill = read(SKILL, "GUIDE.md");
+  assert.match(skill, /\*\*When they name none\*\*, a new app begins with a ready-made look or the kit, and is made its own from there: `references\/looks\.md`/);
+  const looks = read(SKILL, "references/looks.md");
+  const own = looks.slice(looks.indexOf("\n## 4. Make it this app's\n"));
+  for (const words of ["no uniform", "without asking", "**Navigation**", "**Buttons and fields:**", "**A colour of its own:**", "What stays:"]) assert.ok(own.includes(words), words);
+  assert.match(looks, /begin with the kit alone, say so in one sentence, and go on with "Make it this app's" below/);
+  // Whoever begins a new app is led there before anything is drawn.
+  assert.match(read(SKILL, "references/screens.md"), /2\. \*\*Settle the look of a new app\*\*.*"A look from somewhere else" in `references\/design\.md`.*`references\/looks\.md`/);
 });

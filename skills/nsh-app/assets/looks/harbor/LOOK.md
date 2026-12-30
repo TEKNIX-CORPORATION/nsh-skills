@@ -10,9 +10,10 @@ For things that are under way: trips, orders, deliveries, a warehouse, a fleet. 
 - **One bright colour,** the magenta in which charts print a track: `track`, which is `destructive` as well. It is for the ship and for what is late or broken. Buttons are ink (`primary`).
 - **Two typefaces.** `font-display font-extrabold` is wide, and only for the title of a screen and the name of the app, which `Shell` writes. All else is `font-sans`: figures line up in it.
 - **The places** stand beside the scale of a chart, and the same ship, small, sails along it to the one that is open. In a narrow window they lie below, without it.
-- **Corners** are 1 to 6 points, and come from the theme (`rounded-sm`).
+- **Corners** are soft, and come from the theme: `rounded-xl` for buttons, fields and the place that is open, `rounded-2xl` for a popup. The chart alone has those of paper.
 - **Rows** are 60 points high and go across the whole width. Below 576 points the state stands under the value, above it in a column of its own.
 - **One thing in full** is two columns from `lg` on, three parts what has happened and two parts what is known of it, and one below the other before that.
+- **A photograph** is one for the record, such as how the goods were loaded: wide (21 to 10), in daylight, below what has happened, with a line under it that says when and where. One on a screen, and nothing written on it.
 - **Figures** are drawn as water: `sea-shallow` filled, `sea-line` for the levels in it, `chart-ink` for its surface.
 
 Its own names in the theme, each a class and a `token()`: `sea-shallow`, `sea-deep`, `sea-line`, `land`, `land-high`, `shore`, `tide`, `chart-ink`, `chart-frame`, `chart-paper`, `chart-shadow`, `track`, `flag-white`, `flag-yellow`, `flag-blue`, `flag-red`, `flag-edge`.
@@ -62,7 +63,7 @@ The entry of an app with two places. Everything the first can be is there: on it
 
 ```tsx
 import "./src/ui/look/fonts";
-import { Canvas, List, mount, Path2D, resource, Scroll, signal, token, View } from "nsh";
+import { List, mount, resource, Scroll, signal, View } from "nsh";
 import { AppRoot, Body, Button, DataState, FormDialog, Title } from "./src/ui";
 import { EmptyArt } from "./src/ui/look/empty-art";
 import type { State } from "./src/ui/look/mark";
@@ -87,12 +88,9 @@ const loadTrips = async (): Promise<Trip[]> => [
 ];
 
 const PLACES = [
-  { id: "today", label: "Today", path: new Path2D("M3 6h11v10H3zM14 9h4l3 4v3h-7M7.5 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4M17 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4") },
-  { id: "arrived", label: "Arrived", path: new Path2D("M6 21V4M6 5h12l-3 4 3 4H6") },
+  { id: "today", label: "Today", icon: "M5 17.5H3.5a1 1 0 0 1-1-1V7A1.5 1.5 0 0 1 4 5.5h8.5A1.5 1.5 0 0 1 14 7v10.5H9M14 9h3a2 2 0 0 1 1.7 1l2.4 3.800a2 2 0 0 1 .4 1.2v1.5a1 1 0 0 1-1 1H19M15 17.5h-1M7 15.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4M17 15.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4" },
+  { id: "arrived", label: "Arrived", icon: "M6 21V4.5M6 5c3-1.5 5.5 1.5 8.5.5 1.5-.5 3-.7 4-.5v8.5c-3.5-1-5 1.5-8 .5-2-.7-3.5-.6-4.5 0" },
 ];
-function Glyph(props: { path: Path2D }) {
-  return <Canvas accessibilityElementsHidden style={{ width: 24, height: 24 }} draw={(cx) => { cx.strokeStyle = token("sidebar-foreground"); cx.lineWidth = 1.9; cx.lineJoin = "round"; cx.stroke(props.path); }} />;
-}
 
 function App() {
   const trips = resource(loadTrips);
@@ -104,7 +102,7 @@ function App() {
   const add = () => adding.set(true);
   return (
     <AppRoot>
-      <Shell name="Harbor" places={PLACES.map(({ id, label, path }) => ({ id, label, icon: <Glyph path={path} /> }))} at={at()} onGo={(id) => at.set(id)} title={at() === "today" ? "Trips today" : "Arrived today"} action={<Button testID="add" onPress={add}>Add a trip</Button>}>
+      <Shell name="Harbor" places={PLACES} at={at()} onGo={(id) => at.set(id)} title={at() === "today" ? "Trips today" : "Arrived today"} action={<Button testID="add" onPress={add}>Add a trip</Button>}>
         <DataState
           source={trips}
           testID="trips"

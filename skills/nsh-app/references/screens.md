@@ -7,12 +7,13 @@ Read this when the work covers two screens or more, or a new app. For a change i
 Work through them in order. Each one has a result the next one needs.
 
 1. **Take stock.** List every screen with its states (empty, loading, error, filled), and every element on it. Count on how many screens each element appears. Write it to `ui-map.md` beside `nsh.json`, in the table below, and under it the one from `references/design.md`: what each screen shows while it waits, when that failed and when there is nothing, what moves, and what gives way in a narrow window. Write no screen before both are complete.
-2. **Name a source for each element**: a block already in the app's shared folder, and for everything else what `catalog --needs "Name,Name"` answers, asked once for the whole list. Written new is only what it has nothing for, what the person turned down, and what belongs to a look of its own; the row says which.
-3. **Build the shared blocks first.** Run `kit`, install the library it names, bring what was written before with `catalog --take "Name,Name"`, write what is still missing, and put all of them on one gallery screen. Look at a screenshot in light and in dark before going on.
-4. **Build the hardest screen first.** It shows which blocks are missing. Run `verify --phase after --lease <lease>` until it is `clean`. That ends the lease, so run `verify --phase before` again and use the new one from here on: it notes this state, and holds NSH still for the screens to come.
-5. **Build the others.** A screen that needs a new block gets it in the shared folder first. Run `verify --phase after --only audit --lease <lease>` after each screen until it is `step_clean`, and at the end the whole `verify --phase after --lease <lease>` until it is `clean`.
-6. **Look for repeats once more** over the whole app. `repeated_block` names both places.
-7. **The performance panel comes last**, in a new app: `references/performance.md`. It is a row in the Settings the app has, and adds no screen that people get to see.
+2. **Settle the look of a new app** before anything is drawn. The person named a design, a site or a skill for it: "A look from somewhere else" in `references/design.md`. They did not: `references/looks.md`, which has you run `kit` and bring in a look. An app that is there keeps the look it has.
+3. **Name a source for each element**: a block already in the app's shared folder, and for everything else what `catalog --needs "Name,Name"` answers, asked once for the whole list. Written new is only what it has nothing for, what the person turned down, and what belongs to a look of its own; the row says which.
+4. **Build the shared blocks first.** Run `kit` where that is not done yet, install the library it names, bring what was written before with `catalog --take "Name,Name"`, write what is still missing, and put all of them on one gallery screen. Look at a screenshot in light and in dark before going on.
+5. **Build the hardest screen first.** It shows which blocks are missing. Run `verify --phase after --lease <lease>` until it is `clean`. That ends the lease, so run `verify --phase before` again and use the new one from here on: it notes this state, and holds NSH still for the screens to come.
+6. **Build the others.** A screen that needs a new block gets it in the shared folder first. Run `verify --phase after --only audit --lease <lease>` after each screen until it is `step_clean`, and at the end the whole `verify --phase after --lease <lease>` until it is `clean`.
+7. **Look for repeats once more** over the whole app. `repeated_block` names both places.
+8. **The performance panel comes last**, in a new app: `references/performance.md`. It is a row in the Settings the app has, and adds no screen that people get to see.
 
 ```markdown
 | Element | Screens | Source | Notes |

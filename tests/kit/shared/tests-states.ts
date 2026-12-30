@@ -226,6 +226,23 @@ export function registerStatesTests(entry: string) {
       expect(app.storage().appearance).toBe("dark");
     });
 
+    test("picker where a phone can be unfolded: a fold across any part leaves 44 points of it to press", async () => {
+      for (const [width, height] of [[669, 951], [951, 669], [1200, 800]]) {
+        const app = await open(entry, { width, height });
+        for (const option of ["system", "light", "dark"]) {
+          expect(app.layout(`id:picker-${option}`)!.width).toBeGreaterThanOrEqual(88);
+        }
+      }
+    });
+
+    test("picker on a narrow phone fills the line, and its three parts stand beside each other", async () => {
+      const app = await open(entry, { width: 360, height: 640 });
+      const whole = app.layout("id:picker")!;
+      const parts = ["system", "light", "dark"].map((option) => app.layout(`id:picker-${option}`)!);
+      expect(new Set(parts.map((part) => Math.round(part.y))).size).toBe(1);
+      expect(Math.round(whole.width - (parts[2].x + parts[2].width - parts[0].x))).toBe(8);
+    });
+
     test("picker at width 320 with fontScale 1.5: every label lies inside its own box", async () => {
       const app = await open(entry, { width: 320, height: 800, fontScale: 1.5 });
       const pickerBox = app.layout("id:picker")!;

@@ -39,6 +39,19 @@ const BUTTON_SIZES: Record<NonNullable<ButtonProps["size"]>, LibButtonSize> = {
   md: "default",
 };
 
+/**
+ * The shape of the controls, beyond the colours and corners that come from the
+ * theme. An app that is to look like a design of its own is given its buttons
+ * and fields here, and every block that has one follows.
+ */
+const SHAPE = {
+  button: { sm: "min-h-8 rounded-lg px-3 py-1", md: "min-h-10 rounded-xl px-4 py-1.5" },
+  label: "font-semibold",
+  iconButton: "size-9 rounded-full",
+  field: "min-h-10 rounded-xl",
+  dialog: "rounded-2xl sm:max-w-lg",
+} as const;
+
 const ICON_NAMES: Record<IconName, LibIconName> = {
   search: "search",
   copy: "copy",
@@ -51,9 +64,10 @@ const ICON_NAMES: Record<IconName, LibIconName> = {
   empty: "archive",
 };
 
-const ICON_SIZES: Record<"sm" | "md", string> = {
+const ICON_SIZES: Record<"sm" | "md" | "lg", string> = {
   sm: "size-3.5",
-  md: "size-4",
+  md: "size-4.5",
+  lg: "size-6",
 };
 
 const TONE_TINT_CLASSES: Record<Tone, string> = {
@@ -77,6 +91,7 @@ export function Button(props: ButtonProps) {
       iconStart={props.loading ? <LibSpinner label={WORDS.busy} /> : undefined}
       onPress={props.onPress}
       testID={props.testID}
+      class={`${SHAPE.button[props.size ?? "md"]} ${SHAPE.label}`}
     >
       {props.children}
     </LibButton>
@@ -94,14 +109,15 @@ export function IconButton(props: IconButtonProps) {
       disabled={props.disabled}
       onPress={props.onPress}
       testID={props.testID}
+      class={SHAPE.iconButton}
     >
-      <Icon name={props.icon} size="sm" />
+      <Icon name={props.icon} />
     </LibButton>
   );
 }
 
 /** Vector icon mapped to the fixed IconName contract. */
-export function Icon(props: { name: IconName; size?: "sm" | "md"; tone?: Tone }) {
+export function Icon(props: { name: IconName; size?: "sm" | "md" | "lg"; tone?: Tone }) {
   const classes = () => {
     const sizeClass = ICON_SIZES[props.size ?? "md"];
     const tintClass = props.tone ? TONE_TINT_CLASSES[props.tone] : "";
@@ -123,7 +139,7 @@ export function TextField(props: TextFieldProps) {
       <If when={props.label}>
         <Label>{props.label}</Label>
       </If>
-      <LibInputGroup>
+      <LibInputGroup class={SHAPE.field}>
         <If when={props.leading}>
           <LibInputGroupAddon align="inline-start">
             {props.leading}
@@ -167,7 +183,7 @@ export function Dialog(props: DialogProps) {
       closeOnBackdropPress={props.closeOnBackdrop ?? true}
       closeOnEscape={true}
       showCloseButton={false}
-      class="sm:max-w-lg"
+      class={SHAPE.dialog}
       onOpenChange={(e) => {
         if (!e.open) {
           props.onClose();

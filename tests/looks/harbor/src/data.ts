@@ -5,7 +5,9 @@
  * `waiting`, `broken` and `many`, for everything or for one place as in
  * `trip:none`.
  */
-import { Storage } from "nsh";
+import { type ImageAsset, Storage } from "nsh";
+import loading from "./photos/loading.jpg";
+import quay from "./photos/quay.jpg";
 import type { State } from "./ui/look/mark";
 import type { Stop } from "./ui/look/signature";
 
@@ -14,6 +16,12 @@ export interface Entry {
   what: string;
   where: string;
   state: State;
+}
+
+export interface Photo {
+  image: ImageAsset;
+  alt: string;
+  note: string;
 }
 
 export interface Trip {
@@ -30,6 +38,8 @@ export interface Trip {
   stops: Stop[];
   at: number;
   log: Entry[];
+  /** What was photographed on the way, with what there is to say of it. */
+  photo: Photo | null;
 }
 
 export interface Order {
@@ -80,8 +90,8 @@ export const LOG_WORDS: Record<State, string> = { idle: "Sắp tới", running: 
 /** What is said of the way of a trip to people who cannot see the chart. */
 export const wayOf = ({ code, stops, at }: Trip) => `Chuyến ${code}: ${stops.map(({ name }) => name).join(", ")}. ${at >= stops.length - 1 ? "Đã tới nơi" : `Đã qua ${stops[Math.floor(at)]!.name}`}`;
 
-const trip = (code: string, from: string, to: string, driver: string, truck: string, leaves: string, due: string, state: State, load: string, weight: string, middle: Stop[], at: number, log: Entry[]): Trip => ({
-  code, from, to, driver, truck, leaves, due, state, load, weight, at, log,
+const trip = (code: string, from: string, to: string, driver: string, truck: string, leaves: string, due: string, state: State, load: string, weight: string, middle: Stop[], at: number, log: Entry[], photo: Photo | null = null): Trip => ({
+  code, from, to, driver, truck, leaves, due, state, load, weight, at, log, photo,
   stops: [{ name: from, note: `rời ${leaves}` }, ...middle, { name: to, note: `dự kiến ${due}` }],
 });
 
@@ -91,8 +101,8 @@ const TRIPS: Trip[] = [
     { time: "10:52", what: "Qua trạm Thủ Đức", where: "Cân xe 14,2 tấn", state: "done" },
     { time: "10:15", what: "Rời Cát Lái", where: "Niêm chì số 90412", state: "done" },
     { time: "09:40", what: "Xếp hàng xong", where: "Kho B, cửa 7", state: "done" },
-  ]),
-  trip("HP-204", "Hải Phòng", "Vinh", "Nguyễn Hữu Tài", "15C-207.93", "05:10", "14:40", "running", "Gạo ST25", "18 tấn", [{ name: "Thanh Hoá", note: "tới 08:25" }], 1.3, [{ time: "08:25", what: "Qua Thanh Hoá", where: "Đổ 60 lít dầu", state: "done" }, { time: "05:10", what: "Rời Hải Phòng", where: "Niêm chì số 90377", state: "done" }]),
+  ], { image: loading, alt: "Thùng xe mở, hàng xếp kín và đã chằng dây", note: "Hàng đã chằng dây, 09:38 ở kho B, cửa 7" }),
+  trip("HP-204", "Hải Phòng", "Vinh", "Nguyễn Hữu Tài", "15C-207.93", "05:10", "14:40", "running", "Gạo ST25", "18 tấn", [{ name: "Thanh Hoá", note: "tới 08:25" }], 1.3, [{ time: "08:25", what: "Qua Thanh Hoá", where: "Đổ 60 lít dầu", state: "done" }, { time: "05:10", what: "Rời Hải Phòng", where: "Niêm chì số 90377", state: "done" }], { image: quay, alt: "Bến container buổi sớm, một container màu mận giữa các container xám", note: "Lúc nhận container, 04:52 ở bến Hải Phòng" }),
   trip("DN-077", "Đà Nẵng", "Huế", "Phạm Quốc Bảo", "43C-118.40", "10:50", "13:20", "good", "Hải sản đông lạnh", "4,8 tấn", [{ name: "Lăng Cô", note: "tới 11:58" }], 1.2, [{ time: "10:50", what: "Rời Đà Nẵng", where: "Thùng lạnh âm 18 độ", state: "done" }]),
   trip("CT-031", "Cần Thơ", "Cà Mau", "Lê Thị Hoa", "65C-090.27", "11:20", "15:10", "attention", "Thuốc thú y", "2,1 tấn", [{ name: "Sóc Trăng" }, { name: "Bạc Liêu" }], 0, [{ time: "11:02", what: "Thiếu phiếu xuất kho", where: "Kho Cần Thơ đang in lại", state: "attention" }]),
   trip("HN-262", "Hà Nội", "Lạng Sơn", "Đỗ Văn Khang", "29H-664.05", "12:05", "16:30", "idle", "Vải cuộn", "9,6 tấn", [{ name: "Bắc Giang" }], 0, []),

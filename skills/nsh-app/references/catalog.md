@@ -87,7 +87,7 @@ It is a block in the app's shared folder from the start: data and events come in
   ```
 
   From then on this one comes before the library's in every app.
-- **The person wants a look of its own**, such as a cinematic page that another skill designs. Give the look a short name in small letters, and write the line above **every** shared component made for it, also where the catalog has nothing like it, so that none of them is offered for an ordinary screen. Use the same name in later apps that are to look the same:
+- **The person wants a look of its own**, such as a cinematic page that another skill designs, or an app that follows a design they named. Give the look a short name in small letters, for a design its own, and write the line above **every** shared component made for it, also where the catalog has nothing like it, so that none of them is offered for an ordinary screen. Use the same name in later apps that are to look the same:
 
   ```tsx
   // nsh-app: allow catalog_has_it for cinematic because the start page is to look like a film

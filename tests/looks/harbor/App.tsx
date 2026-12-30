@@ -6,10 +6,10 @@ import { SettingsScreen } from "./src/screens/settings";
 import { TripScreen } from "./src/screens/trip";
 import { TripsScreen } from "./src/screens/trips";
 import { AppRoot, Button, FormDialog } from "./src/ui";
-import { Glyph } from "./src/ui/glyph";
+import { SIGNS } from "./src/ui/signs";
 import { Shell } from "./src/ui/look/shell";
 
-const PLACES = [["trips", "Chuyến", "truck"], ["orders", "Đơn hàng", "list"], ["drivers", "Tài xế", "person"], ["reports", "Báo cáo", "bars"], ["settings", "Cài đặt", "dial"]] as const;
+const PLACES = [["trips", "Chuyến", "truck"], ["orders", "Đơn hàng", "parcel"], ["drivers", "Tài xế", "person"], ["reports", "Báo cáo", "bars"], ["settings", "Cài đặt", "dial"]] as const;
 const TITLES: Record<string, string> = { trips: "Chuyến hôm nay", orders: "Đơn hàng", drivers: "Tài xế", reports: "Báo cáo tuần", settings: "Cài đặt" };
 
 function App() {
@@ -24,7 +24,7 @@ function App() {
     <AppRoot>
       <Shell
         name="Harbor"
-        places={PLACES.map(([id, label, icon]) => ({ id, label, icon: <Glyph name={icon} /> }))}
+        places={PLACES.map(([id, label, icon]) => ({ id, label, icon: SIGNS[icon] }))}
         at={at()}
         onGo={go}
         title={code() === null ? (TITLES[at()] ?? "") : `Chuyến ${code()}`}

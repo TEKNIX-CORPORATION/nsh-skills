@@ -94,6 +94,19 @@ const CASES = {
     finds: ["catalog_has_it Modal", "catalog_has_it Tooltip"],
   },
   "a look of its own": { ui: { "Tooltip.tsx": plain("Tooltip", `// ${REASON} for cinematic because the page is to look like a film\n`) }, finds: [], keeps: ["Tooltip cinematic"], instead: ["Tooltip for Tooltip: the page is to look like a film"] },
+  "the controls of the kit, drawn anew for the design the person named": {
+    sources: { kit: { names: kit.names, library: BASE } },
+    ui: { [kit.controls]: `${kit.mark} yours.\n${VIEW}export const Button = () => <View />;\nexport const TextField = () => <View />;\nexport const Dialog = () => <View />;\n` },
+    finds: [],
+    keeps: [],
+  },
+  "the navigation of the design the person named": {
+    sources: { libraries: [library(1, "acme-ui", ["Sidebar", "Tabs"], { own: true })] },
+    ui: { "a.tsx": plain("Sidebar", `// ${REASON} for halden-stories because the person wants the app to follow that design\n`), "b.tsx": plain("BottomTabs", `// ${REASON} for halden-stories because the person wants the app to follow that design\n`) },
+    finds: [],
+    keeps: ["BottomTabs halden-stories", "Sidebar halden-stories"],
+  },
+  "the navigation of a design without the line that says so": { sources: { libraries: [library(1, "acme-ui", ["Sidebar"], { own: true })] }, ui: { "a.tsx": plain("Sidebar") }, finds: ["catalog_has_it Sidebar"] },
   "a look of its own that has one already": { sources: { own: [OWN("Tooltip", { look: "cinematic" })] }, ui: { "Tooltip.tsx": plain("Tooltip", `// ${REASON} for cinematic because the page is to look like a film\n`) }, finds: ["catalog_has_it Tooltip"] },
   "one for a look that has what its name says at its end": {
     sources: { own: [OWN("Dialog", { look: "cinematic" })] },

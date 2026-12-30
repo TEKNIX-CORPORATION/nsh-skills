@@ -1,8 +1,7 @@
 // From the nsh-app kit; this copy is yours to change.
 import type { Signal } from "nsh";
-import { platform, setColorScheme, signal, Storage, View } from "nsh";
+import { setColorScheme, signal, Storage, Text } from "nsh";
 import { Radio, RadioGroup } from "nsh/base";
-import { Label } from "./text";
 import { WORDS } from "./words";
 
 const DEFAULT_STORAGE_KEY = "appearance";
@@ -74,7 +73,10 @@ const OPTIONS: readonly { value: AppearanceChoice; label: () => string }[] = [
   { value: "dark", label: () => WORDS.appearance.dark },
 ];
 
-/** Accessible radio-group appearance picker (System / Light / Dark) backed by Storage. */
+/**
+ * Accessible radio-group appearance picker (System / Light / Dark) backed by Storage.
+ * A part is at least 96 wide where a phone can be unfolded, so that a fold across it leaves enough to press.
+ */
 export function ThemePicker(props: ThemePickerProps) {
   const key = () => props.storageKey ?? DEFAULT_STORAGE_KEY;
   const selected = () => getEntry(key()).choice();
@@ -83,7 +85,7 @@ export function ThemePicker(props: ThemePickerProps) {
     <RadioGroup
       accessibilityLabel={WORDS.appearance.label}
       testID={props.testID}
-      class="w-full flex-row flex-wrap gap-2"
+      class="w-full flex-row flex-wrap gap-1 rounded-xl bg-muted p-1 sm:w-auto sm:max-w-full sm:self-start"
     >
       <Each of={OPTIONS} key={(option) => option.value}>
         {(option) => {
@@ -101,14 +103,9 @@ export function ThemePicker(props: ThemePickerProps) {
                 }
               }}
               testID={itemTestID()}
-              class="group min-w-0 max-w-full flex-row items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 checked:border-primary checked:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+              class="group min-h-8 min-w-0 max-w-full grow items-center justify-center rounded-lg px-3.5 py-1 sm:min-w-24 transition-colors duration-120 hover:bg-accent checked:bg-primary focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
             >
-              <If when={platform.idiom !== "terminal"}>
-                <View class="size-4 shrink-0 items-center justify-center rounded-full border border-border group-checked:border-primary">
-                  <View class="size-2 rounded-full bg-primary opacity-0 group-checked:opacity-100" />
-                </View>
-              </If>
-              <Label testID={labelTestID()}>{option().label()}</Label>
+              <Text testID={labelTestID()} class="min-w-0 shrink text-sm font-medium leading-6 text-foreground group-checked:text-primary-foreground">{option().label()}</Text>
             </Radio>
           );
         }}

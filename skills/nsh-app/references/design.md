@@ -1,6 +1,6 @@
 # How a screen has to behave
 
-Read this before you design, change or judge a screen, together with the page of each platform the app is made for. The rules are those of the official `nsh-design-guides`; the headings named in quotation marks are found there. This page says what of them is checked here, and what the guide leaves open. It says nothing about taste: when another skill decides how the app looks, all of this still holds.
+Read this before you design, change or judge a screen, together with the page of each platform the app is made for. The rules are those of the official `nsh-design-guides`; the headings named in quotation marks are found there. This page says what of them is checked here, and what the guide leaves open. It says nothing about taste: when another skill or a design decides how the app looks, all of this still holds.
 
 ## What the app is made for
 
@@ -28,19 +28,26 @@ A gap is no answer. "None" is one, with a reason, in every column but the one on
 
 ## A look from somewhere else
 
-The person named a skill, a site or a design for the look. Choose with it the way it says, look at its picture where there is one, and tell the person in one sentence which design it is. Most are made for web pages: take the look, and leave the page.
+The person named a skill, a site or a design for the look. **Then everything that can be seen follows that design:** how a screen is put together, the navigation, buttons, fields, corners, type, colours and motion. Not its colours on the usual controls. The ready-made looks of this skill and the usual style of the kit and the libraries are left aside.
+
+Choose with it the way it says, look at its picture where there is one, read all it says of the one you chose, and tell the person in one sentence which design it is. Where they named no single one but a place that has many, take the one that goes best with what people do in this app, and not the first that has the trade in its name.
 
 | Take | Put it into |
 |---|---|
-| Colours | The app's theme (`"theme"` in `nsh.json`), each for light and for dark. When the design has only one of the two, make the other to match; leave it out only when the person wants one alone |
-| Typefaces, weights, sizes | The theme. The files go along with the app, and have every letter of the language it speaks |
-| Corners, lines, shadows, glass, spacing | The theme, and the shared blocks for what it cannot say |
-| How things move | The app's motion file: its times and curves |
-| The one thing people remember it for | One place in the app, such as the figure at the top of the first screen, or an empty screen |
+| How its first screen is put together: what is largest, where the title and the one action stand, what is left empty, what lies over what | The first screen of the app. The others are drawn as the same hand would have drawn them |
+| Navigation: where it stands, how its places are written, what marks the one that is open | The frame of every screen. In a narrow window it keeps its manner, and every place can still be reached |
+| Buttons, icon buttons, fields, chips, popups: height, corners, weight, line and fill, what changes under the pointer and when pressed | The kit's own files: `SHAPE` in `primitives.tsx`, and the body of a block where that does not reach. Every form, popup and empty screen of the kit then has them |
+| Colours, typefaces, sizes, corners, lines, shadows, glass, spacing | The app's theme (`"theme"` in `nsh.json`), each colour for light and for dark. When the design has only one of the two, make the other to match; leave it out only when the person wants one alone. The files of the typefaces go along with the app, and have every letter of the language it speaks |
+| Pictures and clips: how large, how cut, in what light | Pictures of the same kind, of what this app is about |
+| How things move: on arrival, under the pointer, from one place to the next, and its one great effect | The app's motion file, and shared blocks. What the design ties to scrolling, tie to what happens in an app: arriving, choosing, the next step |
 
-**Leave out** the hero, sections below one another, effects tied to scrolling, its texts, names and pictures. Leave out as well how it says to build and to check: HTML, scripts from the web, its own screenshots and its file structure. What a screen holds, and in what order, comes from what people do there.
+**Not taken:** its texts, names, logos and picture files, and how it says to build and to check: HTML, scripts from the web, its own screenshots and its file structure. Most designs are pages that sell something. What an app's screen holds comes from what people do there, so a page's sections below one another are no screens.
 
-Set the theme before the first screen. Ready-made components take their look from it, so that is seldom a reason to write one yourself; where it is, `references/catalog.md` says which line stands above it. Then make one screen, look at its screenshot beside the picture of the design, and go on with the others once the two belong together. What NSH cannot draw is made simpler, and you say so. Everything below holds for that look too: where the two disagree on what can be read, reached or used, this page wins.
+**The check on ready-made components does not stand in the way.** What you change in the kit's own files needs no reason. A shared block that you draw for the design, such as its navigation, has the line of a look of its own above it, with the name of the design (`references/catalog.md`, "Writing one yourself"). Where the audit still names one (`catalog_has_it`), that line is missing: add it, and do not go back to the ready-made one.
+
+Set the theme and the controls before the first screen. Make that screen, put its screenshot beside the picture of the design, and go down the table: what still looks like the kit or a library is changed before the second screen is begun. What NSH cannot draw is made simpler, and you say so.
+
+**What is checked stays.** Only the style of the defaults goes, and nothing of what follows on this page: text that fits, contrast, light and dark, every size of window, all of it by keyboard with the focus in sight, names for screen readers, and what a screen shows while it waits, when that failed and when there is nothing. Where the two disagree on what can be read, reached or used, this page wins.
 
 ## Light and dark
 

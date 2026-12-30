@@ -26,7 +26,7 @@
     "load_without_states": "Draw it with the kit's DataState, which shows waiting, failure with a retry, nothing there, and the data. Or read its loading() and error() where it is shown.",
     "too_wide": "The narrowest window has no room for it. Make it w-full with a max-w-… of this width, or give it a prefix such as md: and another width below that.",
     "unreadable_class": "Write each class name out whole and pick between them, so that it can be checked.",
-    "catalog_has_it": "Take the one named here, or put this together from it. Only when the person turned that one down write above the component: nsh-app: allow catalog_has_it because <what they said>. When it belongs to a look of its own: nsh-app: allow catalog_has_it for <look> because <reason>.",
+    "catalog_has_it": "Take the one named here, or put this together from it. When it is drawn for a design the person named, or for another look of its own, keep it and write above the component: nsh-app: allow catalog_has_it for <look> because <reason>. When the person turned the ready-made one down: nsh-app: allow catalog_has_it because <what they said>.",
     "not_reusable": "A shared component is kept for other apps. Pass in what it takes from this one, import from the file a thing is in, and give it a file of its own, apart from the kit's and from what is to stay here. If it can only ever serve this app write above it: nsh-app: allow not_reusable because <reason>.",
     "exception_without_reason": "Write: nsh-app: allow <rule> because <reason>. Use a rule listed here and give a real reason.",
     "unread_file": "The file has syntax that could not be read, or switches the reader off. Write it plainly; no exception covers this."

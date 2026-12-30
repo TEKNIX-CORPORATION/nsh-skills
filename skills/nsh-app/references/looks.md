@@ -2,7 +2,7 @@
 
 Read this in a new app, after its screens are listed and before the first one is written. A look is a folder: a theme for light and for dark, typefaces, a rhythm, and blocks that are drawn for one another. It is copied into the app once, and is the app's own from then on.
 
-**None of them is used** where the person has named a skill, a site, a design or colours of their own: then "A look from somewhere else" in `references/design.md` holds. Nor where none of them fits. Work with the kit as it is then, and say so in one sentence.
+**None of them is used** where the person has named a skill, a site or a design: everything that can be seen follows that one, as "A look from somewhere else" in `references/design.md` says. Where none of them fits, begin with the kit alone, say so in one sentence, and go on with "Make it this app's" below. Colours or a typeface the person has named go into either.
 
 ## 1. Choose
 
@@ -53,7 +53,7 @@ Each look has the same files with the same blocks, and its `LOOK.md` shows a who
 
 | Import from | Block | It is |
 |---|---|---|
-| `<place>/look/shell` | `Shell` | the frame of every screen: `name` of the app, `places` (each an `id`, a `label` and an `icon`), `at` which of them, `onGo`, `title`, `back` (`label` and `onPress`) on a screen below another one, and one `action` |
+| `<place>/look/shell` | `Shell` | the frame of every screen: `name` of the app, `places` (each an `id`, a `label` and an `icon`: the outline of a sign on a square of 24, as the `d` of an icon says it), `at` which of them, `onGo`, `title`, `back` (`label` and `onPress`) on a screen below another one, and one `action` |
 | `<place>/look/row` | `Row`, `RowsWaiting` | one line of a list: `title`, `note`, `value`, `mark` (`state` and `label`, as below), `onPress`, `index`; and the list while it loads: `rows` |
 | `<place>/look/mark` | `Mark` | a state as a sign: `state`, which is `idle`, `running`, `good`, `attention`, `broken` or `done`, and `label`, which is what the app calls it |
 | `<place>/look/empty-art` | `EmptyArt` | the picture where there is nothing yet, for above the words and the button |
@@ -63,3 +63,15 @@ Each look has the same files with the same blocks, and its `LOOK.md` shows a who
 - **Give every state its own words** in `label`. The six are the same in each look, so a list of the app's own words for them is written once.
 - **A shared block that is drawn with the look stays in this app.** `verify` does not put it into the catalog, and does not ask why. One that takes only from the kit goes to other apps as always.
 - **Change the look freely.** No newer version of this skill touches it. Keep the first line of each file: `verify` knows the look by it.
+
+## 4. Make it this app's
+
+A look is where an app begins and no uniform, and neither is the kit without one. Change what this app needs otherwise without asking, and say in one sentence what that was:
+
+- **Navigation** goes by how many places there are and how often people change between them: at the side, along the bottom, above the content, or none where there is one screen. With the kit alone, do not leave a library's as it comes: give it the corners of the buttons, a sign that is filled in where people are, and a mark that goes along when they change places.
+- **Buttons and fields:** height, corners and weight are in `SHAPE` in `<place>/primitives.tsx`, and all of the kit follows.
+- **A colour of its own:** the one the business has, or one that belongs to what the app is about. Black, white and grey are what every app has that nobody has thought about.
+- **The first screen** begins with what people come for, large. Where the signature of a look does not say that of this app, draw another one in its manner, or put a picture there.
+- **How much there is on a screen:** closer where people work with it all day, wider where they look in now and then.
+
+What stays: a value for light and one for dark, contrast, the names and props of the blocks, everything `references/design.md` checks, and what a `LOOK.md` lists under "Not in this look", unless the person asks for it.
