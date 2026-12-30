@@ -98,6 +98,8 @@ It is a block in the app's shared folder from the start: data and events come in
 
 Not liking the ready-made one yourself, or its being more work to use, is no reason. When you think the person would not like it, show it to them first.
 
+**A component drawn with a ready-made look** (`references/looks.md`) stays in the app it is in: it is not put into the catalog, and nobody asks why.
+
 `not_reusable` names a shared component that could not go to another app, and what it needs that others do not have. Pass that in as a prop. A block you add to one of the kit's files is such a one: give it a file of its own.
 
 Once the app is `clean`, `verify` keeps what is new or changed, also what an earlier piece of work left unfinished, and names it in `saved`. What it names in `not_saved` works in this app all the same:

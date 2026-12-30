@@ -1,0 +1,11 @@
+{
+  "name": "harbor",
+  "id": "com.example.harbor",
+  "version": "1.0.0",
+  "build": 1,
+  "nsh": ">=0.11, <0.12",
+  "macos": {},
+  "ios": {},
+  "android": {},
+  "window": { "defaultSize": { "width": 1180, "height": 780 }, "minSize": { "width": 360, "height": 560 } }
+}

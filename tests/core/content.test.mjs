@@ -13,7 +13,9 @@ const files = (directory) =>
   readdirSync(path.join(ROOT, directory), { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => path.join(entry.parentPath ?? entry.path, entry.name));
-const own = [...["skills", "tests", "tools", "evals", "plans"].filter((name) => existsSync(path.join(ROOT, name))).flatMap(files), ...["README.md", "LICENSE", "context.md", "package.json"].map((name) => path.join(ROOT, name)).filter(existsSync)];
+/** What is no text: it is not read here, and only these kinds may lie among the files that are shipped. */
+const BINARY = /\.(?:woff2|jpg)$/;
+const own = [...["skills", "tests", "tools", "evals", "plans"].filter((name) => existsSync(path.join(ROOT, name))).flatMap(files), ...["README.md", "LICENSE", "context.md", "package.json"].map((name) => path.join(ROOT, name)).filter(existsSync)].filter((name) => !BINARY.test(name));
 const scripts = (...names) => names.map((name) => read(SKILL, "scripts", name)).join("\n");
 /** Pages of another project: they name files of their own, and options of commands that are not here. */
 const TAKEN = path.join(SKILL, "references", "search");
@@ -29,6 +31,10 @@ test("nothing here says whose machine it was written on", () => {
     assert.deepEqual(text.match(home) ?? [], [], file);
     assert.deepEqual((text.match(mail) ?? []).filter((found) => !/@example\.com$|^noreply@|@users\.noreply\.github\.com$/.test(found)), [], file);
   }
+});
+
+test("whatever is shipped is text, or one of the few kinds that are none", () => {
+  for (const file of files("skills")) assert.equal(readFileSync(file).includes(0), BINARY.test(file), file);
 });
 
 test("what is shipped is written in English", () => {
