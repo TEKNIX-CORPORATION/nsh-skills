@@ -1,0 +1,9 @@
+{
+  "tests/trips.test.tsx": ["trips-there", "trips-none", "trips-waiting", "trips-error"],
+  "tests/trip.test.tsx": ["trip-there", "trip-none", "trip-waiting", "trip-error"],
+  "tests/adding.test.tsx": ["new-trip-to"],
+  "tests/orders.test.tsx": ["orders-there", "orders-none", "orders-waiting", "orders-error"],
+  "tests/drivers.test.tsx": ["drivers-there", "drivers-none", "drivers-waiting", "drivers-error"],
+  "tests/reports.test.tsx": ["reports-there", "reports-none", "reports-waiting", "reports-error"],
+  "tests/settings.test.tsx": ["settings-there"]
+}

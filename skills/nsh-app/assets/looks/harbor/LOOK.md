@@ -2,13 +2,14 @@
 
 For things that are under way: trips, orders, deliveries, a warehouse, a fleet. People open such an app to see what has gone wrong, and close it again.
 
-**What people remember** is the chart at the top of the first screen, and the flags. A ship sails along its way past land and depths to where the thing is by now, and a state that changes hauls one flag down and another one up. All else is quiet, so that these two are seen.
+**What people remember** is the chart at the top of the first screen, and the flags. The chart is unrolled while the way is drawn on it, a ship sails along that way past land and depths to where the thing is by now, and a state that changes hauls one flag down and another one up. All else is quiet, so that these two are seen.
 
 ## How it is put together
 
 - **Paper and ink.** Lists lie on the ground of the screen, on ruled lines. No cards around them, no shadows, no filled boxes.
 - **One bright colour,** the magenta in which charts print a track: `track`, which is `destructive` as well. It is for the ship and for what is late or broken. Buttons are ink (`primary`).
 - **Two typefaces.** `font-display font-extrabold` is wide, and only for the title of a screen and the name of the app, which `Shell` writes. All else is `font-sans`: figures line up in it.
+- **The places** stand beside the scale of a chart, and the same ship, small, sails along it to the one that is open. In a narrow window they lie below, without it.
 - **Corners** are 1 to 6 points, and come from the theme (`rounded-sm`).
 - **Rows** are 60 points high and go across the whole width. Below 576 points the state stands under the value, above it in a column of its own.
 - **One thing in full** is two columns from `lg` on, three parts what has happened and two parts what is known of it, and one below the other before that.
@@ -28,7 +29,7 @@ export const ARRIVE = {
 };
 ```
 
-What the app draws itself takes its times and curves from `look/motion.ts`: `SAIL` for what sets off, `VOYAGE` for a figure that is drawn, `TOUCH` for an answer to a finger.
+What the app draws itself takes its times and curves from `look/motion.ts`: `SAIL` for what sets off, `VOYAGE` for a figure that is drawn, `MOOR` for going from one place to another, `TOUCH` for an answer to a finger.
 
 ## Signature
 

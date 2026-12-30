@@ -1,5 +1,5 @@
 // From the look "harbor" of nsh-app; this copy is yours to change.
-import type { ScrollRef } from "nsh";
+import type { CanvasRenderingContext2D, ScrollRef } from "nsh";
 import { Animated, Canvas, computed, createAnimatedValue, Easing, effect, Path2D, reduceMotion, Scroll, Shader, signal, Text, token, untracked, View } from "nsh";
 import { SAIL, VOYAGE } from "./motion";
 
@@ -185,8 +185,25 @@ function wayOf(count: number, width: number, inset: number) {
   };
 }
 
+/** So wide is what is still rolled up of a chart while it is laid out. */
+const ROLL = 18;
+
 const HULL = new Path2D("M17 0C10 -6.6 0 -7.4 -13 -6.2Q-15 0 -13 6.2C0 7.4 10 6.6 17 0Z");
 const DECK = new Path2D("M4 -3.2H-7V3.2H4Q6 0 4 -3.2Z");
+/** The ship as it is seen from above, 34 points long, with its bow to the right. */
+export function drawShip(cx: CanvasRenderingContext2D) {
+  cx.shadowColor = token("chart-shadow");
+  cx.shadowBlur = 5;
+  cx.shadowOffsetY = 2;
+  cx.fillStyle = token("track");
+  cx.fill(HULL);
+  cx.shadowColor = "transparent";
+  cx.strokeStyle = token("chart-paper");
+  cx.lineWidth = 2;
+  cx.stroke(HULL);
+  cx.fillStyle = token("chart-paper");
+  cx.fill(DECK);
+}
 
 /** The way of a journey on a sea chart: what is behind the ship is drawn through, what lies ahead is dashed. */
 export function Signature(props: SignatureProps) {
@@ -280,17 +297,7 @@ export function Signature(props: SignatureProps) {
                   });
                   cx.translate(place(points.map(([x]) => x)), place(points.map(([, y]) => y)));
                   cx.rotate(place(headings));
-                  cx.shadowColor = token("chart-shadow");
-                  cx.shadowBlur = 5;
-                  cx.shadowOffsetY = 2;
-                  cx.fillStyle = token("track");
-                  cx.fill(HULL);
-                  cx.shadowColor = "transparent";
-                  cx.strokeStyle = token("chart-paper");
-                  cx.lineWidth = 2;
-                  cx.stroke(HULL);
-                  cx.fillStyle = token("chart-paper");
-                  cx.fill(DECK);
+                  drawShip(cx);
                 }}
               />
               <Each of={[...props.stops]}>
@@ -305,6 +312,12 @@ export function Signature(props: SignatureProps) {
           </Scroll>
         )}
       </If>
+      {/* The chart is laid out from the left, as fast as the way is drawn on it: what lies to the right of the roll is not there yet. */}
+      <View class="absolute inset-0" style={{ pointerEvents: "none", transform: [{ translateX: drawn.interpolate({ inputRange: [0, 1], outputRange: [0, room() + ROLL * 2] }) }] }}>
+        <View class="absolute inset-0 bg-background" />
+        <View class="absolute inset-y-0 bg-linear-to-r from-transparent to-chart-shadow" style={{ left: -ROLL, width: ROLL }} />
+        <View class="absolute inset-y-0 left-0 bg-linear-to-r from-input via-card to-input" style={{ width: ROLL }} />
+      </View>
     </View>
   );
 }

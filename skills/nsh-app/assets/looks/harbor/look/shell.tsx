@@ -1,8 +1,9 @@
 // From the look "harbor" of nsh-app; this copy is yours to change.
 import type { JSX } from "nsh";
-import { Animated, Canvas, createAnimatedValue, Easing, effect, Path2D, reduceMotion, Shader, Text, token, untracked, View } from "nsh";
+import { Animated, Canvas, computed, createAnimatedValue, Easing, effect, Path2D, reduceMotion, Shader, signal, Text, token, untracked, View } from "nsh";
 import { Label } from "../text";
-import { MOOR, SAIL } from "./motion";
+import { MOOR, SAIL, TOUCH } from "./motion";
+import { drawShip } from "./signature";
 
 export interface Place {
   id: string;
@@ -40,7 +41,11 @@ const ARROW = new Path2D("M19 11H4M10 4.500L3.500 11L10 17.500");
 /** The places below a narrow window have to stay side by side, so their names grow only so far with the text. */
 const LARGEST = 1.15;
 
-function Go(props: { place: Place; here: boolean; onGo: (id: string) => void; low?: boolean }) {
+/** The ship on the scale is this much of the one on the chart, in a box that it can turn in. */
+const SMALL = 0.64;
+const BOX = 24;
+
+function Go(props: { place: Place; here: boolean; onGo: (id: string) => void; low?: boolean; onMiddle?: (y: number) => void }) {
   const press = () => props.onGo(props.place.id);
   const look = () => (props.here ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-sidebar-foreground hover:bg-sidebar-accent/50 active:bg-sidebar-accent/70");
   return (
@@ -50,6 +55,7 @@ function Go(props: { place: Place; here: boolean; onGo: (id: string) => void; lo
       accessibilityState={{ selected: props.here }}
       accessibilityLabel={props.place.label}
       onPress={press}
+      onLayout={(e) => props.onMiddle?.(e.bounds.origin.y + e.bounds.size.height / 2)}
       class={`rounded-sm transition-colors duration-120 focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none ${look()} ${props.low ? "min-h-12 min-w-0 flex-1 items-center justify-center gap-0.5 px-0.5 py-1" : "min-h-11 w-full flex-row items-center gap-3 px-3"}`}
     >
       {props.place.icon}
@@ -75,16 +81,38 @@ export function Shell(props: ShellProps) {
     come.set(0);
     Animated.timing(come, { toValue: 1, duration: MOOR.come, easing: Easing.bezier(...SAIL) }).start();
   });
+  // The ship lies beside the place that is shown, and sails to the next one with its bow ahead.
+  const middles = signal<Record<string, number>>({});
+  const above = signal(0);
+  const berthed = computed(() => (props.at in middles() ? above() + middles()[props.at]! : null));
+  const down = createAnimatedValue(0);
+  const course = createAnimatedValue(90);
+  let from: { at: string; y: number } | undefined;
+  effect(() => {
+    const [at, y] = [props.at, berthed()];
+    if (y === null) return;
+    const sails = from !== undefined && from.at !== at && !untracked(reduceMotion);
+    if (sails) {
+      Animated.timing(course, { toValue: y > from!.y ? 90 : -90, duration: TOUCH, easing: Easing.bezier(...SAIL) }).start();
+      Animated.timing(down, { toValue: y, duration: MOOR.sail, easing: Easing.bezier(...SAIL) }).start();
+    } else down.set(y);
+    from = { at, y };
+  });
   return (
     <View testID={props.testID} class="flex-1 bg-background md:flex-row">
       <View class="hidden bg-sidebar md:flex md:w-54 md:flex-row">
         <View class="min-w-0 flex-1 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)]">
-          <View role="tablist" class="flex-1 gap-1 px-3.5 py-7" style={{ opacity: berth, transform: [{ translateX: berth.interpolate({ inputRange: [0, 1], outputRange: [-MOOR.rise, 0] }) }] }}>
+          <View role="tablist" onLayout={(e) => above.set(e.bounds.origin.y)} class="flex-1 gap-1 px-3.5 py-7" style={{ opacity: berth, transform: [{ translateX: berth.interpolate({ inputRange: [0, 1], outputRange: [-MOOR.rise, 0] }) }] }}>
             <View class="px-3 pb-5"><Text class="font-display text-2xl font-extrabold text-sidebar-foreground">{props.name}</Text></View>
-            <Each of={[...props.places]}>{(place) => <Go place={place()} here={place().id === props.at} onGo={props.onGo} />}</Each>
+            <Each of={[...props.places]}>{(place) => <Go place={place()} here={place().id === props.at} onGo={props.onGo} onMiddle={(y) => middles.update((all) => ({ ...all, [place().id]: y }))} />}</Each>
           </View>
         </View>
         <Shader source={SCALE} uniforms={{ ink: token("chart-frame"), paper: token("chart-paper") }} class="h-full w-1.5" />
+        <If when={berthed() !== null}>
+          <View class="absolute top-0" style={{ pointerEvents: "none", right: 3 - BOX / 2, opacity: berth, transform: [{ translateY: Animated.add(down, -BOX / 2) }, { rotate: course.interpolate({ inputRange: [-90, 90], outputRange: ["-90deg", "90deg"] }) }] }}>
+            <Canvas accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: BOX, height: BOX }} draw={(cx) => { cx.translate(BOX / 2, BOX / 2); cx.scale(SMALL, SMALL); drawShip(cx); }} />
+          </View>
+        </If>
       </View>
       <View class="min-h-0 min-w-0 flex-1 pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)]">
         {/* Where the title and the action do not fit side by side, as with large text, the action goes below it: no word of the title is broken. */}

@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { filesOf } from "../../skills/nsh-app/scripts/lib/files-of.mjs";
 import { pack, unpack } from "../../skills/nsh-app/scripts/lib/package.mjs";
 import { connect, copyLook, layKit, lookIn, SKILL } from "./assemble.mjs";
+import { inView, missing } from "./coverage.mjs";
 
 const read = (...parts) => readFileSync(path.join(...parts), "utf8");
 const KIT = JSON.parse(read(SKILL, "data", "kit.json"));
@@ -235,4 +236,21 @@ test("the page tells of every state an app can be in, and where its look is not 
   assert.deepEqual(table.map((line) => line.split("|")[4].trim().split(/[ ,]/)[0]), ["go", "stop", "go", "stop", "stop"]);
   assert.match(page, /\*\*Which look an app has is said in the first line of `<place>\/look\/shell\.tsx`\*\*, whatever you have chosen above/);
   assert.match(page, /One session does all of this in one go\. Another one that works on the same app waits/);
+});
+
+test("a screen counts as seen only where a part of it lies in view, in its own file and at the size that was asked for", () => {
+  const window = { name: "400x300", width: 400, height: 300 };
+  const node = (id, [x, y, width, height], children = [], hidden = false) => ({ id, x, y, width, height, hidden, children });
+  const tree = [node("page", [0, 0, 400, 300], [
+    node("there", [10, 10, 50, 50]),
+    node("below", [0, 300, 50, 50]),
+    node("flat", [0, 300, 50, 0], [node("in-flat", [0, 0, 10, 10]), { ...node("dialog", [0, 0, 400, 300], [node("in-dialog", [100, 100, 50, 50])]), type: "modal" }]),
+    node("unseen", [0, 0, 400, 300], [node("in-unseen", [0, 0, 10, 10])], true),
+    node("narrow", [0, 0, 100, 100], [node("box", [40, 40, 200, 200], [node("beyond", [150, 150, 20, 20]), node("edge", [90, 90, 40, 40])])]),
+    { ...node("layer", [0, 0, 0, 0], [node("on-top", [100, 100, 50, 50]), node("off-top", [500, 100, 50, 50])]), type: "modal" },
+  ])];
+  assert.deepEqual([...inView(tree, window)].sort(), ["box", "edge", "in-dialog", "narrow", "on-top", "page", "there"]);
+  const other = { name: "360x640", width: 360, height: 640 };
+  const given = { sizes: [window, other], tests: [{ name: "a" }, { name: "b" }], screens: [{ size: 0, test: 0, tree }, { size: 1, test: 1, tree }, { size: 1, test: 0, at: [500, 500], tree }] };
+  assert.deepEqual(missing(given, { a: ["there"], b: ["there"] }), ["a › there at 360x640", "b › there at 400x300"]);
 });
