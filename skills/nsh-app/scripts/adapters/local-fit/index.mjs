@@ -97,7 +97,7 @@ function asideOf(home) {
   }
 }
 
-/** Where the toolchain writes when it runs an app's tests: its own folder, what Cargo builds, and what either of them has fetched. */
+/** Where the toolchain writes when it runs an app's tests: its own folder, what Cargo builds, what either of them has fetched, and what it keeps in the home for every app, as it does with a component that is written in Rust. */
 function workplaces(root) {
   const built = [path.join(root, "target")];
   for (let at = root; ; at = path.dirname(at)) {
@@ -109,9 +109,10 @@ function workplaces(root) {
     if (path.dirname(at) === at) break;
   }
   const home = os.homedir();
+  const kept = ["nshms", "builds", "target"].map((name) => path.join(home, TOOLS, name));
   const cargo = process.env.CARGO_HOME || path.join(home, ".cargo");
   // Behind a link other projects may be built as well, and whoever only looks has no business there.
-  return [path.join(root, TOOLS), ...built.filter((folder) => !isLink(folder)), path.join(home, "Library", "Caches", TOOLS.slice(1)), path.join(home, TOOLS, "nshms"), path.join(cargo, "registry"), path.join(cargo, "git")];
+  return [path.join(root, TOOLS), ...[...built, ...kept].filter((folder) => !isLink(folder)), path.join(home, "Library", "Caches", TOOLS.slice(1)), path.join(cargo, "registry"), path.join(cargo, "git")];
 }
 
 const spelled = (from, to) => {

@@ -375,6 +375,23 @@ test("an app in Cargo's workspace may be built where that builds, and nothing el
   assert.deepEqual(JSON.parse(readFileSync(path.join(app.root, ".nsh/done.json"), "utf8")), ["../target/ok"]);
 });
 
+test("a look lets the toolchain write what it keeps in the home for every app, and nothing else there", { skip: !canConfine() }, async () => {
+  const lost = process.env.HOME;
+  const home = path.join(box, "home of the look");
+  const own = ["nshms/ok", "builds/0a5f/.used", "target/debug/ok"].map((name) => path.join(home, ".nsh", name));
+  const others = [".nsh/bin/nsh", ".nsh/runtime/ok", ".nsh/README.md", ".zshrc", "Documents/ok"].map((name) => path.join(home, name));
+  mkdirSync(path.join(home, ".nsh"), { recursive: true });
+  try {
+    process.env.HOME = home;
+    const app = lay(`${DRAWS} fs.writeFileSync(".nsh/done.json", JSON.stringify(tryAll(${JSON.stringify([...own, ...others])})));`);
+    const seen = await measure(app, { untouched: true });
+    assert.deepEqual([seen.ran, seen.code, JSON.parse(readFileSync(path.join(app.root, ".nsh/done.json"), "utf8"))], [true, null, own]);
+  } finally {
+    if (lost === undefined) delete process.env.HOME;
+    else process.env.HOME = lost;
+  }
+});
+
 test("a folder that is built elsewhere, behind a link, is not written by a look", { skip: !canConfine() }, async () => {
   const app = lay(`${DRAWS} fs.writeFileSync(".nsh/done.json", JSON.stringify(tryAll(["target/ok"])));`);
   mkdirSync(path.join(app.at, "shared"));
