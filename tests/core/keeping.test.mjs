@@ -321,6 +321,24 @@ test("one that could not go anywhere is wrong when it is new, and only then", as
   assert.deepEqual((await world.ask("after", { lease })).saved, [NAMED("SeatPlan")]);
 });
 
+test("what is drawn with the look of its app is kept for nobody, needs no reason, and is owed no longer", async () => {
+  const world = setUp();
+  const first = await world.begin();
+  world.write("SeatPlan");
+  world.kept.shelf.putCode = "no_room";
+  assert.equal((await world.ask("after", { lease: first })).not_saved.length, 1);
+  world.kept.shelf.putCode = null;
+  const lease = await world.begin();
+  world.write("Row", { place: "src/ui/look/row.tsx" });
+  world.checks.facts.get("src/ui/look/row.tsx").look.notes.push({ text: "// From the look; yours", line: 1, lastLine: 1 });
+  world.write("SeatPlan", { text: "in the look" });
+  world.checks.facts.get("src/ui/SeatPlan.tsx").links = [{ from: "./look/row", at: 0 }, { from: "lost-kit", at: 9 }];
+  const done = await world.ask("after", { lease });
+  assert.deepEqual([done.code, done.saved, done.not_saved, world.kept_()], ["clean", [], [], []]);
+  world.write("SeatPlan");
+  assert.deepEqual((await world.ask("after")).saved, [NAMED("SeatPlan")], "without the look it can go to others again");
+});
+
 test("the switch: nothing is kept and nothing has to be fit for it, and the libraries still come first", async () => {
   const world = setUp();
   world.store.write("settings", { components: false });

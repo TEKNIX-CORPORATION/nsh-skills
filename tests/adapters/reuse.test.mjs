@@ -28,6 +28,9 @@ const VIEW = 'import { Text, View } from "nsh";\n';
 /** A shared component drawn from nothing but the platform. */
 const plain = (name, note = "") => `${VIEW}${note}export function ${name}() {\n  return <View><Text>x</Text></View>;\n}\n`;
 const REASON = "nsh-app: allow catalog_has_it";
+/** One of the looks that come with the skill, as an app has it once it is copied in. */
+const LOOK = '// From the look "harbor" of nsh-app; this copy is yours to change.\n';
+const ROW = { "look/row.tsx": `${LOOK}${plain("Row")}` };
 
 /** `finds`: every finding of the two rules, as "rule component". `keeps`: the shared components that could be kept. */
 const CASES = {
@@ -192,6 +195,58 @@ const CASES = {
   "one that loads all of a file of the kit": { ui: { "text.tsx": `${kit.mark} yours.\n${VIEW}export const Title = () => <View />;\n`, "a.tsx": `${VIEW}import * as Words from "./text";\nexport const SeatPlan = () => <View><Words.Title /></View>;\n` }, finds: ["not_reusable SeatPlan"], says: "src/ui/a.tsx loads all of the kit's text.tsx instead of what it needs of it", keeps: [] },
   "a file whose name other systems do not allow": { ui: { "a:b.tsx": plain("SeatPlan") }, finds: ["not_reusable SeatPlan"], says: "src/ui/a:b.tsx has a name that not every system allows" },
   "files that need each other": { ui: { "SeatPlan.tsx": `import { Dot } from "./Dot";\n${plain("SeatPlan")}`, "Dot.tsx": `import type { A } from "./SeatPlan";\n${plain("Dot")}` }, finds: [], keeps: ["Dot", "SeatPlan"] },
+
+  "a look, whose blocks are its own whatever the catalog has": { sources: { own: [OWN("Row"), OWN("Shell")] }, ui: { ...ROW, "look/shell.tsx": `${LOOK}${plain("Shell")}`, "look/tooltip.tsx": `${LOOK}${plain("Tooltip")}` }, finds: [], keeps: [] },
+  "what is drawn with a look, however it gets there": {
+    ui: {
+      ...ROW,
+      "a.tsx": `import { Row } from "./look/row";\nexport const Hall = () => <Row />;\n`,
+      "b.tsx": `import { Hall } from "./a";\nexport const Foyer = () => <Hall />;\n`,
+      "c.ts": 'export * from "./look/row";\n',
+      "d.ts": 'export { Row as Line } from "./look/row";\n',
+      "e.tsx": `import { Row } from "./c";\nexport const Lobby = () => <Row />;\n`,
+      "f.tsx": `import { Line } from "./d";\nexport const Aisle = () => <Line />;\n`,
+      "g.tsx": `${VIEW}import type { RowProps } from "./look/row";\nexport const Stage = (p: RowProps) => <View />;\n`,
+      "h.tsx": `import * as Rows from "./look/row";\nexport const Balcony = () => <Rows.Row />;\n`,
+      "i.tsx": plain("SeatPlan"),
+    },
+    finds: [],
+    keeps: ["SeatPlan"],
+  },
+  "two that need each other, one of them drawn with a look": {
+    ui: { ...ROW, "a.tsx": `import type { B } from "./b";\nimport { Row } from "./look/row";\nexport type A = B;\nexport const Hall = () => <Row />;\n`, "b.tsx": `${VIEW}import type { A } from "./a";\nexport type B = A;\nexport const Foyer = () => <View />;\n` },
+    finds: [],
+    keeps: [],
+  },
+  "what is drawn with a look and could not go elsewhere for another reason either": {
+    ui: {
+      ...ROW,
+      "a.tsx": `import { Image } from "nsh";\nimport { Row } from "./look/row";\nexport const Hall = () => <Image src="stage.svg" />;\nexport const Foyer = () => <Row />;\n`,
+      "b.tsx": `import { a } from "near-ui/deep";\nimport { Row } from "./look/row";\nexport const Lobby = () => <Row />;\n`,
+      "c.tsx": `import { lost } from "./nowhere";\nimport { Hall } from "./a";\nexport const Aisle = () => <Hall />;\n`,
+      "d.tsx": `import { seats } from "../state";\nimport { Hall } from "./a";\nexport const Stage = () => <Hall />;\n`,
+    },
+    files: { "src/state.ts": "export const seats = 1;\n" },
+    finds: [],
+    keeps: [],
+  },
+  "the same without a look in it": { ui: { ...ROW, "a.tsx": `${VIEW}import { Image } from "nsh";\nexport const Hall = () => <Image src="stage.svg" />;\n` }, finds: ["not_reusable Hall"], says: "src/ui/a.tsx needs stage.svg", keeps: [] },
+  "one drawn with a look that the catalog has all the same": { sources: { own: [OWN("SeatPlan")] }, ui: { ...ROW, "a.tsx": `import { Row } from "./look/row";\nexport const SeatPlan = () => <Row />;\n` }, finds: ["catalog_has_it SeatPlan"], keeps: [] },
+  "what draws a block of the kit that this app has drawn with a look": {
+    ui: { ...ROW, "layout.tsx": `${kit.mark} yours.\nimport { Row } from "./look/row";\nexport const SettingsRow = () => <Row />;\n`, "a.tsx": `import { SettingsRow } from "./layout";\nexport const Hall = () => <SettingsRow />;\n` },
+    finds: [],
+    keeps: ["Hall"],
+  },
+  "files that only speak of a look": {
+    ui: {
+      "a.tsx": `${VIEW}${LOOK}export const Hall = () => <View />;\n`,
+      "b.tsx": `export const words = ${JSON.stringify(LOOK.trim())};\n${plain("Foyer")}`,
+      "c.tsx": `// Drawn like the look "harbor" of nsh-app; see there.\n${plain("Lobby")}`,
+      "look/d.tsx": plain("Aisle"),
+    },
+    finds: [],
+    keeps: ["Aisle", "Foyer", "Hall", "Lobby"],
+  },
   "a shared component that a link brings in": { ui: {}, links: { "src/ui/SeatPlan.tsx": plain("SeatPlan") }, finds: ["not_reusable SeatPlan"], says: "src/ui/SeatPlan.tsx lies outside the app" },
 };
 

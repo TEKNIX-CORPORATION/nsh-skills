@@ -319,7 +319,7 @@ export function createWorld(options = {}) {
   /** What the person's apps have written themselves. */
   world.kept = { store: createFakeStore(), shelf: createFakeShelf(world.clock) };
   /** Without a base library there is no kit to be had. */
-  world.kit = { mark: "// From the kit;", names: [], files: ["text.tsx", "index.ts"], controls: "primitives.tsx", bases: [], text: (name) => `// From the kit; ${name}\n` };
+  world.kit = { mark: "// From the kit;", lookMark: "^// From the look;", names: [], files: ["text.tsx", "index.ts"], controls: "primitives.tsx", bases: [], text: (name) => `// From the kit; ${name}\n` };
   world.chosen = [];
   world.site = createFakeSite();
   world.visitor = createFakeVisitor(world.clock);

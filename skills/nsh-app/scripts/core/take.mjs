@@ -41,6 +41,12 @@ async function lacking(apps, root, place, wanted) {
   return needs.length > 0 ? { code: "kit_changed", needs } : { code: null };
 }
 
+/** Every file that an import of this one may lead to: with another of them beside it, it may lead there instead. */
+function answering(file) {
+  const base = file.replace(/\.tsx?$/, "").replace(/\/index$/, "");
+  return [".ts", ".tsx", "/index.ts", "/index.tsx"].map((end) => `${base}${end}`);
+}
+
 /** Each goes into a folder of its own in the shared folder, and never over a file. */
 export async function takeOwn(deps, { target, names, look }) {
   const { apps, index, kit, places, originOf } = deps;
@@ -100,6 +106,9 @@ export async function takeOwn(deps, { target, names, look }) {
     // What has been changed since is whole as it is, and is never mixed with files of another one.
     const fine = (brought && absent.length === 0) || files.every(([to, text]) => [null, text].includes(there.get(to)));
     if (!fine) return { code: "name_taken", place };
+    const own = new Set(files.map(([to]) => to));
+    const beside = await apps.read(app.root, absent.flatMap(([to]) => answering(to)).filter((file) => !own.has(file)));
+    if ([...beside.values()].some((text) => text !== null)) return { code: "name_taken", place };
     const added = await apps.add(app.root, absent, { within: shared });
     if (!added.ok) return { code: added.code, place };
     held = then;

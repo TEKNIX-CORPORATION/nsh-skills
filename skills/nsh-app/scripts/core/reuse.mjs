@@ -91,8 +91,28 @@ function reach(app, { rules, kit, packages, outside, staying }, file) {
   return { trouble: null, files, kit: blocks.size > 0 ? Object.fromEntries([...blocks].sort()) : null, modules: [...modules.values()] };
 }
 
+const isMarked = (facts, fits) => Boolean(facts?.look.notes.some(({ text, line }) => line === 1 && fits(text)));
+
+/**
+ * The files of the look an app is dressed in, and all that lead to one of them
+ * by whatever way: they mean this app and stay in it. The kit's are never among
+ * the others, for every app has a kit of its own, whatever it has made of it.
+ */
+function dressedBy(app, kit) {
+  const mark = new RegExp(kit.lookMark);
+  const own = [...app.files].filter(([, facts]) => isMarked(facts, (text) => mark.test(text))).map(([file]) => file);
+  const reaching = new Set(own);
+  if (own.length === 0) return { own: reaching, reaching };
+  const leading = [...app.files].filter(([file, facts]) => !isOfKit(facts, file, kit)).map(([file, { links }]) => [file, links.map((link) => lead(app, file, link.from).file)]);
+  for (let before = 0; before !== reaching.size; ) {
+    before = reaching.size;
+    for (const [file, to] of leading) if (to.some((one) => reaching.has(one))) reaching.add(file);
+  }
+  return { own: new Set(own), reaching };
+}
+
 function isOfKit(facts, file, kit) {
-  return [...kit.files, kit.controls].includes(base(file)) && Boolean(facts?.look.notes.some(({ text, line }) => line === 1 && text.startsWith(kit.mark)));
+  return [...kit.files, kit.controls].includes(base(file)) && isMarked(facts, (text) => text.startsWith(kit.mark));
 }
 
 /** Whether a file gives a component to others: by its name, or as its default. */
@@ -117,6 +137,7 @@ export function reuse({ app, uses, exceptions, rules, known, since }) {
   // Whoever takes one component out of a file takes the whole file.
   const staying = new Map();
   for (const [file, facts] of app.files) for (const { name, line } of componentsIn(facts)) if (exceptions.get(file).stays(line)) staying.set(file, name);
+  const dressing = dressedBy(app, known.kit);
   for (const [file, facts] of app.files) {
     if (!file.endsWith(".tsx")) continue;
     const declared = componentsIn(facts);
@@ -128,7 +149,7 @@ export function reuse({ app, uses, exceptions, rules, known, since }) {
       const { name, line } = component;
       const key = `${file}\0${name}`;
       written.push(key);
-      if (taken.includes(name) || (ofKit && known.kit.names.includes(name))) continue;
+      if (taken.includes(name) || dressing.own.has(file) || (ofKit && known.kit.names.includes(name))) continue;
 
       const same = (item) => item.owner === known.owner && plain(item.name) === plain(name);
       const own = known.sources.own.filter((item) => !same(item));
@@ -149,12 +170,14 @@ export function reuse({ app, uses, exceptions, rules, known, since }) {
       if (wrong && !isOld(key)) findings.push({ rule: "catalog_has_it", file, line, detail: `${name}: there is ${found.component}, ${found.where}`, key: name });
 
       if (kind !== "ui" || !isGiven(facts, name)) continue;
-      const { trouble, ...rest } = reach(app, { ...known, rules, staying }, file);
+      // Nobody has to say why one that is drawn with the look of its app stays there.
+      const stays = allowed.stays(line) || dressing.reaching.has(file);
+      const { trouble, ...rest } = dressing.reaching.has(file) ? { trouble: "it is drawn with this app's look" } : reach(app, { ...known, rules, staying }, file);
       // One that only dresses up the ready-made one of the same name adds nothing to it.
       const dressed = built && usual && kinds[0].includes(plain(usual.component)) && !plainly && look === null;
       const fresh = Boolean(since?.all) && !Object.hasOwn(since.shared, key);
-      if (trouble && fresh && !dressed && !wrong && known.keeps && !allowed.stays(line)) findings.push({ rule: "not_reusable", file, line, detail: `${name}: ${trouble}`, key: name });
-      items.push({ key, name, look, reason, trouble, preferred: plainly, skip: Boolean(trouble || dressed || wrong || allowed.stays(line)), ...rest });
+      if (trouble && fresh && !dressed && !wrong && known.keeps && !stays) findings.push({ rule: "not_reusable", file, line, detail: `${name}: ${trouble}`, key: name });
+      items.push({ key, name, look, reason, trouble, preferred: plainly, skip: Boolean(trouble || dressed || wrong || stays), ...rest });
     }
   }
   return { findings, instead, written, items };

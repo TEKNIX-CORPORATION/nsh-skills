@@ -372,6 +372,31 @@ test("taking never writes over anything, and goes on where it was cut short", as
   assert.equal(world.files.get("src/ui/Legend/Legend.tsx"), "export const Legend = 2;\n");
 });
 
+test("nothing is brought that would come between an import and what it leads to", async () => {
+  const world = setUp();
+  const files = [{ ...PLAN[1], text: "export const shape = 1;\n", links: [], name: "src/ui/look/seats/index.ts" }, { name: "src/ui/look/row.ts", names: [], text: "export const row = 1;\n", links: [] }, { ...PLAN[0], name: "src/ui/look/Plan.tsx", names: ["Plan"], text: 'import "./seats";\nimport "./row";\nexport const Plan = 1;\n', links: [{ from: "./seats", at: 8, to: "src/ui/look/seats/index.ts", kit: null }, { from: "./row", at: 26, to: "src/ui/look/row.ts", kit: null }] }].reverse();
+  await world.keep(made("Plan", { files }));
+  const folder = world.records()["part-plan"].folder;
+  for (const theirs of ["row.tsx", "row/index.tsx", "row/index.ts", "seats.tsx", "seats/index.tsx", "Plan.ts", "Plan/index.ts"]) {
+    world.files.clear();
+    world.files.set(`src/ui/${folder}/${theirs}`, "theirs");
+    const answer = await world.take(["Plan"]);
+    assert.deepEqual([answer.refused, [...world.files]], [[{ component: "Plan", code: "name_taken", place: `src/ui/${folder}` }], [[`src/ui/${folder}/${theirs}`, "theirs"]]], theirs);
+  }
+  world.files.clear();
+  for (const theirs of ["rows.tsx", "row.test.tsx", "seats/shape.tsx", "row/deep/index.ts"]) world.files.set(`src/ui/${folder}/${theirs}`, "theirs");
+  assert.equal((await world.take(["Plan"])).taken[0].added.length, 3, "what only looks like it is in nobody's way");
+  world.files.set(`src/ui/${folder}/row.tsx`, "theirs");
+  assert.deepEqual((await world.take(["Plan"])).taken[0].added, [], "what came there later is the app's own affair");
+});
+
+test("a component that has two files under one name in itself is brought as it was", async () => {
+  const world = setUp();
+  const files = [{ name: "src/ui/seats/Plan.tsx", names: ["Plan"], text: 'import "./row";\nimport "./row/index";\nexport const Plan = 1;\n', links: [{ from: "./row", at: 8, to: "src/ui/seats/row.ts", kit: null }, { from: "./row/index", at: 24, to: "src/ui/seats/row/index.ts", kit: null }] }, { name: "src/ui/seats/row.ts", names: [], text: "export {};\n", links: [] }, { name: "src/ui/seats/row/index.ts", names: [], text: "export {};\n", links: [] }];
+  await world.keep(made("Plan", { files }));
+  assert.equal((await world.take(["Plan"])).taken[0].added.length, 3);
+});
+
 test("replaced by another session between being found and being read, the new one is taken", async () => {
   const world = setUp();
   await world.keep(made("SeatPlan", { text: "old" }));

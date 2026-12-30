@@ -63,7 +63,7 @@ Names are matched with their usual synonyms, so ask by the common name in Englis
 | `not_in_catalog`, `damaged` | It is not there any more. Ask with `--needs` what else there is |
 | `needs_kit` | It stands on the kit. Run `kit`, then the same command again |
 | `kit_changed` | `needs` names what it draws from the kit and the kit in this app does not give out any more. Bring those blocks back from the same file in `assets/ui`, then the same command again |
-| `name_taken` | In `place` lies something else, or a copy of this one that was changed and has lost a file. Look at it: if it does the job use it, otherwise ask the person which of the two should stay |
+| `name_taken` | In `place` lies something else, a file that an import in this one would lead to instead (`row.tsx` beside its `row.ts`), or a copy of this one that was changed and has lost a file. Look at it: if it does the job use it, otherwise ask the person which of the two should stay |
 | `newer_toolchain` | It was written for a newer NSH than the one this app stays on. Use what else there is |
 | `other_library`, `older_library`, `library_unknown`, `too_many_libraries` | It needs a library that the app has from somewhere else or in an older release, that nobody offers any more, or that would be one too many. Use what else there is |
 | `exists`, `denied`, `outside`, `failed` | As for `kit`. The same command adds the rest |

@@ -1,6 +1,7 @@
 {
   "about": "The kit's files, and the libraries it can stand on, by the number of their repository.",
   "mark": "// From the nsh-app kit;",
+  "lookMark": "^// From the look \"[a-z][a-z0-9-]*\" of nsh-app;",
   "names": ["AppRoot", "PageHeader", "Section", "SettingsRow", "Title", "Heading", "Body", "Label", "Caption", "Figure", "Button", "IconButton", "Icon", "Spinner", "TextField", "Dialog", "FormDialog", "SearchInput", "SecretField", "CopyButton", "RevealButton", "ConfirmButton", "EmptyState", "ErrorState", "LoadingState", "StatusChip", "Skeleton", "DataState", "ThemePicker", "Enter", "Media"],
   "files": ["types.ts", "words.ts", "motion.ts", "enter.tsx", "media.tsx", "text.tsx", "layout.tsx", "states.tsx", "data-state.tsx", "appearance.tsx", "actions.tsx", "forms.tsx", "index.ts"],
   "controls": "primitives.tsx",
