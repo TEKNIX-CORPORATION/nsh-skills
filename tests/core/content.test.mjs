@@ -234,7 +234,7 @@ test("each kind of device has a page, which start leads to and which names the s
   const { width, height } = families.desktop.sizes.find(({ size }) => size === "smallest");
   const usual = families.desktop.sizes[0];
   assert.ok(read(SKILL, "references/platforms/desktop.md").includes(`it is ${usual.width}x${usual.height} and ${width}x${height}`));
-  const rules = [...scripts("core/fit.mjs").matchAll(/"(text_cut|out_of_[a-z]+)"/g)].map((match) => match[1]);
+  const rules = [...scripts("core/fit.mjs").matchAll(/"(text_cut|on_fold|out_of_[a-z]+)"/g)].map((match) => match[1]);
   assert.deepEqual([...new Set(rules)].sort(), Object.keys(fixes).sort());
   assert.deepEqual(rules.filter((rule) => !said(common).has(rule)), []);
   assert.ok(read(SKILL, "GUIDE.md").includes("`app.platforms`"));
@@ -242,6 +242,27 @@ test("each kind of device has a page, which start leads to and which names the s
   const codes = [...JSON.parse(list), ...codesIn(scripts("core/fit.mjs", "adapters/local-fit/index.mjs")), "timeout", "done", "found", "nothing_found", "partly_looked", "changed_meanwhile", "running"];
   assert.deepEqual(codes.filter((code) => !said(common).has(code)), []);
   for (const field of ["sizes", "left", "screens", "tests", "stopped", "stopped_at", "not_run", "for_others"]) assert.ok(said(common).has(field) && scripts("core/fit.mjs").includes(`${field}:`), field);
+});
+
+test("each kind of screen that people name leads to a page, and the sizes named for it are measured", () => {
+  const { families } = JSON.parse(read(SKILL, "data/platforms.json"));
+  const common = read(SKILL, "references/design.md");
+  const [, table] = /\| Device \| Measured at \| Read \|\n\|[-|]+\|\n((?:\|.*\n)+)/.exec(common);
+  const rows = table.trim().split("\n").map((row) => row.split("|").slice(1, -1).map((cell) => cell.trim()));
+  for (const word of ["folds", "flips", "watch", "kiosk", "refrigerator", "television", "car", "Apple Watch"]) assert.ok(rows.some(([device]) => device.includes(word)), word);
+  const sizesIn = (text) => [...text.matchAll(/\b(\d{3,4}x\d{3,4})\b/g)].map((match) => match[1]);
+  const measured = new Set(Object.values(families).flatMap(({ sizes }) => sizes).map(({ width, height }) => `${width}x${height}`));
+  for (const [device, at, pages] of rows) {
+    const linked = [...pages.matchAll(/`(references\/[a-z/]+\.md)`/g)].map((match) => match[1]);
+    assert.ok(linked.length > 0 && linked.every((page) => existsSync(path.join(SKILL, page))), device);
+    assert.deepEqual(sizesIn(at).filter((size) => !measured.has(size)), [], device);
+  }
+  const page = (name) => read(SKILL, `references/${name}.md`);
+  // Zoomed to 200 % the upright screen has these points, which the page says are those of a phone.
+  assert.deepEqual([...new Set(sizesIn(page("devices")).filter((size) => !measured.has(size)))], ["540x960"]);
+  for (const text of [page("devices"), page("platforms/watch"), page("platforms/ios"), page("platforms/android")]) assert.match(text, /Not tried on a real (?:app|one) yet/);
+  assert.match(page("platforms/watch"), /An Apple Watch is out of reach/);
+  assert.match(page("devices"), /Nothing of the last person stays/);
 });
 
 test("what the kit has is named where it is described", () => {

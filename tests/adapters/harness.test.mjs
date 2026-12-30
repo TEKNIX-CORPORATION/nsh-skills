@@ -15,7 +15,7 @@ const RUN = { mark: "", size: 0, test: 0, width: 900, height: 600, text: 1, safe
 let count = 0;
 
 /** Opens a pretended app through the harness: `calls` is what reached it, `said` what the harness told. */
-async function opened(run = {}, options = {}, parts = null) {
+async function opened(run = {}, options = {}, parts = null, { controls = [], ...change } = {}) {
   const said = [];
   const calls = [];
   let width = 0;
@@ -28,6 +28,13 @@ async function opened(run = {}, options = {}, parts = null) {
     layoutTree: () => parts ?? [{ type: "view", frame: { x: 0, y: 0, width, height: 1 } }],
     texts: () => [],
     press: step("press"),
+    setReservedRegions: step("setReservedRegions"),
+    count: (role) => controls.filter(([own]) => role === `role:${own}`).length,
+    layout: (asked) => {
+      const [, role, at] = /^role:(\w+) >> nth=(\d+)$/.exec(asked);
+      return controls.filter(([own]) => own === role)[at][1];
+    },
+    ...change,
     setViewport: step("setViewport"),
     clock: { runFor: step("runFor") },
     keyboard: null,
@@ -89,4 +96,60 @@ test("harness: what is hidden and what is cut off is said of each part", { skip 
   const { said } = await opened({}, {}, [{ type: "view", frame, hidden: true, clipped: false }, { type: "view", frame, hidden: false, clipped: true, children: [{ type: "text", frame, hidden: true, clipped: true }] }]);
   const flags = ([, , , , , , flag, children]) => [flag, ...children.map(flags)];
   assert.deepEqual(said.find((line) => line.tree).tree.map(flags), [[1], [2, [3]]]);
+});
+
+const FOLD = [{ kind: "division", bounds: { origin: { x: 460, y: 0 }, size: { width: 31, height: 669 } } }];
+
+test("harness: a fold comes from the size and not from the test, unless the test has given the window its own size", { skip }, async () => {
+  const given = (calls) => calls[0][2].reservedRegions;
+  assert.deepEqual(given((await opened({ regions: FOLD })).calls), FOLD);
+  assert.deepEqual(given((await opened({ regions: FOLD }, { reservedRegions: [] })).calls), FOLD);
+  const flat = await opened({ regions: null }, { reservedRegions: FOLD });
+  assert.deepEqual(given(flat.calls), [], "the test has another size in mind");
+  await flat.app.setReservedRegions(FOLD);
+  assert.deepEqual([flat.calls.length, steps(flat.said)], [1, ["open"]], "nor later");
+  assert.equal("reservedRegions" in (await opened()).calls[0][2], false, "a toolchain that knows of none is not asked for one");
+  const again = await opened({ again: true }, { reservedRegions: FOLD });
+  await again.app.setViewport(951, 669);
+  await again.app.setReservedRegions([]);
+  assert.deepEqual([given(again.calls), again.calls.map(([name]) => name), steps(again.said)], [FOLD, ["open", "setViewport", "setReservedRegions"], ["setViewport at 951,669", "setReservedRegions at 951,669"]]);
+});
+
+test("harness: where something can be pressed is told at a size with a fold, also of two with the same name, and nowhere else", { skip }, async () => {
+  const frame = (x, more = {}) => ({ x, y: 0, width: 44.04, height: 44, hidden: false, clipped: false, ...more });
+  const controls = [["button", frame(1)], ["button", frame(456)], ["tab", frame(3)], ["button", frame(9, { hidden: true })], ["header", frame(5)]];
+  const { said } = await opened({ regions: FOLD }, {}, null, { controls });
+  assert.deepEqual(said[0].controls, [[1, 0, 44, 44], [456, 0, 44, 44], [3, 0, 44, 44]]);
+  assert.equal("controls" in (await opened({}, {}, null, { controls })).said[0], false);
+  const again = await opened({ regions: FOLD, again: true }, {}, null, { controls });
+  await again.app.setViewport(500, 400);
+  assert.equal("controls" in again.said[0], false, "its window has no fold there");
+});
+
+test("harness: a toolchain without folds shows nothing at such a size, and the test goes on", { skip }, async () => {
+  const none = { setReservedRegions: undefined };
+  const folded = await opened({ regions: FOLD }, {}, null, none);
+  assert.equal(await folded.app.press("id:a"), "press");
+  assert.deepEqual(folded.said, []);
+  assert.deepEqual(steps((await opened({}, {}, null, none)).said), ["open"], "the other sizes are measured");
+});
+
+test("harness: something that can be pressed from now on is seen, though the picture is the same", { skip }, async () => {
+  const controls = [];
+  const parts = [{ type: "view", frame: { x: 456, y: 0, width: 44, height: 44 } }];
+  const { app, said } = await opened({ regions: FOLD }, {}, parts, { controls });
+  await app.press("id:a");
+  controls.push(["button", { x: 456, y: 0, width: 44, height: 44, hidden: false }]);
+  await app.press("id:b");
+  assert.deepEqual(said.map(({ step, controls: seen }) => [step, seen.length]), [["open", 0], ["press id:a", 1]], "before the next step, as it may have come by itself");
+});
+
+test("harness: a run for the sizes a test gives has the test's fold, also where it goes on from a size with one, and any toolchain can do it", { skip }, async () => {
+  const own = [{ ...FOLD[0], kind: "occlusion" }];
+  const given = async (options, change) => (await opened({ regions: FOLD, again: true }, options, null, change)).calls[0][2];
+  assert.deepEqual((await given({ reservedRegions: own })).reservedRegions, own);
+  assert.equal("reservedRegions" in (await given({})), false);
+  const old = await opened({ regions: FOLD, again: true }, {}, null, { setReservedRegions: undefined });
+  await old.app.setViewport(500, 400);
+  assert.deepEqual(steps(old.said), ["setViewport at 500,400"]);
 });

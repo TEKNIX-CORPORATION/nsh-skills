@@ -153,13 +153,38 @@ test("an app is found from a directory inside it, through a link, and not beyond
   place("work/app/src/screens/a.tsx", "");
   symlinkSync(path.join(box, "work", "app"), path.join(box, "link"));
   const root = path.join(box, "work", "app");
-  assert.deepEqual(await apps.inspect(path.join(root, "src", "screens")), { kind: "app", root, range: ">=0.11", rangeInvalid: false, dependencies: [], native: false, id: null, name: "app", design: { platforms: [], window: null } });
+  assert.deepEqual(await apps.inspect(path.join(root, "src", "screens")), { kind: "app", root, range: ">=0.11", rangeInvalid: false, dependencies: [], native: false, id: null, name: "app", design: { platforms: [], kinds: [], window: null } });
   assert.equal((await apps.inspect(path.join(box, "link"))).root, root);
   place("nsh.json", "{}");
   mkdirSync(path.join(box, "elsewhere"));
   for (const target of [box, path.join(box, "elsewhere"), path.join(box, "missing"), "/"]) {
     assert.equal((await apps.inspect(target)).kind, "none", target);
   }
+});
+
+test("an app for a watch is known by what Wear OS wants to be told, wherever and however that is written", async () => {
+  const apps = createLocalApp();
+  const name = "com.google.android.wearable.standalone";
+  const of = async (android) => {
+    place("watch/nsh.json", JSON.stringify({ android }));
+    const root = path.join(box, "watch");
+    const [seen, project] = [await apps.inspect(root), await apps.project(root)];
+    assert.deepEqual(seen.design.kinds, project.design.kinds, "start and fit are told the same");
+    return seen.design.kinds.join();
+  };
+  const page = readFileSync(new URL("../../skills/nsh-app/references/platforms/watch.md", import.meta.url), "utf8");
+  assert.equal(await of(JSON.parse(`{${/```json\n(.*)\n```/.exec(page)[1]}}`).android), "watch", "what the page tells people to write");
+  const tag = (attributes) => ({ application: [`<meta-data ${attributes}/>`] });
+  assert.equal(await of(tag(`android:name="${name}" android:value="true"`)), "watch");
+  assert.equal(await of(tag(`android:value='false'\n  android:name = '${name}' `)), "watch", "one that needs a phone is a watch app too");
+  assert.equal(await of({ application: ["<activity />", `<meta-data android:name="${name}" android:value="true"/>`] }), "watch");
+  assert.equal(await of({ application: `<meta-data android:name="${name}" android:value="true"/>` }), "watch");
+  for (const other of [{}, null, "wear", { application: null }, { application: [null, 3, {}, []] }, { application: { a: name } }, tag(`android:name="${name}.not" android:value="true"`), tag(`android:value="${name}"`), { application: [`<!-- <meta-data android:name="${name}" android:value="true"/> -->`] }, { application: ["<!--", `<meta-data android:name="${name}"/>`, "-->"] }, { application: [`<service android:name=".Sync"><meta-data android:name="${name}" android:value="true"/></service>`] }, { application: ["<service>", `<meta-data android:name="${name}"/>`, "</service>"] }, { application: [`<meta-data android:name="${name}"`] }]) assert.equal(await of(other), "", JSON.stringify(other));
+  assert.equal(await of({ application: ["<!-- a > b -->", '<service android:label="a > b"><intent-filter/></service>', "</odd>", `<meta-data android:value="/>" android:name="${name}"></meta-data>`] }), "watch", "beside all kinds of others");
+  const start = performance.now();
+  for (const long of ["<!--", '<a "', "<a ", "<a>", "</a>"]) await of({ application: [long.repeat(100_000)] });
+  await of({ application: ["<meta-data ".repeat(100_000), `<meta-data ${"android:name ".repeat(100_000)}`, `<meta-data android:name${" ".repeat(200_000)}`] });
+  assert.ok(performance.now() - start < 2000, "however long it is");
 });
 
 test("the apps below a folder: as deep as a repository keeps them, without libraries, and never all of a disk", async () => {

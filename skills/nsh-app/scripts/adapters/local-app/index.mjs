@@ -221,7 +221,35 @@ const USUAL = new Set([...NAMED_COLORS, ...NAMED_COLORS.map((name) => `${name}-f
 const entriesOf = (value) => (typeof value === "object" && value !== null && !Array.isArray(value) ? Object.entries(value) : []);
 
 /** What an app says it is made for: kinds of devices, and a window with its sizes. */
-const madeFor = (manifest) => ({ platforms: PLATFORMS.filter((name) => Object(manifest[name]) === manifest[name]), window: Object(manifest.window) === manifest.window ? manifest.window : null });
+/** How an app for a watch says so: Wear OS asks each for it, and those that need a phone say "false" there. */
+const WATCH = /^<meta-data\s(?:.*\s)?android:name\s*=\s*(["'])com\.google\.android\.wearable\.standalone\1/s;
+function kindsOf({ android }) {
+  const lines = [Object(android).application].flat().filter((line) => typeof line === "string");
+  return outermost(lines.join("\n")).some((tag) => WATCH.test(tag)) ? ["watch"] : [];
+}
+
+/** The tags of some markup that lie in no other one, without what is only noted there. */
+function outermost(text) {
+  const found = [];
+  let depth = 0;
+  for (let at = text.indexOf("<"); at >= 0; at = text.indexOf("<", at)) {
+    const note = text.startsWith("<!--", at);
+    let end = note ? text.indexOf("-->", at + 4) : at + 1;
+    for (let quote = null; !note && end < text.length && (quote !== null || text[end] !== ">"); end += 1) {
+      if (quote === null ? `"'`.includes(text[end]) : text[end] === quote) quote = quote === null ? text[end] : null;
+    }
+    if (end < 0 || end >= text.length) break;
+    const tag = text.slice(at, end + 1);
+    if (tag.startsWith("</")) depth = Math.max(0, depth - 1);
+    else if (!note && !/^<[?!]/.test(tag)) {
+      if (depth === 0) found.push(tag);
+      if (!tag.endsWith("/>")) depth += 1;
+    }
+    at = end;
+  }
+  return found;
+}
+const madeFor = (manifest) => ({ platforms: PLATFORMS.filter((name) => Object(manifest[name]) === manifest[name]), kinds: kindsOf(manifest), window: Object(manifest.window) === manifest.window ? manifest.window : null });
 
 /** What an app's theme says for each appearance, and on which line of which file. */
 function themeOf(root, manifest) {

@@ -29,6 +29,8 @@ const MOST_READ = 3_000;
 /** A small phone, for an app that does not say what it is made for. */
 const NARROWEST = 360;
 const MARGINS = 32;
+/** So much of what is pressed has to lie free on one side of a fold: less is no place for a finger. */
+const FINGER = 44;
 /** Nothing is wrong with the app where one of these is why it was not measured. */
 export const NOT_MEASURED = ["no_tests", "no_screens", "no_platform", "unsupported"];
 
@@ -39,10 +41,13 @@ const points = (value) => (typeof value === "number" && Number.isFinite(value) &
 /**
  * What an app is made for, by what its manifest says, or else its tests, or
  * else by its having a window. Of several systems with the same sizes the
- * first is measured at all of them, and those `beside` it at a few.
+ * first is measured at all of them, and those `beside` it at a few. An app for
+ * a special kind of device is none for the usual ones of the same system.
  */
-export function familiesOf({ platforms, window }, texts, families) {
-  const said = (names) => Object.entries(families).flatMap(([family, { names: own }]) => own.filter((name) => names.includes(name)).map((as, at) => ({ family, as, beside: at > 0 })));
+export function familiesOf({ platforms, kinds = [], window }, texts, families) {
+  const known = Object.entries(families).filter(([, { kind }]) => kind === undefined || kinds.includes(kind));
+  const special = new Set(known.filter(([, { kind }]) => kind !== undefined).flatMap(([, { names }]) => names));
+  const said = (names) => known.flatMap(([family, { names: own, kind }]) => own.filter((name) => names.includes(name) && (kind !== undefined || !special.has(name))).map((as, at) => ({ family, as, beside: at > 0 })));
   const tested = texts.flatMap((text) => [...text.matchAll(/\bplatform\s*:\s*["'`](\w+)["'`]/g)].map((match) => match[1]));
   const found = [said(platforms), said(tested)].find((list) => list.length > 0);
   if (found) return found;
@@ -53,16 +58,16 @@ const leastOf = ({ window }) => ({ width: points(window?.minSize?.width), height
 
 /** The sizes to measure at, each once, none smaller than the window can be made. */
 export function sizesFor({ family, as, beside = false }, design, families) {
-  const { sizes, window: windowed = false } = families[family];
+  const { sizes, window: windowed = false, kind } = families[family];
   const opens = windowed ? { width: points(design.window?.defaultSize?.width), height: points(design.window?.defaultSize?.height) } : {};
   const least = windowed ? leastOf(design) : {};
   const found = sizes.slice(0, beside ? SIZES_BESIDE : sizes.length).map((item) => {
     const given = { default: opens, smallest: least }[item.size] ?? {};
     // The more a system is zoomed, the fewer points the same window has.
     const atLeast = (side) => Math.max(Math.round((given[side] ?? item[side]) / (item.zoom ?? 1)), least[side] ?? 0);
-    return { width: atLeast("width"), height: atLeast("height"), text: item.text, safe: item.safe ?? null, why: item.why };
+    return { width: atLeast("width"), height: atLeast("height"), text: item.text, safe: item.safe ?? null, regions: item.regions ?? null, why: item.why };
   });
-  const named = found.map((item) => ({ ...item, name: nameOf({ ...item, beside, as }), family, as, beside }));
+  const named = found.map((item) => ({ ...item, name: nameOf({ ...item, beside, as }), family, as, device: kind ?? as, beside }));
   return named.filter((item, at) => named.findIndex((other) => other.name === item.name) === at).map((item, at) => ({ ...item, usual: at === 0 }));
 }
 
@@ -70,6 +75,12 @@ export function sizesFor({ family, as, beside = false }, design, families) {
 export function roomOf(design, families) {
   const widths = familiesOf(design, [], families).flatMap((family) => sizesFor(family, design, families)).map(({ width }) => width);
   return (widths.length > 0 ? Math.min(...widths) : NARROWEST) - MARGINS;
+}
+
+/** Two systems may have a size in common. Then its name says which of them it is. */
+function apart(perFamily) {
+  const all = perFamily.flat();
+  return perFamily.map((sizes) => sizes.map((size) => (all.some((other) => other !== size && other.name === size.name) ? { ...size, name: `${size.name} on ${size.as}` } : size)));
 }
 
 /** As many of the sizes as there is time for, taken from every family in turn, and every system at its usual one. */
@@ -202,14 +213,59 @@ export function leaving({ tree, texts, window }) {
   return { found, inView };
 }
 
-function sentence({ item: { text, words, path, of, side, by, gone }, sizes, screen, level }) {
+/**
+ * What is there to be pressed or typed into and lies on a fold, with too
+ * little of it on either side. What is longer than that is pressed beside the
+ * fold, and what moves sideways is moved away from it.
+ */
+function onFold({ tree, texts, controls, size }) {
+  const folds = (size.regions ?? []).filter(({ kind }) => kind === "division").map(({ bounds: { origin, size: { width, height } } }) => ({ ...origin, width, height }));
+  if (folds.length === 0 || !controls) return [];
+  const pressed = new Set(controls.map((frame) => frame.join(" ")));
+  const window = { x: 0, y: 0, width: size.width, height: size.height };
+  const free = (node, fold) => (fold.height > fold.width ? Math.max(fold.x - node.x, node.x + node.width - fold.x - fold.width) : Math.max(fold.y - node.y, node.y + node.height - fold.y - fold.height));
+  const covers = (node, fold) => Math.min(node.x + node.width, fold.x + fold.width) - Math.max(node.x, fold.x) > SPARE && Math.min(node.y + node.height, fold.y + fold.height) - Math.max(node.y, fold.y) > SPARE;
+  const all = tree.flatMap(function inside(node) {
+    return node.type === "text" && !node.hidden ? [node] : node.children.flatMap(inside);
+  });
+  const saying = new Map(all.length === texts.length ? all.map((node, index) => [node, texts[index].replace(/\s+/g, " ").trim()]) : []);
+  const within = (node) => (saying.has(node) ? [saying.get(node)] : node.children.flatMap(within)).filter(Boolean).slice(0, MOST_NAMED);
+  const frameOf = (node) => [node.x, node.y, node.width, node.height].join(" ");
+  /** Around a control there may be something of just its size: of all these the innermost with a name is the one meant. */
+  const wraps = (node) => node.children.some((child) => !child.hidden && child.type !== "text" && frameOf(child) === frameOf(node) && (child.id !== null || wraps(child)));
+  const past = (node, start, length) => node.children.some((child) => !child.hidden && (child[start] < node[start] - SPARE || child[start] + child[length] > node[start] + node[length] + SPARE));
+  const found = [];
+  const walk = (node, ids, kinds, listed) => {
+    if (node.hidden) return;
+    const path = node.id === null ? ids : [...ids, nameIn(node.id, listed)];
+    const below = node.id === null ? [...kinds, node.type] : [node.type];
+    const control = node.type === "input" || pressed.has(frameOf(node));
+    if (control && !wraps(node) && !apartFrom(node, window) && folds.some((fold) => covers(node, fold) && free(node, fold) < FINGER)) {
+      found.push({ place: [...path, ...(path.length > 0 ? below.slice(1) : below), `(${node.type})`].join("/"), path, words: within(node) });
+      return;
+    }
+    const moves = MOVES.has(node.type);
+    // Which way it moves nobody says. What is too long as well moves up and down, and something in it is just too wide.
+    if (moves && past(node, "x", "width") && !past(node, "y", "height")) return;
+    for (const child of node.children) walk(child, path, node.id === null ? below : [], listed || moves);
+  };
+  for (const node of tree) walk(node, [], [], false);
+  return found;
+}
+
+/** What a person would know a part by: its words, and the names around it. */
+const partOf = ({ text = false, words, path }) => {
   const named = words.map((word) => `"${shorter(word)}"`).join(", ");
   const what = text ? `the text ${named}`.trim() : named ? `the part with ${named}` : "something";
-  const where = path.length > 0 ? ` in ${path.slice(-2).join(" > ")}` : "";
+  return `${what}${path.length > 0 ? ` in ${path.slice(-2).join(" > ")}` : ""}`;
+};
+
+function sentence({ item, sizes, screen, level }) {
+  const { of, side, by, gone } = item;
   const how = gone && of === "window" ? "is outside the window" : of === "window" ? `leaves the window by ${Math.round(by)} pt (${side})` : `is ${Math.round(by)} pt too ${["left", "right"].includes(side) ? "wide" : "high"} for its box`;
   const [first, ...others] = sizes.map((size) => (size.usual ? `${size.name} (the usual size)` : size.name));
   const more = others.length === 0 ? "" : `, and at ${others.length === 1 ? others[0] : `${others.length} more sizes`}`;
-  return `${what}${where} ${how} at ${first}${more}${level === "gone" ? ", and was in view there before" : ""}. Seen in ${screen.file} after ${screen.step}`;
+  return `${partOf(item)} ${how} at ${first}${more}${level === "gone" ? ", and was in view there before" : ""}. Seen in ${screen.file} after ${screen.step}`;
 }
 
 /**
@@ -220,13 +276,18 @@ function sentence({ item: { text, words, path, of, side, by, gone }, sizes, scre
  */
 export function judged(screens, before = []) {
   const places = new Map();
+  const folded = new Map();
   const view = new Set();
   for (const screen of screens) {
     const { size } = screen;
     const told = leaving({ ...screen, window: { x: 0, y: 0, width: size.width, height: size.height } });
-    if (size.usual) for (const place of told.inView) view.add(`${size.as} ${place}`);
+    if (size.usual) for (const place of told.inView) view.add(`${size.device} ${place}`);
+    for (const item of onFold(screen)) {
+      const key = `${size.device} ${item.place}`;
+      if (!folded.has(key)) folded.set(key, { rule: "on_fold", severity: "error", file: null, line: null, text: `${partOf(item)} lies on the fold at ${size.name}, with less than ${FINGER} pt of it beside the fold. Seen in ${screen.file} after ${screen.step}`, key: `${key} fold` });
+    }
     for (const item of told.found) {
-      const key = `${size.as} ${item.place}`;
+      const key = `${size.device} ${item.place}`;
       const kept = places.get(key) ?? places.set(key, { window: new Map(), box: new Map() }).get(key);
       if (!(kept[item.of].get(size.name)?.item.by >= item.by)) kept[item.of].set(size.name, { item, screen });
     }
@@ -251,7 +312,7 @@ export function judged(screens, before = []) {
     const rule = found.level !== "gone" && found.item.text ? "text_cut" : found.item.of === "window" ? "out_of_window" : "out_of_box";
     return [{ rule, severity: "error", file: null, line: null, text: sentence(found), key: `${key} ${found.level}`, size: found.screen.size, same: sameness(rule, found) }];
   });
-  return { findings: together(findings), view: [...view] };
+  return { findings: [...together(findings), ...folded.values()], view: [...view] };
 }
 
 const placeOf = ({ width, height, text }) => nameOf({ width, height, text });
@@ -287,8 +348,9 @@ function sizeAt(size, at, { sizes, design, families }) {
   const [width, height] = at.map(points);
   const least = windowed ? leastOf(design) : {};
   if (!width || !height || width < (least.width ?? 0) || height < (least.height ?? 0)) return null;
-  const own = { ...size, width, height, usual: false };
-  return sizes.find(({ as, name }) => as === size.as && name === nameOf(own)) ?? { ...own, name: nameOf(own) };
+  const own = { ...size, width, height, regions: null, usual: false };
+  // One with a fold is another screen: a test that only gives the size has none.
+  return sizes.find((other) => other.as === size.as && !other.regions && other.width === width && other.height === height && other.text === size.text) ?? { ...own, name: nameOf(own) };
 }
 
 /** Which names a test may give for its system to be run at these sizes: one that is measured for itself is not run for another too. */
@@ -325,7 +387,7 @@ export async function fitStep(deps, { path, root, job, untouched = false, before
   if (read.copies.length === 0) return without("no_screens");
   const families = familiesOf(design, read.texts, sizing.families);
   if (families.length === 0) return without("no_platform");
-  const { sizes, left } = chosen(families.map((family) => sizesFor(family, design, sizing.families)), read.copies.length);
+  const { sizes, left } = chosen(apart(families.map((family) => sizesFor(family, design, sizing.families))), read.copies.length);
   const asked = sizes.map((size) => ({ ...size, names: namesFor(size, sizes, sizing.families) }));
   const seenAt = await fit.measure({ toolchain: path, root, job, tests: read.copies, sizes: asked, untouched, onChild });
   const screens = seenAt.screens.flatMap(({ size: index, test, at = null, ...screen }) => {
@@ -334,9 +396,11 @@ export async function fitStep(deps, { path, root, job, untouched = false, before
   });
   // A test written for one size may well end early at another. That it cannot be run at all, even at the usual size, is told.
   const closed = seenAt.files.filter(({ size, failed, again }) => failed && !again && sizes[size].usual).map(({ test }) => read.copies[test].name);
+  const shown = new Set(screens.map((screen) => screen.size));
   const seen = {
-    sizes: sizes.filter((size) => screens.some((screen) => screen.size === size)).map(({ name }) => name),
-    left: left.map(({ name }) => name),
+    sizes: sizes.filter((size) => shown.has(size)).map(({ name }) => name),
+    // Nothing could be opened at some of them, such as a fold with a toolchain that knows of none.
+    left: [...left, ...sizes.filter((size) => !shown.has(size))].map(({ name }) => name),
     screens: screens.length,
     tests: seenAt.files.reduce((sum, { tests: count }) => sum + count, 0),
     stopped: seenAt.files.reduce((sum, { stopped }) => sum + stopped, 0),

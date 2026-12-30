@@ -14,6 +14,7 @@ Only what is different there; the rest is in `references/design.md`. In the guid
 | `defaultSize` | 125 % | the same setting at 125 % |
 | 1092x566 | 100 % | a 1366 by 768 laptop zoomed to 125 %, less the bars |
 | 640x672 | 100 % | half of a Full HD screen zoomed to 150 % |
+| 1080x1920 | 100 % | a screen that stands upright: a kiosk, a panel on a wall |
 
 `defaultSize` and `minSize` are those of `window` in `nsh.json`, and no size is smaller than `minSize`. Without them it is 1280x800 and 480x360: set both, so that what is measured is your window.
 

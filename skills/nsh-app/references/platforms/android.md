@@ -9,12 +9,22 @@ Only what is different there; the rest is in `references/design.md`. In the guid
 | 412x915 | 100 % | a common phone |
 | 360x640 | 100 % | a small phone with three buttons below |
 | 412x915 | 200 % | the largest text the system offers |
+| 360x374 | 100 % | about the outside of a phone that flips |
 | 320x569 | 100 % | that small phone with the largest display size; Android allows none narrower |
+| 673x841 | 100 % | the inside of a phone that folds like a book |
 | 360x640 | 130 % | a small phone with large text |
 | 915x412 | 100 % | a phone on its side |
+| 1080x1920 | 100 % | a screen that stands upright: a kiosk, a refrigerator |
 | 800x1280 | 100 % | a tablet |
 
 Screens come in every width between these, and one that folds changes it while the app runs. Decide by `windowSize()` or `md:`, never by the name of a device.
+
+## One that folds, one that flips
+
+- Opened like a book it is about 673x841, nearly a square: wide enough for a list with what is chosen in it below or in a sheet, too narrow for a table. Each model is a little different.
+- The outside of one that flips is about 360x374. One thing at a time, and it scrolls: a title and a bar that both stay leave no room between them.
+- **NSH does not tell where the fold is on Android:** `reservedRegions()` is empty there, so neither the app nor `fit` can know. Where an app is meant for such phones, look at it half open on an emulator of one that folds, and leave the middle of a wide screen free of buttons. Say that nobody has looked when nobody has.
+- Opening and closing changes the size while the app runs. Nothing typed, chosen or scrolled to is lost.
 
 ## The system's back
 

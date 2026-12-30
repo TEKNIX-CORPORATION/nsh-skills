@@ -8,9 +8,9 @@ const { families } = JSON.parse(readFileSync(new URL("../../skills/nsh-app/data/
 const node = (type, [x, y, width, height], { id = null, hidden = false, clipped = false } = {}, ...children) => ({ type, id, x, y, width, height, hidden, clipped, children });
 const view = (...rest) => node("view", ...rest);
 const text = (...rest) => node("text", ...rest);
-const USUAL = { name: "1000x800", width: 1000, height: 800, text: 1, family: "desktop", as: "macos", usual: true };
-const SMALL = { name: "400x300", width: 400, height: 300, text: 1, family: "desktop", as: "macos", usual: false };
-const LARGE_TEXT = { name: "1000x800, text 150 %", width: 1000, height: 800, text: 1.5, family: "desktop", as: "macos", usual: false };
+const USUAL = { name: "1000x800", width: 1000, height: 800, text: 1, family: "desktop", as: "macos", device: "macos", usual: true };
+const SMALL = { name: "400x300", width: 400, height: 300, text: 1, family: "desktop", as: "macos", device: "macos", usual: false };
+const LARGE_TEXT = { name: "1000x800, text 150 %", width: 1000, height: 800, text: 1.5, family: "desktop", as: "macos", device: "macos", usual: false };
 const screen = (size, tree, texts = []) => ({ size, tree: [node("modal", [0, 0, size.width, size.height], {}, ...tree)], texts, step: "press id:next", file: "a.test.tsx" });
 const misfits = (screens, before) => judged(screens, before).findings;
 const told = (...screens) => misfits(screens).map(({ rule, text: said }) => `${rule}: ${said}`);
@@ -166,7 +166,7 @@ test("what was in view when the work began and now lies wholly outside at every 
 });
 
 test("each system is held against itself, and a mistake that several have is told in the same words", () => {
-  const on = (size, name) => ({ ...size, as: name, name: name === "macos" ? size.name : `${size.name} on ${name}`, beside: name !== "macos" });
+  const on = (size, name) => ({ ...size, as: name, device: name, name: name === "macos" ? size.name : `${size.name} on ${name}`, beside: name !== "macos" });
   const bar = (width) => [view([0, 0, width, 40], { id: "bar" }, text([0, 0, 40, 14]))];
   const both = (size, tree, other) => [screen(size, tree), screen(on(size, "windows"), other)];
   const mine = misfits([...both(USUAL, bar(500), bar(500)), ...both(SMALL, bar(300), bar(560))]);
@@ -195,11 +195,92 @@ test("what an app is made for: its manifest says, or its tests, or its having a 
   assert.deepEqual(of(["windows", "macos"]), ["desktop as macos", "desktop as windows"], "each system, as each may have parts of its own");
 });
 
+test("an app for a watch is measured at the sizes of one instead of a phone's, and at those of the other systems it is made for", () => {
+  const of = (platforms, kinds, texts = []) => familiesOf({ platforms, kinds, window: null }, texts, families).map(({ family, as }) => `${family} as ${as}`);
+  assert.deepEqual(of(["android"], ["watch"]), ["watch as android"]);
+  assert.deepEqual(of(["ios", "android", "web"], ["watch"]), ["ios as ios", "web as web", "watch as android"]);
+  assert.deepEqual(of([], [], ['platform: "android"']), ["android as android"], "a test alone tells no watch from a phone");
+  assert.deepEqual(of(["android"], ["fridge"]), ["android as android"], "a kind that nobody knows");
+  const sizes = sizesFor({ family: "watch", as: "android" }, { window: null }, families);
+  assert.deepEqual(sizes.map(({ name }) => name), ["227x227", "192x192", "192x192, text 124 %"]);
+  assert.equal(roomOf({ platforms: ["android"], kinds: ["watch"], window: null }, families), 192 - 32);
+});
+
+test("every kind of screen is among the sizes: folded, flipped, upright on a wall", () => {
+  const names = (family) => sizesFor({ family, as: family }, { window: null }, families).map(({ name }) => name);
+  for (const [family, wanted] of Object.entries({ ios: ["951x669", "466x678"], android: ["360x374", "673x841", "1080x1920"], web: ["1080x1920"], desktop: ["1080x1920"] })) {
+    for (const name of wanted) assert.ok(names(family).includes(name), `${name} on ${family}`);
+  }
+  const withFold = Object.values(families).flatMap(({ sizes }) => sizes).filter(({ regions }) => regions);
+  assert.deepEqual(withFold.map(({ width, height }) => `${width}x${height}`), ["951x669"], "Android does not say where its fold is");
+  for (const { width, height, regions } of withFold) {
+    for (const { bounds: { origin, size } } of regions) assert.ok(origin.x >= 0 && origin.y >= 0 && origin.x + size.width <= width && origin.y + size.height <= height);
+  }
+});
+
+/** A phone that folds, with its fold from 460 to 491. */
+const HALF_OPEN = { ...USUAL, name: "951x669", width: 951, height: 669, as: "ios", device: "ios", usual: false, regions: [{ kind: "division", bounds: { origin: { x: 460, y: 0 }, size: { width: 31, height: 669 } } }] };
+const pressedAt = (frame, { id = "save", more = {}, around = (part) => part, controls = [frame], size = HALF_OPEN } = {}) =>
+  misfits([{ ...screen(size, [around(view(frame, { id, ...more }, text([frame[0] + 2, frame[1] + 2, 8, 14])))], ["Save"]), controls }]);
+
+test("what is pressed and lies on a fold is told, with where", () => {
+  const [found, ...others] = pressedAt([456, 10, 48, 44]);
+  assert.deepEqual([others.length, found.rule, found.severity, found.key], [0, "on_fold", "error", "ios save/(view) fold"]);
+  assert.equal(found.text, 'the part with "Save" in save lies on the fold at 951x669, with less than 44 pt of it beside the fold. Seen in a.test.tsx after press id:next');
+  assert.equal(pressedAt([417, 10, 60, 44]).length, 1, "43 points are too few");
+  assert.equal(pressedAt([416, 10, 60, 44]).length, 0, "44 are enough");
+  assert.equal(pressedAt([0, 10, 951, 44]).length, 0, "a row across both halves is pressed on either");
+  assert.equal(pressedAt([412, 10, 50, 44]).length, 0, "two points nobody misses");
+  assert.equal(pressedAt([491, 10, 44, 44]).length, 0, "beside it");
+});
+
+test("what is on a fold and not to be pressed there, or can be moved away from it, is not told", () => {
+  const at = [456, 10, 48, 44];
+  assert.equal(pressedAt(at, { controls: [] }).length, 0, "a picture or a word");
+  assert.equal(pressedAt(at, { controls: null }).length, 0, "at a size that a test has given the window itself");
+  assert.equal(pressedAt(at, { more: { hidden: true } }).length, 0);
+  assert.equal(pressedAt([456, 700, 48, 44], { around: (part) => node("scroll", [0, 0, 951, 669], {}, part) }).length, 0, "further down a list");
+  assert.equal(pressedAt(at, { around: (part) => node("scroll", [0, 0, 951, 60], { id: "chips" }, view([0, 0, 1800, 60], {}, part)) }).length, 0, "in what moves sideways");
+  assert.equal(pressedAt(at, { around: (part) => node("scroll", [0, 0, 951, 669], { id: "list" }, view([0, 0, 951, 2000], {}, part)) }).length, 1, "a list moves up and down, and stays on the fold");
+  assert.equal(pressedAt(at, { around: (part) => node("scroll", [0, 0, 951, 669], { id: "list" }, view([0, 0, 1100, 2000], {}, part)) }).length, 1, "also one in which something is too wide");
+  assert.equal(pressedAt(at, { size: { ...HALF_OPEN, regions: [{ ...HALF_OPEN.regions[0], kind: "occlusion" }] } }).length, 0, "a camera is no fold");
+  assert.equal(pressedAt(at, { size: { ...HALF_OPEN, regions: null } }).length, 0);
+});
+
+test("a field on a fold is told without being named as a control, a fold across the middle is one too, and rows of a list are told once", () => {
+  const field = { ...screen(HALF_OPEN, [node("input", [440, 10, 60, 40], { id: "code" })]), controls: [] };
+  assert.deepEqual(misfits([field]).map(({ key }) => key), ["ios code/(input) fold"]);
+  const flat = { ...HALF_OPEN, name: "669x951", width: 669, height: 951, regions: [{ kind: "division", bounds: { origin: { x: 0, y: 460 }, size: { width: 669, height: 31 } } }] };
+  assert.deepEqual([pressedAt([10, 456, 48, 44], { size: flat }).length, pressedAt([10, 300, 48, 300], { size: flat }).length], [1, 0]);
+  const frames = [[456, 10, 44, 44], [456, 60, 44, 44]];
+  const rows = node("list", [0, 0, 951, 669], { id: "log" }, ...frames.map((frame, at) => view(frame, { id: `delete-${at}` })));
+  assert.deepEqual(misfits([{ ...screen(HALF_OPEN, [rows]), controls: frames }]).map(({ key }) => key), ["ios log/delete-#/(view) fold"]);
+});
+
+test("of a control and what is around it at just its size, the control is named", () => {
+  const frame = [456, 10, 48, 44];
+  const keys = (tree) => misfits([{ ...screen(HALF_OPEN, [tree]), controls: [frame] }]).map(({ key }) => key);
+  const button = (id, ...inside) => view(frame, { id }, ...inside);
+  assert.deepEqual(keys(view(frame, { id: "slot" }, button("save"))), ["ios slot/save/(view) fold"]);
+  assert.notDeepEqual(keys(view(frame, { id: "slot" }, button("save"))), keys(view(frame, { id: "slot" }, button("send"))));
+  assert.deepEqual(keys(view(frame, { id: "slot" }, view(frame, {}, button("save")))), ["ios slot/view/save/(view) fold"].map((key) => key.replace("slot/view/save", "slot/save")));
+  assert.deepEqual(keys(button("save", view(frame), text(frame, { id: "label" }))), ["ios save/(view) fold"], "what is in it is not the control");
+  assert.deepEqual(keys(button("save", view(frame, { id: "old", hidden: true }))), ["ios save/(view) fold"]);
+});
+
+test("a mistake at the size of a watch is another one than the same at a phone's", () => {
+  const save = (width) => [view([0, 0, 50, 20], { id: "save" }, text([0, 0, width, 14]))];
+  const at = (device) => misfits([screen({ ...USUAL, as: "android", device }, save(40)), screen({ ...SMALL, as: "android", device }, save(80))])[0].key;
+  assert.deepEqual([at("android"), at("watch")], ["android save/(text) other", "watch save/(text) other"]);
+  const [size] = sizesFor({ family: "watch", as: "android" }, { window: null }, families);
+  assert.deepEqual([size.device, size.as], ["watch", "android"]);
+});
+
 test("sizes follow the app's own window, are never smaller than it can be, and are each measured once", () => {
   const desktop = (window) => sizesFor({ family: "desktop", as: "macos" }, { window }, families);
-  assert.deepEqual(desktop({ defaultSize: { width: 1180, height: 780 }, minSize: { width: 360, height: 560 } }).map(({ name }) => name), ["1180x780", "360x560", "1180x780, text 150 %", "787x560", "360x560, text 150 %", "1180x780, text 125 %", "1092x566", "640x672"]);
+  assert.deepEqual(desktop({ defaultSize: { width: 1180, height: 780 }, minSize: { width: 360, height: 560 } }).map(({ name }) => name), ["1180x780", "360x560", "1180x780, text 150 %", "787x560", "360x560, text 150 %", "1180x780, text 125 %", "1092x566", "640x672", "1080x1920"]);
   const fixed = desktop({ defaultSize: { width: 900, height: 700 }, minSize: { width: 900, height: 700 } });
-  assert.deepEqual([fixed.map(({ name }) => name), fixed.filter(({ usual }) => usual).length], [["900x700", "900x700, text 150 %", "900x700, text 125 %", "1092x700"], 1]);
+  assert.deepEqual([fixed.map(({ name }) => name), fixed.filter(({ usual }) => usual).length], [["900x700", "900x700, text 150 %", "900x700, text 125 %", "1092x700", "1080x1920"], 1]);
   for (const odd of [null, {}, { defaultSize: "large", minSize: { width: -5, height: Number.NaN } }]) assert.equal(desktop(odd)[0].name, "1280x800");
   for (const family of ["ios", "android", "web"]) {
     const sizes = sizesFor({ family, as: family }, { window: { minSize: { width: 900, height: 900 } } }, families);
@@ -227,7 +308,7 @@ test("an app with many tests is measured at the most telling sizes, of every kin
 test("a second system with the same sizes is measured at the usual one, the smallest one and with large text, however many tests there are", () => {
   const perSystem = familiesOf({ platforms: ["macos", "windows"], window: null }, [], families).map((family) => sizesFor(family, { window: null }, families));
   assert.deepEqual(perSystem[1].map(({ name, as, usual }) => [name, as, usual]), [["1280x800 on windows", "windows", true], ["480x360 on windows", "windows", false], ["1280x800, text 150 % on windows", "windows", false]]);
-  assert.deepEqual([perSystem[0].length, chosen(perSystem, 1).left], [8, []]);
+  assert.deepEqual([perSystem[0].length, chosen(perSystem, 1).left], [families.desktop.sizes.length, []]);
   // Large text is a setting there and not on a Mac: it comes before what is measured on the first one only for being a little narrower.
   assert.ok(chosen(perSystem, 30).sizes.some(({ name }) => name === "1280x800, text 150 % on windows"));
   assert.deepEqual(chosen(perSystem, 4000).sizes.map(({ name }) => name), ["1280x800", "480x360", "1280x800, text 150 %", "1280x800 on windows"]);
@@ -330,6 +411,37 @@ test("the request names each size once, the devices its tests may be written for
   assert.deepEqual(sizes.map(({ name, names, as }) => [name, names, as]), [["1000x800", ["desk"], "desk"], ["390x800", ["phone"], "phone"], ["500x300", ["desk"], "desk"], ["320x600, text 200 %", ["phone"], "phone"], ["1000x800, text 150 %", ["desk"], "desk"]]);
   assert.equal(sizes.filter(({ usual }) => usual).length, 2);
   assert.deepEqual([ran, seen.tests, seen.stopped, seen.not_run, seen.for_others, seen.left], [true, 8, 3, ["App.test.tsx"], 2, []]);
+});
+
+test("a size at which nothing could be opened is said to be left out, and what goes along with a size reaches whoever measures", async () => {
+  const world = app();
+  const regions = HALF_OPEN.regions;
+  world.checks.ports.sizing.families.desk.sizes[1].regions = regions;
+  const drawn = world.checks.screens;
+  world.checks.screens = (size) => (size.width === 400 ? [] : drawn(size));
+  const { ran, code, seen } = await step(world);
+  assert.deepEqual([ran, code, seen.sizes, seen.left], [true, null, ["1000x800", "1000x800, text 150 %"], ["400x300"]]);
+  assert.deepEqual(world.checks.fits[0].sizes.map((size) => size.regions), [null, regions, null]);
+});
+
+test("a size without its fold is not taken for the one that has it", async () => {
+  const world = app();
+  world.checks.ports.sizing.families.desk.sizes[1].regions = HALF_OPEN.regions;
+  const drawn = world.checks.screens;
+  world.checks.screens = (size) => (size.width === 400 ? [] : drawn(size).flatMap((one) => [one, ...(size.usual ? [{ ...one, at: [400, 300] }] : [])]));
+  const { seen } = await step(world);
+  assert.deepEqual([seen.sizes, seen.left], [["1000x800", "1000x800, text 150 %"], ["400x300"]], "a test has given the window its size and no fold");
+});
+
+test("where two systems have a size in common, its name says which it is", async () => {
+  const world = app({ design: { platforms: ["phone", "desk"], window: null } });
+  world.checks.ports.sizing.families.phone.sizes[0] = { ...world.checks.ports.sizing.families.phone.sizes[0], width: 400, height: 300, text: 1 };
+  const drawn = world.checks.screens;
+  world.checks.screens = (size) => (size.as === "phone" && size.width === 400 ? [] : drawn(size));
+  const { seen } = await step(world);
+  assert.ok(seen.left.includes("400x300 on phone") && seen.sizes.includes("400x300 on desk") && seen.sizes.includes("1000x800"), JSON.stringify(seen));
+  const { android, web } = families;
+  assert.ok(android.sizes.some(({ width }) => width === 1080) && web.sizes.some(({ width }) => width === 1080), "an app for both has that size twice");
 });
 
 test("where tests end early is told, what ends most of them first, with the sizes it does so at", async () => {

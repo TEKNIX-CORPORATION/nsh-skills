@@ -157,6 +157,8 @@ test("start leads to the pages of the devices an app is made for, and they are t
   assert.deepEqual(await pagesOf({ macos: {}, windows: {}, window: {} }), ["design", "desktop"]);
   for (const only of ["ios", "android", "web"]) assert.deepEqual(await pagesOf({ [only]: {} }), ["design", only]);
   assert.deepEqual(await pagesOf({ ios: {}, android: {} }), ["design", "ios", "android"]);
+  const watch = { application: ['<meta-data android:name="com.google.android.wearable.standalone" android:value="true"/>'] };
+  assert.deepEqual(await pagesOf({ ios: {}, android: watch }), ["design", "ios", "watch"]);
   assert.deepEqual(await pagesOf({}), ["design"]);
 });
 

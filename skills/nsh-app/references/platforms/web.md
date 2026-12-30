@@ -13,6 +13,7 @@ Only what is different there; the rest is in `references/design.md`. In a browse
 | 853x480 | 100 % | the page zoomed to 150 % |
 | 1024x576 | 100 % | the page zoomed to 125 %, where `lg:` has the least room |
 | 1067x600 | 100 % | the page zoomed to 120 % |
+| 1080x1920 | 100 % | a screen that stands upright: a kiosk, a refrigerator |
 
 ## Width and zoom
 

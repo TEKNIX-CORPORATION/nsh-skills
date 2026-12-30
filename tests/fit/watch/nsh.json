@@ -1,0 +1,7 @@
+{
+ "name": "watch",
+ "id": "com.example.watch",
+ "version": "1.0.0",
+ "build": 1,
+ "android": { "application": ["<meta-data android:name=\"com.google.android.wearable.standalone\" android:value=\"true\"/>"] }
+}

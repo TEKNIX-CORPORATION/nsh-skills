@@ -12,8 +12,9 @@ Read this before you design, change or judge a screen, together with the page of
 | `ios` | `references/platforms/ios.md` |
 | `android` | `references/platforms/android.md` |
 | `web` | `references/platforms/web.md` |
+| `watch` | `references/platforms/watch.md` |
 
-It comes from `nsh.json`: a `window` with nothing else means the desktops, and otherwise the keys `macos`, `windows`, `linux`, `ios`, `android` and `web` count. When the list is empty, as it is before a new app has its `nsh.json`, go by what the person asked for and by the `platform` its tests open it with, and ask once when neither says. When the work changes the app, write the key into `nsh.json` then; an empty one will do (`"ios": {}`). When you only look, leave the file as it is and say that it does not tell.
+It comes from `nsh.json`: a `window` with nothing else means the desktops, and otherwise the keys `macos`, `windows`, `linux`, `ios`, `android` and `web` count. `watch` stands there instead of `android` when the manifest says that the app is for one, which its page explains. When the list is empty, as it is before a new app has its `nsh.json`, go by what the person asked for and by the `platform` its tests open it with, and ask once when neither says. When the work changes the app, write the key into `nsh.json` then; an empty one will do (`"ios": {}`). When you only look, leave the file as it is and say that it does not tell.
 
 ## Before the code
 
@@ -73,6 +74,24 @@ A window is narrower than on your screen because somebody made it so, has a smal
 - **Decide what scrolls** when there is more than fits: the list or the text, not the whole window.
 - What goes away when it is narrow is to be found somewhere else, such as in a menu. What goes first: the guide, "Responsive windows".
 
+## Every kind of screen
+
+People open the app on what they have: a phone that folds, the small screen on the outside of one that flips, a tablet, a screen that stands upright in a shop. Nobody asks which one it is.
+
+- **Decide by the room there is, never by the device.** `windowSize()`, `md:` and `lg:` know the width; ask for the height as well (`windowSize().height`). A name, a brand or "is it a tablet" is wrong with the next model.
+- **Little height is as common as little width:** a phone on its side, the outside of one that flips, half of one that is folded. There the title gets smaller or scrolls away, one bar stays and not two, and what a dialog holds scrolls between its title and its buttons.
+- **The size changes while somebody works:** a phone is opened, closed or turned, or shares its screen with another app. What was typed, chosen, opened and scrolled to is still there afterwards. Keep it above the place where the layout splits, for each branch of a condition begins empty. Write one test for the screen where people type most: type, `app.setViewport(…)` to the other size, and the text is still there.
+- **A very large screen is no reason to stretch:** a line of text stays readable, a form stays as wide as its fields need, and a button does not grow with the window.
+- **A fold** is told by `reservedRegions()`, where the system tells it at all: nothing to press or to type into lies on it (`on_fold`).
+
+| Device | Measured at | Read |
+|---|---|---|
+| A phone that folds like a book | its outside like a phone, its inside like a small tablet; an iPhone half open | `references/platforms/ios.md`, `references/platforms/android.md` |
+| One that flips | its outside, 360x374; open it is a phone | `references/platforms/android.md` |
+| A watch | 192x192 and 227x227, once `nsh.json` says that the app is for one | `references/platforms/watch.md` |
+| A kiosk, a refrigerator, a screen on a wall | 1080x1920, on Android, the web and a computer | `references/devices.md` |
+| A television, the screen of a car, an Apple Watch | not at all | `references/devices.md` says what can be done |
+
 ## Records: a table, or items
 
 Records that all have the same fields, such as orders, users or payments, are shown in one of two forms. This holds in every app, on every platform.
@@ -102,17 +121,18 @@ The step `fit` of `verify` runs the app's own tests once more at other window an
 | `text_cut` | A text is longer or higher than the box it is in, or runs out of the window. Text that shortens itself with "…" is fine |
 | `out_of_window` | Something is outside the window, and nothing there scrolls |
 | `out_of_box` | Something sticks out of its box at this size and does not at the usual one |
+| `on_fold` | Something to press or to type into lies on the fold of a phone, with less than 44 points of it on either side. A wide button or a row across both halves is fine, and so is what scrolls sideways |
 
 Each finding names the part, by its `testID` or its words, the size, by how much, and the test it was seen in. `fixes` says what to do. There is no exception for these. Change the layout, or, where a window should never be that small, `window.minSize` in `nsh.json`; do not take away the test that shows it.
 
 - **Only what a test opens is measured.** A new screen gets a test that opens it with a list long enough and names as long as they come. Tests find things by role, label or `testID`, not by where they are, so that they get through at every size.
 - **What was in view before the work and now lies wholly outside** at the usual size is told as `out_of_window`. A drawer that waits outside is no mistake as long as a test opens it.
-- **A test that resizes the window itself** (`setViewport`) is measured at that size as well.
+- **A test that resizes the window itself** (`setViewport`) is measured at that size as well. A fold that a test sets itself (`reservedRegions`) counts only there; what the app does with it is for that test to check.
 - **An app for several desktops** is measured at every size on the first of them, and at the usual one, the smallest one and with text at 150 % on the others (`1280x800 on windows`), as each may have parts of its own.
 - **The real network is never used**, not even where a test asks for it (`network: "live"`): it is the app without a connection that is measured then.
 - **It sees frames, not pictures.** Colours, things on top of each other, what lies under a notch or behind a keyboard, and whether it looks right are for the screenshot.
 
-`verify` and `fit` say in the field `fit`, or in `seen`, what was looked at: the `sizes`; those `left` out because the app has many tests; how many `screens` and `tests`; how many tests `stopped` early at another size; the files that could not be run at all (`not_run`); and how many screens a test opens for another platform (`for_others`).
+`verify` and `fit` say in the field `fit`, or in `seen`, what was looked at: the `sizes`; those `left` out because the app has many tests or because nothing could be opened there, such as a fold with an older NSH; how many `screens` and `tests`; how many tests `stopped` early at another size; the files that could not be run at all (`not_run`); and how many screens a test opens for another platform (`for_others`).
 
 That a test stops early at another size is common and no error of the app, but **what it would have opened after that has not been measured there**, a list that opens on a press least of all. `stopped_at` names the reasons that stopped most tests, how many `tests` each stopped and at which `sizes` they were begun; a test that resizes the window itself may have been at another one by then. Mostly the test presses something that is not there at that size, such as `id:nav-log` where a tab bar has taken the place of the sidebar. For a screen you have worked on, let the test take the way that size has, `await app.press(app.count("id:tab-log") > 0 ? "id:tab-log" : "id:nav-log")`, in a helper where several tests go there. Then run `fit` again.
 

@@ -184,11 +184,11 @@ export function createLocalFit({ log, limitMs = LIMIT_MS, confines = canConfine 
         }
         /** Puts a copy of a test in its place, for one size, and says how the toolchain is to call it. */
         const copied = ({ size, test, again }) => {
-          const { width, height, text, safe, as, names: family } = sizes[size];
+          const { width, height, text, safe, regions = null, as, names: family } = sizes[size];
           const { name, files } = tests[test];
           const home = `${TOOLS}/fit/${short}/${size}-${test}${again ? "-again" : ""}`;
           const beside = path.dirname(path.join(root, ...name.split("/")));
-          const facts = { mark, size, test, width, height, text, safe, as, again, names: family, beside };
+          const facts = { mark, size, test, width, height, text, safe, regions, as, again, names: family, beside };
           mkdirSync(path.join(root, home), { recursive: true });
           writeFileSync(path.join(root, home, "harness.ts"), HARNESS.replace("__RUN__", () => JSON.stringify(facts)));
           for (const file of files) {
@@ -205,7 +205,7 @@ export function createLocalFit({ log, limitMs = LIMIT_MS, confines = canConfine 
         const done = (ran, code) => ({
           ran,
           code,
-          screens: lines.filter((line) => line.tree).map(({ size, test, step, at = null, tree, texts }) => ({ size, test, step, at, tree, texts })),
+          screens: lines.filter((line) => line.tree).map(({ size, test, step, at = null, tree, texts, controls = null }) => ({ size, test, step, at, tree, texts, controls })),
           files,
           other: lines.filter((line) => line.other).length,
         });
@@ -223,7 +223,8 @@ export function createLocalFit({ log, limitMs = LIMIT_MS, confines = canConfine 
               const outcome = outcomeOf(result);
               return NO_REPORTER.test(result.stderr) ? "unsupported" : outcome.ok ? "failed" : outcome.code;
             }
-            for (const { file, tests: all = [], error } of report) {
+            for (const { file, tests: listed, error } of report) {
+              const all = Array.isArray(listed) ? listed : [];
               const [, size, test, again] = /\/fit\/\w+\/(\d+)-(\d+)(-again)?\//.exec(`/${String(file).split(path.sep).join("/")}`) ?? [];
               if (size === undefined) continue;
               if (error) log.write("fit", `${tests[test].name}: ${String(error.message ?? error).slice(0, 2000)}`);

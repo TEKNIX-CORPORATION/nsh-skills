@@ -36,7 +36,7 @@
  * @property {boolean} rangeInvalid   declared as something other than text
  * @property {string | null} id        what it goes by wherever a copy of it lies
  * @property {string | null} name
- * @property {{ platforms: string[], window: object | null }} [design]  what its manifest says it is made for; only of an app
+ * @property {{ platforms: string[], kinds: string[], window: object | null }} [design]  what its manifest says it is made for, and for which special kinds of device; only of an app
  *
  * @typedef {object} AppProject
  * @property {(target: string) => Promise<AppInfo>} inspect  reads only
@@ -64,7 +64,7 @@
  * @property {string[]} outside    those of them that only a link brings into the app
  * @property {string} entry
  * @property {object[]} aliases
- * @property {{ platforms: string[], window: object | null, appearance: "light" | "dark" | null, theme: { file: string, both: Shades, light: Shades, dark: Shades } }} design  the kinds of device its manifest has a part for, its window as declared there, the one appearance it is held to, and what its theme says for each
+ * @property {{ platforms: string[], kinds: string[], window: object | null, appearance: "light" | "dark" | null, theme: { file: string, both: Shades, light: Shades, dark: Shades } }} design  the systems its manifest has a part for, the special kinds of device it is made for, such as a watch, its window as declared there, the one appearance it is held to, and what its theme says for each
  * @property {{ name: string, place: string, value: any }[]} tokens  the names it has added to its theme, for colours, sizes and fonts
  * @typedef {Record<string, { value: any, line: number }>} Shades
  *
@@ -169,8 +169,9 @@
  * @property {() => { measure: boolean, untouched: boolean }} capabilities  `untouched` where the machine can see to it that nothing in the app is written meanwhile
  * @property {(request: { toolchain: string, root: string, job: string, tests: TestCopy[], sizes: Size[], untouched?: boolean, onChild?: (pid: number) => void }) => Promise<{ ran: boolean, code: string | null, screens: Screen[], files: { size: number, test: number, failed: boolean, tests: number, stopped: number, ends: string[] }[], other: number }>} measure  `ends` says of the tests that stopped why they did, each in one line; what was seen before it had to end comes with `ran: false` as well; `other` counts what was opened for other kinds of device
  * @typedef {{ name: string, files: { name: string, text: string, turns: object[] }[] }} TestCopy  a test and the helpers it opens the app through; each of `turns` is a name in the text that leads elsewhere from a copy: `{ at, length, to: "harness" | "copy" | "original" }`
- * @typedef {{ width: number, height: number, text: number, safe: object | null, as: string, names: string[] }} Size  `names` are what tests may call this kind of device, `as` the one for those that do not say
- * @typedef {{ size: number, test: number, step: string, tree: Frame[], texts: string[] }} Screen
+ * @typedef {{ width: number, height: number, text: number, safe: object | null, regions: Region[] | null, as: string, names: string[] }} Size  `regions` are the parts of the screen that the device keeps for itself; `names` are what tests may call this kind of device, `as` the one for those that do not say
+ * @typedef {{ size: number, test: number, step: string, tree: Frame[], texts: string[], controls: [number, number, number, number][] | null }} Screen  `controls` are the places of what can be pressed, only told where the size has `regions`
+ * @typedef {{ kind: "division" | "occlusion", bounds: { origin: { x: number, y: number }, size: { width: number, height: number } } }} Region
  * @typedef {{ type: string, id: string | null, x: number, y: number, width: number, height: number, hidden: boolean, children: Frame[] }} Frame
  *
  * @typedef {{ rule: string, severity: "error" | "warning", file: string | null, line: number | null, text: string, test?: string }} Finding  `test` is the name of the one that failed

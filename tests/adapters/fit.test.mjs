@@ -67,7 +67,7 @@ test("each test is run at each size, from copies that lead back to the app's own
   const app = lay(`${DRAWS} fs.writeFileSync(${JSON.stringify(path.join(box, "seen.json"))}, JSON.stringify(runs.map((run) => [run, fs.readFileSync(run.name, "utf8"), fs.readFileSync(run.home + "/tests/help/go.ts", "utf8")])));`);
   const seen = await measure(app, { tests: [{ name: "tests/a.test.tsx", files }] });
   assert.deepEqual([seen.ran, seen.code, seen.screens.length, seen.files], [true, null, 2, [{ size: 0, test: 0, again: false, failed: false, tests: 1, stopped: 0, ends: [] }, { size: 1, test: 0, again: false, failed: false, tests: 1, stopped: 0, ends: [] }]]);
-  assert.deepEqual(seen.screens[1], { size: 1, test: 0, step: "open", at: null, texts: ["Hi"], tree: [{ type: "view", id: "page", x: 0, y: 0, width: 10, height: 10, hidden: false, clipped: false, children: [{ type: "text", id: null, x: 1, y: 1, width: 5, height: 5, hidden: true, clipped: false, children: [] }] }] });
+  assert.deepEqual(seen.screens[1], { size: 1, test: 0, step: "open", at: null, controls: null, texts: ["Hi"], tree: [{ type: "view", id: "page", x: 0, y: 0, width: 10, height: 10, hidden: false, clipped: false, children: [{ type: "text", id: null, x: 1, y: 1, width: 5, height: 5, hidden: true, clipped: false, children: [] }] }] });
   const [[run, copy, helper]] = JSON.parse(readFileSync(path.join(box, "seen.json"), "utf8"));
   assert.deepEqual([run.width, run.text, run.beside], [1000, 1, path.join(app.root, "tests")]);
   const leads = [...copy.matchAll(/from "([^"]+)"/g)].map((match) => path.posix.relative(app.root, path.posix.resolve(app.root, path.posix.dirname(run.name), match[1])));
@@ -221,6 +221,18 @@ test("tests that end early and files that cannot be run are counted, by size", a
   assert.match(logged.at(-1)[1], /^tests\/a\.test\.tsx: boom/);
 });
 
+test("a report that says nothing sensible of one file leaves what was seen", async () => {
+  const app = lay("for (const run of runs) say(run, { step: 'open', tree: [frame], texts: [] }); process.stdout.write(JSON.stringify({ files: runs.map((run, at) => ({ file: run.name, tests: [null, 'none'][at] })) }));");
+  const { ran, screens, files } = await measure(app);
+  assert.deepEqual([ran, screens.length, files.map(({ tests, stopped }) => [tests, stopped])], [true, 2, [[0, 0], [0, 0]]]);
+});
+
+test("what a device keeps of its screen goes along with the size, and where things are pressed comes back", async () => {
+  const regions = [{ kind: "division", bounds: { origin: { x: 1, y: 0 }, size: { width: 2, height: 9 } } }];
+  const seen = await measure(lay("for (const run of runs) say(run, { step: 'open', tree: [frame], texts: [], ...(run.regions ? { controls: [[run.regions[0].bounds.size.width, 0, 5, 5]] } : {}) }); report();"), { sizes: [SIZES[0], { ...SIZES[1], regions }] });
+  assert.deepEqual(seen.screens.map(({ controls }) => controls), [null, [[2, 0, 5, 5]]]);
+});
+
 test("why a test has ended is told in one short line, without all that was on the screen", async () => {
   const failed = (message) => `{ status: "failed", failure: { message: ${JSON.stringify(message)}, code: "E" } }`;
   const messages = ['no pressable view matches `id:nav-log`; on screen: ["Nick", "; on screen: x"]', "own words\nsecond line", `${"long ".repeat(100)}`, "  "];
@@ -352,7 +364,7 @@ test("an app's tests, its window and the kinds of device it has a part for are l
 test("a theme is read with its lines, from the manifest or a file of its own", async () => {
   const design = async (files) => (await createLocalApp().project(lay("", files).root)).design;
   const css = '{\n  // ours\n  "cssVars": {\n    "theme": { "card": "14px" },\n    "light": {\n      "card": "#fff",\n    },\n    "dark": {\n      "card": "#000"\n    }\n  }\n}';
-  assert.deepEqual((await design({ "nsh.json": '{ "theme": "look/theme.json", "appearance": "dark" }', "look/theme.json": css })), { platforms: [], window: null, appearance: "dark", theme: { file: "look/theme.json", both: { card: { value: "14px", line: 4 } }, light: { card: { value: "#fff", line: 6 } }, dark: { card: { value: "#000", line: 9 } } } });
+  assert.deepEqual((await design({ "nsh.json": '{ "theme": "look/theme.json", "appearance": "dark" }', "look/theme.json": css })), { platforms: [], kinds: [], window: null, appearance: "dark", theme: { file: "look/theme.json", both: { card: { value: "14px", line: 4 } }, light: { card: { value: "#fff", line: 6 } }, dark: { card: { value: "#000", line: 9 } } } });
   const inline = await design({ "nsh.json": '{\n "theme": { "cssVars": { "light": {\n  "ring": "#fff" } } } }' });
   assert.deepEqual([inline.theme.file, inline.theme.light, inline.theme.dark], ["nsh.json", { ring: { value: "#fff", line: 3 } }, {}]);
   for (const text of ["not json", '{ "cssVars": [] }', '{ "cssVars": { "light": "x" } }']) assert.deepEqual((await design({ "nsh.json": '{ "theme": "t.json" }', "t.json": text })).theme.light, {});

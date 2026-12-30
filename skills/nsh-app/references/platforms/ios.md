@@ -10,14 +10,23 @@ Only what is different there; the rest is in `references/design.md`. In the guid
 | 375x667 | 100 % | the smallest iPhone still sold or kept |
 | 393x852 | 200 % | text at a size for weak eyes |
 | 320x568 | 100 % | that small iPhone with Display Zoom on; it leaves most others 320 wide, too |
+| 951x669 | 100 % | the inside of an iPhone that folds, half open |
 | 375x667 | 135 % | a small phone with the largest usual text |
 | 852x393 | 100 % | a phone on its side |
+| 466x678 | 100 % | the outside of an iPhone that folds |
 | 820x1180 | 100 % | an iPad |
 
 ## Edges
 
 - The app draws under the notch and the line at the bottom. Keep what is read or pressed out of there: `pt-[env(safe-area-inset-top)]`, `pb-[env(safe-area-inset-bottom)]`, and on its side also left and right. A list scrolls under the edge and has the room as padding of its content.
 - `fit` gives the app these insets and does not check whether something lies in them. Look at a screenshot.
+
+## One that folds
+
+- Its inside is wide and low, 951x669; its outside is a phone, 466x678. Each turns into the other while the app runs, and nothing typed is lost.
+- Half open, the fold is a region of its own: `reservedRegions()` has one with `kind: "division"`, with the room that a finger needs around it. Put the parts of a row on its two sides, or move the group to one of them, and keep the rest of the layout as it is, so that nothing jumps while the phone is opened. Without such a region there is no fold to care about.
+- `fit` measures with that fold, and tells what is pressed or typed into and lies on it (`on_fold`). It knows a control by its `role`, so what is pressed has one. A long text that runs across it is yours to see in a screenshot.
+- The insets need not be the same on both sides, for a camera may lie on one. Ask for left and right each on its own (`pl-[env(safe-area-inset-left)]`, `pr-[env(safe-area-inset-right)]`).
 
 ## Going back
 
