@@ -11,6 +11,7 @@ export function Edges(props: { ui: KitUi }) {
   const form = signal(false);
   const mounted = signal(true);
   const longDialog = signal(false);
+  const wordy = signal(false);
   const locked = signal(false);
   const log = signal<string[]>([]);
   const note = (text: string) => log.update((all) => [...all, text]);
@@ -38,6 +39,7 @@ export function Edges(props: { ui: KitUi }) {
           <Button size="sm" onPress={() => mounted.update((on) => !on)} testID="unmount">Unmount</Button>
           <Button size="sm" onPress={() => locked.set(true)} testID="lock">Lock</Button>
           <Button size="sm" onPress={() => form.set(true)} testID="open-form">Open form</Button>
+          <Button size="sm" onPress={() => wordy.set(true)} testID="open-wordy">Open wordy</Button>
           <Button size="sm" onPress={() => longDialog.set(true)} testID="open-long">Open long</Button>
         </View>
         <SearchInput value={query()} onChange={query.set} placeholder="Find" testID="find" />
@@ -72,6 +74,15 @@ export function Edges(props: { ui: KitUi }) {
           testID="form"
         />
       </If>
+      <FormDialog
+        open={wordy()}
+        title="Edit"
+        fields={[{ key: "name", label: "Name" }]}
+        submitLabel="Save changes"
+        onSubmit={() => {}}
+        onClose={() => wordy.set(false)}
+        testID="wordy"
+      />
       <Dialog open={longDialog()} title={LONG} onClose={() => longDialog.set(false)} testID="long-dialog">
         <Caption>Short</Caption>
       </Dialog>

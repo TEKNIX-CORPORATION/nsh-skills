@@ -173,7 +173,7 @@ export function Dialog(props: DialogProps) {
             </View>
           </Scroll>
           <If when={props.footer}>
-            <View class="w-full flex-row items-center justify-end gap-2 pt-2">
+            <View class="w-full flex-row flex-wrap items-center justify-end gap-2 pt-2">
               {props.footer}
             </View>
           </If>

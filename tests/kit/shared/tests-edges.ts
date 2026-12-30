@@ -114,6 +114,17 @@ export function registerEdgeTests(entry: string) {
       expect(log(app)).toBe("log: ");
     });
 
+    test("the buttons at its foot stay in it in a narrow window with large text", async () => {
+      const app = await open(entry, { width: 320, height: 800, fontScale: 2 });
+      await app.press("id:open-wordy");
+      const form = app.layout("id:wordy")!;
+      for (const name of ["wordy-cancel", "wordy-submit"]) {
+        const button = app.layout(`id:${name}`)!;
+        expect(button.x).toBeGreaterThanOrEqual(form.x - 0.5);
+        expect(button.x + button.width).toBeLessThanOrEqual(form.x + form.width + 0.5);
+      }
+    });
+
     test("a save that fails after the dialog was closed does not come back in the next one", async () => {
       const app = await open(entry);
       await fill(app, "old");
