@@ -70,11 +70,14 @@ export function createLocalProbe({ directory, log }) {
       try {
         const app = path.join(box, "app");
         writeApp(app, { module, components });
-        const results = [];
-        for (const command of ["check", "build"]) {
+        const closedIn = (command, cwd) => {
           const read = [toolchain.root, cache, module.directory];
           const [program, words] = confined(realpathSync(toolchain.path), [command], { read, write: [box] });
-          const result = await run(program, words, { cwd: app, env: environment(box, cache), timeoutMs: 60_000, sink: path.join(box, `${command}.txt`), most: 16 * 1024 * 1024 });
+          return run(program, words, { cwd, env: environment(box, cache), timeoutMs: 60_000, sink: path.join(box, `${command}.txt`), most: 16 * 1024 * 1024 });
+        };
+        const results = [];
+        for (const command of ["check", "build"]) {
+          const result = await closedIn(command, app);
           results.push(result);
           if (result.exit !== 0 || result.timedOut) log.write(`probe ${command}`, result.stdout.slice(0, 20_000));
         }
@@ -86,6 +89,13 @@ export function createLocalProbe({ directory, log }) {
         };
         const [check, build] = results;
         const errors = check.stdout.split("\n").filter((line) => /: error TS\d+:/.test(line));
+        // Not a word on any file: whether the toolchain runs closed in at all, an app with nothing in it tells.
+        if (check.exit !== 0 && errors.length === 0) {
+          const empty = path.join(box, "empty");
+          writeApp(empty, { components: [] });
+          const plain = await closedIn("check", empty);
+          if (plain.exit !== 0) return { ok: false, code: "toolchain_closed" };
+        }
         const unstyled = build.stdout.split("\n").filter((line) => /: unknown class /.test(line));
         const files = (lines) => [...new Set(lines.map(fileIn).filter(Boolean))];
         return {

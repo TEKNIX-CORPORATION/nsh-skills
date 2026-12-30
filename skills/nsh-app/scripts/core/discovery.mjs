@@ -21,7 +21,7 @@ const MOST_PROBED = 12;
 /** Trouble that says nothing about the repository, and that the next one would meet too. */
 const STOPS = new Set(["offline", "rate_limited", "budget"]);
 /** Trouble that says nothing about the repository. */
-const PASSES = new Set(["failed", "no_room", "no_type_checker", "bad_checksum"]);
+const PASSES = new Set(["failed", "no_room", "no_type_checker", "toolchain_closed", "bad_checksum"]);
 
 const EMPTY = { sequence: 0, doneOn: null, retryAt: 0, code: null, news: [] };
 
