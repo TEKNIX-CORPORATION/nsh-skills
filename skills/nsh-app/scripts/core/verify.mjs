@@ -13,6 +13,7 @@ import { reviewLock, trustedBy } from "./mend.mjs";
 import { readModules } from "./discovery.mjs";
 import { changeRecord, readRecord, toolchainFor } from "./record.mjs";
 import { settle, watch } from "./reminders.mjs";
+import { searchLeft } from "./search.mjs";
 import { appAt } from "./target.mjs";
 
 const WAIT_MS = 100_000;
@@ -334,7 +335,18 @@ export async function verify(deps, { target, phase, only, lease = null, job }) {
       if (phase === "before") await watch(deps, app.root, { lease: work });
     }
   }
-  return answer;
+  return answer.code === "clean" ? { ...answer, ...(await toBeFound(deps, app)) } : answer;
+}
+
+/** What is left to do for an app that is as it should be and is published on the web. It says nothing of the app itself. */
+async function toBeFound(deps, app) {
+  try {
+    const search = await searchLeft(deps, app);
+    return search && { search };
+  } catch (error) {
+    deps.log.write("search", String(error?.stack ?? error));
+    return null;
+  }
 }
 
 /** How the screens of an app stand at other sizes. Nothing is noted or held, and nothing in the app can be written meanwhile. */

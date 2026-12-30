@@ -400,6 +400,23 @@ test("the mark of what was written follows what the files say, and not what tool
   utimesSync(file, new Date(), new Date(Date.now() + 5000));
   assert.equal(await apps.written(root), first);
   const kept = fs.statSync(file).mtime;
+  // When the newest of it was changed, wherever that lies, and without what is named.
+  assert.equal((await apps.source(root)).at, kept.getTime());
+  for (const besides of [["src/App.tsx"], ["src"], ["x", "src"]]) assert.ok((await apps.source(root, besides)).at < kept.getTime(), besides.join());
+  const named = async (...besides) => (await apps.source(root, besides)).names.map((name) => name.split(path.sep).join("/")).sort();
+  assert.deepEqual([await named(), await named("src", "words.txt")], [["../engine/nsh.json", "../engine/src/lib.rs", "nsh.json", "src/App.tsx", "src/icon.svg", "words.txt"], ["../engine/nsh.json", "../engine/src/lib.rs", "nsh.json"]]);
+  for (const besides of [["src/App"], ["App.tsx"], ["sr"], []]) assert.equal((await apps.source(root, besides)).at, kept.getTime(), besides.join());
+  const later = new Date(kept.getTime() + 5000);
+  for (const name of ["ui-map.md", "nsh.lock", ".nsh/x.js"]) utimesSync(path.join(root, name), later, later);
+  assert.equal((await apps.source(root)).at, kept.getTime(), "what tools and notes do is no change of the app");
+  assert.equal((await apps.source(root)).says, first);
+  const besides = (await apps.source(root, ["words.txt", "src"])).says;
+  assert.notEqual(besides, first);
+  place("work/app/src/more.ts", "x");
+  assert.deepEqual([(await apps.source(root)).says === first, (await apps.source(root, ["words.txt", "src"])).says], [false, besides]);
+  rmSync(path.join(root, "src/more.ts"));
+  utimesSync(path.join(box, "work/engine/src/lib.rs"), later, later);
+  assert.equal((await apps.source(root)).at, later.getTime());
   place("work/app/src/App.tsx", "two");
   utimesSync(file, kept, kept);
   assert.notEqual(await apps.written(root), first, "the same size and the same date");
@@ -749,6 +766,21 @@ test("a pipe in the place of a file holds nobody up, whether it is read or writt
     log.write("a", "b"); console.log(JSON.stringify([...["settings", "linked", "endless", "folder", "none", "far"].map((name) => store.read(name)), log.path()]));`;
   const said = execFileSync(process.execPath, ["--input-type=module", "-e", text], { encoding: "utf8", timeout: 10_000 });
   assert.deepEqual(JSON.parse(said), [null, null, null, null, null, { reminders: false }, null]);
+});
+
+test("a file of an app that is a pipe holds nobody up either, and is not taken for one that is not there", { skip: process.platform === "win32" && "there are none" }, async () => {
+  const root = path.join(box, "piped");
+  mkdirSync(path.join(root, "folder.json"), { recursive: true });
+  execFileSync("/usr/bin/mkfifo", [path.join(root, "search.json")]);
+  symlinkSync(path.join(root, "search.json"), path.join(root, "linked.json"));
+  symlinkSync(path.join(root, "nowhere"), path.join(root, "broken.json"));
+  writeFileSync(path.join(root, "plain.json"), "{}");
+  const text = `const { createLocalApp } = await import(${JSON.stringify(new URL("../../skills/nsh-app/scripts/adapters/local-app/index.mjs", import.meta.url).href)});
+    const apps = createLocalApp(); const said = [];
+    for (const name of ["search.json", "linked.json", "folder.json", "broken.json", "none.json", "plain.json"]) said.push(await apps.read(${JSON.stringify(root)}, [name]).then((all) => all.get(name), () => "no file"));
+    console.log(JSON.stringify(said));`;
+  const said = execFileSync(process.execPath, ["--input-type=module", "-e", text], { encoding: "utf8", timeout: 10_000 });
+  assert.deepEqual(JSON.parse(said), ["no file", "no file", "no file", null, null, "{}"]);
 });
 
 test("a copy of the skill goes by what is in it, and one that cannot be read whole has a name as well", { skip: process.platform === "win32" && "links and pipes" }, () => {

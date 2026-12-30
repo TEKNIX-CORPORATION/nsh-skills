@@ -34,7 +34,7 @@ function running() {
 }
 
 /** Tells a command and all that it started to end, and gives back what ends those that have not. */
-function endTree(root) {
+export function endTree(root) {
   if (process.platform === "win32") {
     spawnSync("taskkill", ["/pid", String(root), "/T", "/F"], { stdio: "ignore", windowsHide: true });
     return () => {};

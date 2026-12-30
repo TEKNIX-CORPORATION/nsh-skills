@@ -1,0 +1,29 @@
+{
+  "about": "Pages of another project, taken as they are by tools/take-search-pages.mjs. Nothing in them is changed here.",
+  "repository": "coreyhaines31/marketingskills",
+  "commit": "47035bbd89c1b472dc54c011189d234d68e9c234",
+  "files": {
+    "LICENSE": "b70d71e24e40fce5da8f4b6f9cd862096a048e433db7f3c8cac5e348e6d34591",
+    "ai-seo/guide.md": "22941993eb227206d62ad29182dc09a4ae000f6deeba9951becd0ce324856cf0",
+    "ai-seo/references/agent-defaults.md": "4f009f323b381553961914bf7d67755ee3c178dd10f1570f61fe306cd0054b21",
+    "ai-seo/references/agent-readiness.md": "6fc87a482fa5235f3ae193aae0a0f48cca12a75e5fff4b143ed8a15c0fb0a032",
+    "ai-seo/references/ai-attribution.md": "accaf004e50fd92d16e5e1b57ce0aa5f5c0f88d1ba7bb2ce6939de29fe3e1728",
+    "ai-seo/references/answer-accuracy.md": "4d72463ec0adbde5054350c367e8f3d22a3c941bcf5b5cd822d492813481fd0c",
+    "ai-seo/references/citations-vs-recommendations.md": "2d30b0d5aabda5486636aa47c28e0f912e93b305749d03aff7cd17b77b94caad",
+    "ai-seo/references/content-patterns.md": "29b02223d199f793ee6a9e6d992f696925e831e495e2f868acfb4e6d8655d19c",
+    "ai-seo/references/content-types.md": "8d8e0d59bf80c157bc4f1a416a449f1cbd9509917c69411cacfc3ce7046160e6",
+    "ai-seo/references/fact-consistency.md": "6f1b18c7e1faa5b25ba448e2d000682c85119380970b861e5c5409176f7983f4",
+    "ai-seo/references/format-volatility.md": "235858ee4d820dd0b89d3c7ffc65f4f59c7904f63feef7d2fff78cc6818caddf",
+    "ai-seo/references/how-ai-search-works.md": "7674fec327479c6e1130408f7306912303d0f08849cf549591ad0366518ce9e4",
+    "ai-seo/references/linkedin-ai-citations.md": "0c507f26d2e0e5691110b95b3bd66bcff13aa629aa07f9cf985dedf265603682",
+    "ai-seo/references/multilingual-and-commerce.md": "ad342d56114cd93499d7eaf1c12a16a59166add4c38bc286184daf59c22340e1",
+    "ai-seo/references/okf.md": "b458c804cd495ed6cd58f5f7d53e16a406d842340bb6bfbb1f91a943e1f8010b",
+    "ai-seo/references/platform-ranking-factors.md": "f139da87fe8391ffda76612411afc7a8ed1cd1d04d366d9baace9aa5531480f3",
+    "ai-seo/references/positioning-and-consensus.md": "b7618247e57a4560c3785155c34de77adc232784b7dd91b2c44a77a73617b9b4",
+    "ai-seo/references/prompt-portfolio.md": "f3b354168038b3d02584ad403e56d637936bb6481189125b3f9daab6dd50ea85",
+    "ai-seo/references/youtube-ai-citations.md": "eee24cd9f377db5f59933c775a740f5ff7ece9f238b051157ba72531d9507a99",
+    "ai-seo/scripts/check-ai-crawlers.mjs": "48b77966cb2e12176d9168c03b3d2bfb53fc900ddec06c2dc5b53da5dd888e6a",
+    "schema/guide.md": "d718b13fea7746206f5def8d6a4711fe422ec93c2258ec5d6da677339f0638be",
+    "schema/references/schema-examples.md": "b3f9f787d5529da2d2d619cf729e3be7c8973e9ed4ffed9bd9e6269479ea18df"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "about": "What `search` says of each thing that is amiss, and by which names those go who collect text only to train models, and those who read for a search.",
+  "training": ["GPTBot", "ClaudeBot", "Google-Extended", "Applebot-Extended", "meta-externalagent", "CCBot", "Bytespider", "Amazonbot"],
+  "readers": ["Googlebot", "Bingbot", "OAI-SearchBot", "Claude-SearchBot", "PerplexityBot", "meta-webindexer"],
+  "fixes": {
+    "no_title": "Give the page a `Head` from `nsh/web` with a `title` of its own.",
+    "no_description": "Give its `Head` a `description`: one or two sentences that say what stands here.",
+    "same_title": "These pages cannot be told apart in a list of results. Put into each `title` what only that page has.",
+    "same_description": "Write each `description` from what stands on that page. One that has none of its own shows that of the page below it in the stack.",
+    "no_heading": "Make the text that names the page a heading: `role=\"header\"` with `accessibilityLevel={1}`.",
+    "several_headings": "Keep level 1 for what the page is about, and give the others `accessibilityLevel={2}` or more.",
+    "little_text": "Next to nothing can be read here. Say in words what the page shows, or, when it is only for people with an account, give it `noindex` in the `meta` of its `Head`.",
+    "no_language": "The page says it is in another language than its text. Give its `Head` the right `lang`.",
+    "picture_without_words": "Say in `accessibilityLabel` what the picture shows. One that is only decoration has `accessibilityElementsHidden`.",
+    "leads_nowhere": "The app shows for this address what it shows for one that does not exist. Mend the link, or let the app open the address when it starts there: `UrlScheme.url()`.",
+    "like_nothing": "This address says in words just what the app says for one that does not exist. Only something else is different, such as a picture or where a link leads, so nobody can tell whether it is a page. If it is none, mend the link. If it is one, say what it shows, in its `title`, its text or the `accessibilityLabel` of a picture.",
+    "odd_address": "No file can have this name on every machine, or two addresses differ only in capitals. Use short words with hyphens.",
+    "hidden_page": "`search.json` asks for this page and its own `Head` says `noindex`. One of the two is wrong.",
+    "needs_base": "The app has several addresses, and its files are found from the first one only. Set `\"web\": { \"base\": \"/\" }` in `nsh.json`, or the folder it is published in, and package it again. Until then only the start page is written.",
+    "no_answer": "What the page asked a server for did not come, so its text may be missing. Here only the packaged files are served, from an address of this machine. Bring the text along with the app where it can be known by then. Else give the app the whole address of its server. That one has to let `http://127.0.0.1` ask it, at a port that is another one each time; where it cannot, only what is brought along can be read.",
+    "cut_off": "The list is longer than what is shown of it at once, so its end is missing. Divide it into pages with addresses of their own.",
+    "moved": "`search.json` asks for this page, or a link leads to it, and the app goes on from there to the one in `detail`. Let the link lead there at once. In `search.json` name that one instead where it is a page of this site, or take the entry out.",
+    "own_file": "The file in `detail` lies in `public` where the page of this address belongs, so people get that one. Take it away, or let the app have another address for the page.",
+    "own_sitemap": "The `sitemap.xml` in `public` is used as it is, but does not name these pages. Add them, or take the file away: one is made then.",
+    "own_robots": "The `robots.txt` in `public` is used as it is, and does not fit `search.json`. Narrow or take out each `Disallow` that shuts a page out, add the lines that are wanted, or take the file away: one is made then. What the person has shut out on purpose stays so.",
+    "own_unused": "This file from `public` is not on the site: the app has a file in that place itself, it is a link, or a compressed copy without the file it stands for. Give it another name, or put the file itself there."
+  }
+}

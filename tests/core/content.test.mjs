@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
@@ -14,7 +15,9 @@ const files = (directory) =>
     .map((entry) => path.join(entry.parentPath ?? entry.path, entry.name));
 const own = [...["skills", "tests", "tools", "evals", "plans"].filter((name) => existsSync(path.join(ROOT, name))).flatMap(files), ...["README.md", "LICENSE", "context.md", "package.json"].map((name) => path.join(ROOT, name)).filter(existsSync)];
 const scripts = (...names) => names.map((name) => read(SKILL, "scripts", name)).join("\n");
-const documents = ["SKILL.md", "GUIDE.md", ...files("skills/nsh-app/references").map((name) => path.relative(SKILL, name).split(path.sep).join("/"))].map((name) => [name, read(SKILL, name)]);
+/** Pages of another project: they name files of their own, and options of commands that are not here. */
+const TAKEN = path.join(SKILL, "references", "search");
+const documents = ["SKILL.md", "GUIDE.md", ...files("skills/nsh-app/references").filter((name) => !name.startsWith(TAKEN + path.sep)).map((name) => path.relative(SKILL, name).split(path.sep).join("/"))].map((name) => [name, read(SKILL, name)]);
 const said = (text) => new Set([...text.matchAll(/`([a-z_]+)`/g)].map((match) => match[1]));
 
 test("nothing here says whose machine it was written on", () => {
@@ -29,11 +32,28 @@ test("nothing here says whose machine it was written on", () => {
 });
 
 test("what is shipped is written in English", () => {
-  const letters = /[\u00c0-\u024f\u1ea0-\u1ef9]/;
+  // Without the signs for "times" and "divided by", which stand among them.
+  const letters = /[\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f\u1ea0-\u1ef9]/;
   for (const file of own.filter((name) => name.startsWith(path.join(ROOT, "skills")) || name.endsWith("README.md") && path.dirname(name) + path.sep === ROOT)) {
     const line = readFileSync(file, "utf8").split("\n").find((text) => letters.test(text));
     assert.equal(line, undefined, file);
   }
+});
+
+test("the pages of another project are the ones that were read, lead nowhere that is not there, and are no skill of their own", () => {
+  const { files: sums, commit, repository } = JSON.parse(read(TAKEN, "taken.json"));
+  const there = files("skills/nsh-app/references/search").map((name) => path.relative(TAKEN, name).split(path.sep).join("/"));
+  assert.deepEqual(there.filter((name) => name !== "taken.json").sort(), Object.keys(sums).sort());
+  for (const [name, sum] of Object.entries(sums)) {
+    const text = read(TAKEN, name);
+    assert.equal(createHash("sha256").update(text).digest("hex"), sum, `${name} was changed here: take it anew with tools/take-search-pages.mjs`);
+    assert.ok(!name.endsWith("SKILL.md"), "what installs skills would take it for one");
+    if (!name.endsWith(".md")) continue;
+    assert.doesNotMatch(text, /!`|^```!/m, name);
+    for (const [, link] of text.matchAll(/\]\(([^)\s]+)\)/g)) if (!/^(?:https?:|mailto:|#)/.test(link)) assert.ok(existsSync(path.join(TAKEN, path.dirname(name), link.split("#")[0])), `${name}: ${link}`);
+  }
+  assert.match(commit, /^[0-9a-f]{40}$/);
+  assert.ok(read(SKILL, "references/search.md").includes(`https://github.com/${repository}`) && sums.LICENSE, "whose they are is said");
 });
 
 test("the skill's own page is short, and is found by what people ask for", () => {
@@ -72,7 +92,7 @@ test("every file a document sends to is there, and every option it names is one 
   const taken = new Set([...scripts("command.mjs").matchAll(/\["(?:force|target)", [^\]]*\]/g)].flatMap(([list]) => JSON.parse(list)));
   for (const [name, text] of documents) {
     for (const [, target] of text.matchAll(/`(?:<skill>\/)?((?:references|data|assets|scripts)\/[\w./-]+)`/g)) assert.ok(existsSync(path.join(SKILL, target)), `${name}: ${target}`);
-    for (const line of text.split("\n").filter((item) => /nsh-app\.mjs|<skill\.command>|`(start|verify|catalog|kit|repair|reminders|audit|fit)\b[^`]*--/.test(item))) {
+    for (const line of text.split("\n").filter((item) => /nsh-app\.mjs|<skill\.command>|`(start|verify|catalog|kit|repair|reminders|audit|fit|search)\b[^`]*--/.test(item))) {
       for (const [, option] of line.matchAll(/--([a-z-]+)/g)) assert.ok(taken.has(option), `${name}: --${option}`);
     }
   }
@@ -137,6 +157,8 @@ test("every answer of a command has a line that says what to do", () => {
     // Why a single step did not run is said in `steps`, for whatever reason that is.
     "GUIDE.md": [["core/verify.mjs", "core/look.mjs"], ["failed", "unsupported"]],
     "references/reminders.md": [["core/wiring.mjs"], []],
+    // One that stopped by itself is said to be `too_many`, and a site's own rules have their test below.
+    "references/search.md": [["core/search.mjs", "adapters/local-browser/index.mjs", "adapters/local-site/index.mjs"], ["needs_base", "own_robots", "internal_error"]],
     "references/catalog.md": [["core/kit.mjs", "core/catalog.mjs", "core/components.mjs", "core/take.mjs"], []],
   };
   for (const [document, [names, inner]] of Object.entries(TOLD)) {
@@ -184,6 +206,18 @@ test("the ways to pass a ready-made component by are shown as the audit reads th
     if (code !== "failed") assert.ok(scripts("core/wiring.mjs", "adapters/local-app/index.mjs").includes(`"${code}"`), code);
   }
   for (const field of ["saved", "not_saved", "written_instead"]) assert.ok(said(read(SKILL, "GUIDE.md")).has(field), field);
+});
+
+test("every thing that can be amiss with a site has a way to mend it, and what is read of a site is explained", () => {
+  const { fixes, training } = JSON.parse(read(SKILL, "data/search.json"));
+  const made = scripts("core/pages.mjs", "core/search.mjs");
+  const rules = new Set([...made.matchAll(/report\("([a-z_]+)"|yield \["([a-z_]+)"|rule: "([a-z_]+)"|\[\["([a-z_]+)", \(page|\["([a-z_]+)", \(page|\? "([a-z_]+)" : "([a-z_]+)", address/g)].flatMap(([, ...names]) => names).filter(Boolean));
+  assert.deepEqual([...rules].sort(), Object.keys(fixes).sort());
+  assert.ok(training.length >= 5 && new Set(training).size === training.length);
+  const page = read(SKILL, "references/search.md");
+  for (const name of ["public", "site", "pages", "training", "found", "fixes", "kept", "failed", "most", "field", "why", "folder", "too_slow", "browser_failed", "no_browser"]) assert.ok(said(page).has(name), name);
+  const guide = said(read(SKILL, "GUIDE.md"));
+  for (const state of ["undecided", "private", "public", "bad_search_file", "due"]) assert.ok(guide.has(state) && scripts("core/search.mjs").includes(`"${state}"`), state);
 });
 
 test("what the script answers before a command has begun is explained where that command is", () => {

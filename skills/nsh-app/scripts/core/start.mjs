@@ -5,6 +5,7 @@ import { buildAt, ensureGuides } from "./guides.mjs";
 import { isRange, satisfies } from "./version.mjs";
 import { readRecord, toolchainFor } from "./record.mjs";
 import { watch } from "./reminders.mjs";
+import { searchOf } from "./search.mjs";
 import { appAt } from "./target.mjs";
 import { ensureUpdated, locateToolchain } from "./update.mjs";
 import { markOffered, mayOffer } from "./wiring.mjs";
@@ -41,7 +42,7 @@ export async function start(deps, { target, intent, force, still = false, job, u
   /** What there is to do with the app and the toolchain that are there now, and which build that is about. Both may have changed while something was waited for. */
   const judge = async () => {
     const { app, several, appKey, record: remembered } = await look();
-    const located = await locateToolchain(toolchains);
+    const [located, search] = await Promise.all([locateToolchain(toolchains), searchOf(deps, app)]);
     const toolchain = located?.info ?? null;
     const mended = remembered?.repair?.path;
     // Anybody may have written there: only a build that is where builds are is named to an agent.
@@ -54,7 +55,7 @@ export async function start(deps, { target, intent, force, still = false, job, u
     }
     const offer = intent === "change" && app.kind === "app" ? await mayOffer(deps, app.root) : null;
     const { steps, path } = decide({ intent, app, several, record, toolchain, update, pins, usable, offer, day: clock.day() });
-    return { app, several, toolchain, steps, path, used: buildAt(deps, { path, toolchain, record }) };
+    return { app, several, toolchain, steps, path, search, used: buildAt(deps, { path, toolchain, record }) };
   };
   const guidesFor = async ({ steps, used }, fetching) => {
     const may = fetching && !NO_WORK.includes(steps[0]) && !(await changing());
@@ -68,7 +69,7 @@ export async function start(deps, { target, intent, force, still = false, job, u
     judged = await judge();
     if (judged.used?.id !== before) given = await guidesFor(judged, false);
   }
-  const { app, several, toolchain, steps, path, used } = judged;
+  const { app, several, toolchain, steps, path, search, used } = judged;
   const guides = given.answer;
   const skipped = { state: "skipped", code: null, news: [] };
   const libraries = daily && toolchain ? ensureDiscovery({ ...deps, ...deps.discovery }, { job, force: asked }) : skipped;
@@ -99,6 +100,8 @@ export async function start(deps, { target, intent, force, still = false, job, u
       platforms,
       // What to read about its screens: the common page, and for each kind of device the one on what is different there.
       pages: app.root !== null || intent === "create" ? ["design", ...platforms.map((family) => `platforms/${family}`)].map(deps.pageOf) : [],
+      // Only of an app that is published on the web: whether it is to be found there, and what to read about it.
+      ...(search && { search }),
     },
   };
 }

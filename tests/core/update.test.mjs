@@ -310,11 +310,17 @@ test("the second app opened on the same day is still checked", async () => {
 test("a session starts the look for libraries after the update, and does not wait for it", async () => {
   const world = createWorld();
   world.index.add({ id: 7, name: "someone/kit" });
+  // It takes as long as the test says, and not as many turns as `start` happens to.
+  const { search } = world.index;
+  let goOn;
+  const held = new Promise((resolve) => (goOn = resolve));
+  world.index.search = (words) => held.then(() => search(words));
   const ask = () => start({ ...world.deps }, { target: "/work/app-a", intent: "change", force: false, job: "s1", until: world.clock.now() + 90_000 });
   const first = await ask();
   assert.deepEqual(world.processes.kinds, ["update", "discovery"]);
   assert.deepEqual(first.libraries, { state: "started", code: null, news: [] });
   assert.equal((await ask()).libraries.state, "running");
+  goOn();
   await world.settle();
   const later = await ask();
   assert.deepEqual(later.libraries, { state: "current", code: "searched", news: [{ name: "someone/kit", components: 12 }] });

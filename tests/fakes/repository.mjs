@@ -216,6 +216,7 @@ export function createRepairWorld({ inTop = "", files = {}, kept = [OLD], lock }
     below: async () => [],
     around: (target) => [target],
     project: async () => ({ files: [], large: [] }),
+    read: async (_root, names) => new Map(names.map((name) => [name, null])),
     lock: async (root) => lockOf(root),
     pins: async (root) => JSON.stringify([reader(root)("nsh.json"), reader(root)("nsh.lock")]),
     fingerprint: async () => ({ key: JSON.stringify([...space.files]), whole: true }),

@@ -3,8 +3,10 @@ import { createLeases } from "../../skills/nsh-app/scripts/core/leases.mjs";
 import { createLock } from "../../skills/nsh-app/scripts/core/lock.mjs";
 import { runDiscovery } from "../../skills/nsh-app/scripts/core/discovery.mjs";
 import { runUpdate } from "../../skills/nsh-app/scripts/core/update.mjs";
+import { runSearch } from "../../skills/nsh-app/scripts/core/search.mjs";
 import { runVerify } from "../../skills/nsh-app/scripts/core/verify.mjs";
 
+import { createFakeSite, createFakeVisitor } from "./published.mjs";
 import { createFakeIndex, createFakeShelf, createFakeWorkshop, SURFACE } from "./library.mjs";
 
 /** Time that only moves when everyone is asleep, so races play out the same way every run. */
@@ -110,6 +112,7 @@ export function createFakeProcesses(world) {
         update: () => runUpdate(deps, { job, force, app }),
         discovery: () => runDiscovery({ ...deps, ...deps.discovery }, { job, force }),
         verify: () => runVerify(deps, { job, app }),
+        search: () => runSearch(deps, { job, app }),
         repair: () => world.kinds.repair({ deps, job, app }),
       };
       const work = this.dies > 0 ? Promise.resolve((this.dies -= 1)) : this.boots > 0 ? world.clock.sleep(this.boots).then(() => kinds[kind]()) : kinds[kind]();
@@ -318,6 +321,8 @@ export function createWorld(options = {}) {
   /** Without a base library there is no kit to be had. */
   world.kit = { mark: "// From the kit;", names: [], files: ["text.tsx", "index.ts"], controls: "primitives.tsx", bases: [], text: (name) => `// From the kit; ${name}\n` };
   world.chosen = [];
+  world.site = createFakeSite();
+  world.visitor = createFakeVisitor(world.clock);
   world.shipped = [];
   world.app = { kind: "app", root: "/work/app-a", range: ">=0.10", rangeInvalid: false, dependencies: [], native: false, id: null, name: "app-a" };
   world.fingerprint = "f1";
@@ -357,7 +362,7 @@ export function createWorld(options = {}) {
       clock,
       processes,
       toolchains: [world.toolchain],
-      apps: { inspect: async (target) => ({ ...(world.at?.[target] ?? world.app) }), below: async () => world.below ?? [], around: (target) => [target], fingerprint: async () => ({ key: world.fingerprint, whole: world.whole }), written: async (root) => world.writtenAt?.[root] ?? world.fingerprint, pins: async () => world.pins, lock: async () => world.lock, project: async () => world.project, ...filesOf(world) },
+      apps: { inspect: async (target) => ({ ...(world.at?.[target] ?? world.app) }), below: async () => world.below ?? [], around: (target) => [target], fingerprint: async () => ({ key: world.fingerprint, whole: world.whole }), written: async (root) => world.writtenAt?.[root] ?? world.fingerprint, source: async (root, besides = []) => ({ says: world.fingerprint, at: Math.max(0, ...Object.entries(world.changed ?? {}).filter(([name]) => !besides.includes(name.split("/")[0])).map(([, at]) => at)), names: [...(world.names ?? ["App.tsx"])] }), pins: async () => world.pins, lock: async () => world.lock, project: async () => world.project, ...filesOf(world) },
       lock: updates,
       updating: () => updates.holder() !== null,
       tried: world.tried,
@@ -367,6 +372,9 @@ export function createWorld(options = {}) {
       originOf: (name) => `https://example.com/${name}`.toLowerCase(),
       ...offered,
       kit: world.kit,
+      site: world.site,
+      visitor: world.visitor,
+      searching: { training: ["TrainerOne", "TrainerTwo"], readers: ["FinderOne", "FinderTwo"], fixes: new Proxy({}, { get: (_, rule) => `mend ${String(rule)}` }) },
       places: world.checks.ports.auditRules,
       components: { ...world.kept, lock: createLock({ store: world.kept.store, processes, clock }, "components", { expires: "never" }) },
       ...world.checks.ports,

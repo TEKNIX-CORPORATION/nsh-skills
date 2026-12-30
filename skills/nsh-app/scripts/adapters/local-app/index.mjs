@@ -325,6 +325,37 @@ function clearAway(directory, root) {
 }
 
 export function createLocalApp({ most = MOST_FOLLOWED, linked = MOST_LINKED, put = placeNew, aside = null } = {}) {
+  /** All that whoever works on an app writes, without the files and folders in `besides`: a digest of what it says, when the newest of it was changed, and which files there are. */
+  async function sourceOf(root, besides = []) {
+    const hash = createHash("sha256").update(JSON.stringify(lockedIn(root).packages));
+    const directories = builtFrom(root);
+    let [count, at] = [0, 0];
+    const isBeside = (name) => besides.some((item) => `${name.split(path.sep).join("/")}/`.startsWith(`${item}/`));
+    const names = [];
+    for (const directory of directories) {
+      for await (const file of sources(directory, { linked: true, aside })) {
+        if (BESIDE.test(file) || path.basename(file) === LOCK) continue;
+        if ((count += 1) > most) break;
+        const name = path.relative(root, file);
+        if (isBeside(name)) continue;
+        names.push(name);
+        hash.update(`${name}\0`);
+        try {
+          if (lstatSync(file).isSymbolicLink()) hash.update(`${readlinkSync(file)}\0`);
+          const facts = statSync(file);
+          if (facts.isFile()) at = Math.max(at, facts.mtimeMs);
+          // By what it says, so that one that was only touched, or changed and changed back, is the same.
+          if (facts.isFile()) hash.update(facts.size > LONGEST_CODE ? `${facts.size}\0${facts.mtimeMs}` : readFileSync(file)).update("\0");
+          // The app is built from what a link leads to, unless that is read anyway.
+          else if (!directories.some((known) => inside(known, resolved(file)))) directories.push(resolved(file));
+        } catch {
+          // Gone or closed since it was listed: its name says that it was there.
+        }
+      }
+    }
+    return { says: hash.digest("hex"), at, names };
+  }
+
   return {
     isManifest: (name) => path.posix.basename(name) === MANIFEST,
     asks: (name) => ASKING.test(name),
@@ -456,7 +487,10 @@ export function createLocalApp({ most = MOST_FOLLOWED, linked = MOST_LINKED, put
       return new Map(
         names.map((name) => {
           const file = path.join(root, ...name.split("/"));
-          return [name, existsSync(file) ? readFileSync(file, "utf8") : null];
+          const facts = statSync(file, { throwIfNoEntry: false });
+          // A pipe would keep whoever reads it waiting for ever.
+          if (facts && !facts.isFile()) throw new Error(`${name} is no file`);
+          return [name, facts ? readFileSync(file, "utf8") : null];
         }),
       );
     },
@@ -532,29 +566,8 @@ export function createLocalApp({ most = MOST_FOLLOWED, linked = MOST_LINKED, put
       }
     },
 
-    async written(root) {
-      const hash = createHash("sha256").update(JSON.stringify(lockedIn(root).packages));
-      const directories = builtFrom(root);
-      let count = 0;
-      for (const directory of directories) {
-        for await (const file of sources(directory, { linked: true, aside })) {
-          if (BESIDE.test(file) || path.basename(file) === LOCK) continue;
-          if ((count += 1) > most) break;
-          hash.update(`${path.relative(root, file)}\0`);
-          try {
-            if (lstatSync(file).isSymbolicLink()) hash.update(`${readlinkSync(file)}\0`);
-            const facts = statSync(file);
-            // By what it says, so that one that was only touched, or changed and changed back, is the same.
-            if (facts.isFile()) hash.update(facts.size > LONGEST_CODE ? `${facts.size}\0${facts.mtimeMs}` : readFileSync(file)).update("\0");
-            // The app is built from what a link leads to, unless that is read anyway.
-            else if (!directories.some((known) => inside(known, resolved(file)))) directories.push(resolved(file));
-          } catch {
-            // Gone or closed since it was listed: its name says that it was there.
-          }
-        }
-      }
-      return hash.digest("hex");
-    },
+    written: async (root) => (await sourceOf(root)).says,
+    source: sourceOf,
 
     async fingerprint(root) {
       const hash = createHash("sha256");

@@ -117,9 +117,24 @@ When the person wants an app reviewed, linted or judged, and nothing changed, ru
 
 Say what it comes down to, the worst first, with one or two places as examples; not the whole list. An app that was built without this skill breaks many of these rules and can be a good app all the same. `catalog_has_it` is no mistake there: it only says that a ready-made one exists, and is no reason to replace what works. Say as well what this does not cover: types, tests, the build, screens no test opens and how it all looks. Change nothing until the person asks for it; then begin again with `start --intent change`.
 
-## 3. At the end
+## 3. An app on the web has to be found
 
-Say in the person's language what changed on the screen, which libraries were added (repository and commit), which components were written in place of a ready-made one, which are kept for their other apps, whether NSH was updated or the app repaired, how the app does on a weak machine and a poor connection where you went through that, and what could not be checked. Leave out names of steps and codes.
+A packaged NSH app is one empty page to whatever does not run it, and most of what collects for AI answers does not. So being found by search engines and by AI answers is a part of the work on every app that is published on the web, whether or not anybody has asked for it. `references/search.md` says all about it: what a page needs, what to write, and the command that makes the pages.
+
+`app.search` in the answer of `start` says how it stands, with the `page` to read. It is missing where an app is not for the web; for a new one ask yourself, as `start` cannot know it yet.
+
+| `app.search.state` | Do |
+|---|---|
+| `undecided` | Nobody has said yet whether this app is for everyone. Read the page before you design a screen or an address, and settle it with a `search.json` |
+| `public` | Read "Every page" there before you add or change one |
+| `private` | Nothing: the app is not for everyone |
+| `bad_search_file` | `search.json` cannot be used. Mend it as the page says |
+
+A `clean` from `verify` has a field `search` as long as something is left to do: `undecided` or `bad_search_file` as above, or `due` when the pages are older than the app or not there. Then package the app and run `search --target <app>`, as "Make the pages" says there. It says nothing against the app, which is `clean` all the same. It is about the person's site: publishing stays theirs to ask for.
+
+## 4. At the end
+
+Say in the person's language what changed on the screen, which libraries were added (repository and commit), which components were written in place of a ready-made one, which are kept for their other apps, whether NSH was updated or the app repaired, how the app does on a weak machine and a poor connection where you went through that, how many addresses have a page of their own to be found by, and what could not be checked. Leave out names of steps and codes.
 
 ## Limits
 

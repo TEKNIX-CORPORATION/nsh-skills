@@ -8,9 +8,11 @@ import { createGithub } from "./adapters/github/index.mjs";
 import { createHomebrew } from "./adapters/homebrew/index.mjs";
 import { createLocalApp } from "./adapters/local-app/index.mjs";
 import { createJscpd } from "./adapters/jscpd/index.mjs";
+import { createLocalBrowser } from "./adapters/local-browser/index.mjs";
 import { createLocalChecks } from "./adapters/local-checks/index.mjs";
 import { createLocalFit } from "./adapters/local-fit/index.mjs";
 import { createLocalBox } from "./adapters/local-box/index.mjs";
+import { createLocalSite } from "./adapters/local-site/index.mjs";
 import { createLocalWorkspace } from "./adapters/local-workspace/index.mjs";
 import { createNshSite } from "./adapters/nsh-site/index.mjs";
 import { createLocalShelf } from "./adapters/local-shelf/index.mjs";
@@ -109,6 +111,8 @@ export function compose({ home, edition = null, open = async () => null }) {
         fit: createLocalFit({ log }),
       };
     },
+    publishing: () => ({ visitor: createLocalBrowser({ workDir, log }), searching: data("search") }),
+    site: createLocalSite(),
     kit: { ...data("kit"), text: (name) => readFileSync(new URL(name, ASSETS), "utf8") },
     places: data("audit"),
     sizing: data("platforms"),

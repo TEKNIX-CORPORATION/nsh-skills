@@ -43,6 +43,7 @@
  * @property {(target: string) => Promise<string[]>} below   the apps in the folders of a repository; none where there is too much to look at
  * @property {(target: string) => string[]} around          the directory and those around it, the nearest first
  * @property {(root: string) => Promise<{ key: string, whole: boolean }>} fingerprint  `whole` unless there was too much to look at; `key` changes when anything the app is built from does, also in the directories it takes libraries from
+ * @property {(root: string, besides?: string[]) => Promise<{ says: string, at: number, names: string[] }>} source  what `written` goes by, without the files and folders in `besides`: another `says` when any of it says something else, when the newest of it was changed, and which files there are
  * @property {(root: string) => Promise<string>} written     changes when what a file says does that whoever works on the app writes, also in the directories it takes libraries from; not with pictures and notes, nor with what tools write or install; of the lock only which libraries it names
  * @property {(root: string) => Promise<string>} pins        changes when the versions it asks for or is locked to do
  * @property {(root: string) => Promise<AppLock>} lock                    `origin` is "registry", "path:…" or a repository's address
@@ -201,6 +202,52 @@
  * @property {(bundle: string, change: Change) => { before: string | null, after: string | null, aside: string | null }} kept
  * @property {() => { id: string, at: number }[]} list
  * @property {(id: string) => Promise<void>} remove
+ *
+ * @typedef {object} Seen                          what a visitor tells of one address; every address in it is where the site will be, not where it was looked at
+ * @property {"still" | "moving" | "failed" | "not_started" | "lost"} state  the last three: nobody would see the app there
+ * @property {string | null} error
+ * @property {string} at                           the address the app itself shows by then
+ * @property {string} title
+ * @property {string} lang
+ * @property {{ tag: string, name?: string, property?: string, content?: string, rel?: string, href?: string, text?: string }[]} head  what the app has put there
+ * @property {SeenPart[]} body                     what shows, and nothing that is hidden, typed in, or covered by another page
+ * @property {string[]} unanswered                 what the page asked for in vain
+ * @property {boolean} cut                         more is there than is in `body`
+ * @typedef {{ text: string } | { image: string, alt: string } | { tag: string, href?: string, inside: SeenPart[] }} SeenPart
+ *
+ * @typedef {object} Visitor                       opens a site as somebody would who has never been there
+ * @property {() => Promise<boolean>} ready
+ * @property {(request: { site: string, first: string[], page: (path: string) => string | null, asset: (path: string) => Buffer | string | null, found: (path: string, seen: Seen) => string[] | null }) => Promise<{ ok: true } | { ok: false, code: "no_browser" | "browser_failed" | "too_slow" | "stopped" }>} visit  each address of `first` and all that `found` adds, once; one that did not open a second time. `found` ends it with null
+ *
+ * @typedef {Record<string, string>} Digests        what each file says, by its name below the folder
+ *
+ * @typedef {object} SiteFolder                    where the toolchain has packaged an app for the web, which is only ever read, and where the site is made from it. The site holds nothing that cannot be made again: what the app's maker wants on it lies in `public` beside the app
+ * @property {(root: string) => Promise<string[]>} find
+ * @property {(root: string, folder: string) => Promise<{ ok: true, value: { place: string, home: string, here: boolean, id: string | null, at: number, stamp: string } } | { ok: false, code: "not_packaged" | "unknown_page" }>} look  `place` is the folder by its real name, `home` where its site is made, `here` whether it lies where the toolchain puts it, `id` that of the app it was made from, `at` when it was packaged, `stamp` another one when anything in it or in `public` is another
+ * @property {string} beside                       the name of that folder
+ * @property {(root: string, place: string) => Promise<string>} own  another one when anything in `public` is another. One that holds the packaged app itself counts as empty
+ * @property {(home: string, made: Digests[]) => Promise<{ missing: string[], changed: string[] }>} state  against that of `made` which fits best; without any, its first page is missing or changed. `changed` has what somebody has added as well, but for what is hidden
+ * @property {(root: string, folder: string, home: string, options: { made: Digests[] }) => Promise<{ ok: true, value: SiteDraft } | { ok: false, code: "not_packaged" | "unknown_page" } | { ok: false, code: "not_written", why: "no_room" | "denied" | "failed" }>} begin  one at a time for each home. `made` is what may have been made there before, none where nobody knows; it puts away what a run left that was cut short
+ *
+ * @typedef {object} SiteDraft                     a new site that nobody sees yet: all that was packaged, and all of `public`
+ * @property {string | null} base                  below which path it is published; null when its files are found from the first page only
+ * @property {string} title                        of the empty page
+ * @property {string} lang
+ * @property {string} stamp                        as `look` has it, of what this was begun with
+ * @property {string} own                          as `own` has it
+ * @property {string[]} unused                     what lies in `public` and is not on the site: the app has a file in that place, or it is no file. `lay` adds the small copies that would hide a file of its own
+ * @property {string} empty                        the page as it was packaged, without a word in it
+ * @property {string} unknown                      the same for addresses that no page is for: the app starts, and nobody keeps the address
+ * @property {(name: string) => boolean} has       never through a link
+ * @property {(name: string) => boolean} hasFolder
+ * @property {(name: string) => string | null} text
+ * @property {(name: string) => Buffer | null} asset
+ * @property {(name: string) => boolean} theirs    whether that place is taken
+ * @property {(page: { lang: string, title: string, head: string, body: string, style: string }) => string} fill
+ * @property {(files: Map<string, string>) => { ok: true, value: Digests } | { ok: false, code: "no_room" | "denied" | "failed" }} lay  compressed as well where the others are. The answer is the whole of the new site
+ * @property {() => boolean} same                  whether the package and `public` are still as they were at the beginning
+ * @property {() => { ok: true, value: { before: string[], edited: string[] } } | { ok: false, code: "no_room" | "denied" | "failed" }} finish  the whole new site for the old one, or nothing. An old one that is not as it was made is kept: `before` is all that are, `edited` what was found in one now
+ * @property {() => void} leave                    takes away what was not finished
  *
  * @typedef {object} UpgradeNotes                 what each release changed, newest first
  * @property {() => Promise<Result<{ version: string, text: string }[]>>} releases

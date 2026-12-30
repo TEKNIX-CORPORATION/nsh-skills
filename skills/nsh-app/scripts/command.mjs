@@ -22,7 +22,7 @@ export function options(words) {
     if (!words[i].startsWith("--")) return null;
     const name = words[i].slice(2);
     if (["force", "no-update", "give-up", "undo", "settled", "remove"].includes(name)) named[name] = true;
-    else if (["target", "intent", "needs", "take", "forget", "look", "prefer", "phase", "only", "turn", "lease", "rule"].includes(name) && i + 1 < words.length) named[name] = words[(i += 1)];
+    else if (["target", "intent", "needs", "take", "forget", "look", "prefer", "phase", "only", "turn", "lease", "rule", "folder"].includes(name) && i + 1 < words.length) named[name] = words[(i += 1)];
     else return null;
   }
   return named;
@@ -71,6 +71,11 @@ const COMMANDS = {
     return lookAtSizes({ ...deps, ...deps.checking() }, { target: given.target, job: deps.newJob() });
   },
 
+  async search(deps, given) {
+    const { search } = await import("./core/search.mjs");
+    return search({ ...deps, ...deps.publishing() }, { target: given.target, folder: given.folder ? path.resolve(given.folder) : null, job: deps.newJob() });
+  },
+
   async reminders(deps, given) {
     const { reminders } = await import("./core/wiring.mjs");
     return reminders(deps, { target: given.target, remove: given.remove ?? false, job: deps.newJob() });
@@ -104,7 +109,7 @@ async function selftest() {
     }
   }
   const deps = compose({ home: path.dirname(HERE) });
-  for (const part of [deps.discovery, deps.checking, deps.repairing]) part();
+  for (const part of [deps.discovery, deps.checking, deps.repairing, deps.publishing]) part();
   return { status: "ok", code: "works" };
 }
 

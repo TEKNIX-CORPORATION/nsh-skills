@@ -20,6 +20,7 @@ function given(words) {
 
 const KINDS = {
   repair: async (deps, { job, app }) => (await import("./core/repair.mjs")).runRepair({ ...deps, ...deps.repairing() }, { job, app }),
+  search: async (deps, { job, app }) => (await import("./core/search.mjs")).runSearch({ ...deps, ...deps.publishing() }, { job, app }),
   verify: async (deps, { job, app }) => (await import("./core/verify.mjs")).runVerify({ ...deps, ...deps.checking() }, { job, app }),
   discovery: async (deps, { job, force }) => (await import("./core/discovery.mjs")).runDiscovery({ ...deps, ...deps.discovery() }, { job, force }),
   update: async (deps, { job, force, app }) => (await import("./core/update.mjs")).runUpdate(deps, { job, force, app }),
