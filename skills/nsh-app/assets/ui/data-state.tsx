@@ -1,6 +1,7 @@
 // From the nsh-app kit; this copy is yours to change.
 import type { JSX, ResourceState } from "nsh";
-import { computed, Scroll, View } from "nsh";
+import { computed, createMotion, effect, Scroll, untracked, View } from "nsh";
+import { ARRIVE } from "./motion";
 import { Button, Icon } from "./primitives";
 import { EmptyState, ErrorState, Skeleton } from "./states";
 import { Caption } from "./text";
@@ -32,7 +33,12 @@ function defaultIsEmpty<T>(value: T): boolean {
   return Array.isArray(value) && value.length === 0;
 }
 
-/** Renders loading, empty, error, refresh-error, or data states for an NSH resource. */
+/**
+ * Renders loading, empty, error, refresh-error, or data states for an NSH
+ * resource. What has loaded comes in, and stays where it is while it is loaded
+ * anew. Where the source lets go of its value the placeholder is back, and what
+ * takes its place then comes in like the first.
+ */
 export function DataState<T>(props: DataStateProps<T>) {
   // Loaded, and nothing came: that is empty, too, and not a screen with nothing on it.
   const hasValue = computed(() => props.source() !== undefined && props.source() !== null);
@@ -77,8 +83,22 @@ export function DataState<T>(props: DataStateProps<T>) {
 
   const valueAccessor = () => definedValue() as T;
 
+  // The box is one and the same whatever it holds, so what it says and who is in it stay when that changes. What has loaded lies in the box itself, for whoever says how the box is laid out says it of what is in it: so it is the box that brings it in.
+  const motion = createMotion(untracked(showContent) ? { enter: ARRIVE } : {});
+  let there = untracked(showContent);
+  effect(() => {
+    const shows = showContent();
+    if (shows && !there) {
+      void motion.play(ARRIVE);
+    } else if (!shows && there) {
+      // Gone while it still came in: what takes its place stands in the same box, and does not come in with the rest of that.
+      motion.reset();
+    }
+    there = shows;
+  });
+
   return (
-    <View testID={props.testID} class={props.class ? `w-full gap-3 ${props.class}` : "w-full gap-3"}>
+    <View testID={props.testID} class={props.class ? `w-full gap-3 ${props.class}` : "w-full gap-3"} style={motion.style}>
       <If when={showRefreshNotice()}>
         <View
           role="alert"
@@ -99,6 +119,8 @@ export function DataState<T>(props: DataStateProps<T>) {
           </Button>
         </View>
       </If>
+
+      <If when={showContent()}>{props.children(valueAccessor)}</If>
 
       {/* With large text in a low window a message is higher than its place, and the way to try again is at its end. */}
       <If when={!showContent()}>
@@ -128,10 +150,6 @@ export function DataState<T>(props: DataStateProps<T>) {
             {props.empty ?? <EmptyState title={WORDS.empty} />}
           </If>
         </Scroll>
-      </If>
-
-      <If when={showContent()}>
-        {props.children(valueAccessor)}
       </If>
     </View>
   );

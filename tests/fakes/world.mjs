@@ -241,7 +241,7 @@ export function createFakeChecks(clock, files = new Map()) {
         return { screens, files, other: 0, ...fake.fit };
       },
     },
-    sizing: { families: { desk: { names: ["desk"], window: true, sizes: [{ size: "default", width: 1000, height: 800, text: 1 }, { size: "smallest", width: 400, height: 300, text: 1 }, { size: "default", width: 1000, height: 800, text: 1.5 }] }, phone: { names: ["phone"], sizes: [{ width: 390, height: 800, text: 1 }, { width: 320, height: 600, text: 2 }] } }, fixes: { text_cut: "Let it wrap.", out_of_window: "Let it scroll.", out_of_box: "Let it grow." } },
+    sizing: { families: { desk: { names: ["desk"], window: true, sizes: [{ size: "default", width: 1000, height: 800, text: 1 }, { size: "smallest", width: 400, height: 300, text: 1 }, { size: "default", width: 1000, height: 800, text: 1.5 }] }, phone: { names: ["phone"], sizes: [{ width: 390, height: 800, text: 1 }, { width: 320, height: 600, text: 2 }] } }, fixes: { text_cut: "Let it wrap.", out_of_window: "Let it scroll.", out_of_box: "Let it grow.", arrives_still: "Let it come in." } },
     auditRules: { ui: ["src/ui"], screens: ["src/screens"], platform: "tool", basics: {}, surfaces: [], fixes: { catalog_has_it: "Take that one.", not_reusable: "Pass it in.", unread_file: "Write it plainly.", exception_without_reason: "Say why." } },
   };
   return fake;

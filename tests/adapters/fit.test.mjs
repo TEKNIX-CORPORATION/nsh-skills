@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -7,6 +8,7 @@ import { createLocalApp } from "../../skills/nsh-app/scripts/adapters/local-app/
 import { createLocalFit } from "../../skills/nsh-app/scripts/adapters/local-fit/index.mjs";
 import { canConfine } from "../../skills/nsh-app/scripts/lib/confine.mjs";
 import { outcomeOf, run } from "../../skills/nsh-app/scripts/lib/run.mjs";
+import { PICTURES } from "../fakes/probe.mjs";
 
 let box;
 let count = 0;
@@ -34,9 +36,11 @@ function lay(script, files = {}) {
 import fs from "node:fs";
 import path from "node:path";
 const words = process.argv.slice(2);
-const names = words.slice(1, words.indexOf("--reporter"));
+const names = words.slice(1, words.findIndex((word) => word.startsWith("--")));
+const traced = words.includes("--trace");
+const probed = names[0].endsWith("/probe/probe.test.tsx");
 const runs = names.map((name) => {
-  const home = /^.*?\\/\\d+-\\d+(?:-again)?/.exec(name)[0];
+  const home = probed ? path.dirname(name) : /^.*?\\/\\d+-\\d+(?:-again|-moves)?/.exec(name)[0];
   return { name, home, ...JSON.parse(/const RUN: any = (.*);/.exec(fs.readFileSync(home + "/harness.ts", "utf8"))[1]) };
 });
 const frame = ["view", "page", 0, 0, 10, 10, 0, [["text", 0, 1, 1, 5, 5, 1, []]]];
@@ -56,6 +60,42 @@ const one = (text = 'import "nsh/test";', turns = [{ at: 8, length: 8, to: "harn
 const JOB = process.pid.toString(16).padStart(8, "0");
 const measure = ({ root, toolchain }, given = {}, by = fit) => by.measure({ toolchain, root, job: `${JOB.slice(0, 4)}-${JOB.slice(4)}-4e5f`, tests: [one()], sizes: SIZES, ...given });
 const DRAWS = "for (const run of runs) say(run, { step: 'open', tree: [frame], texts: ['Hi'] }); report();";
+/** What the toolchain and the harness print, as the marks and the blocks of one test that is called "t". */
+const block = (label, ...lines) => [`── ${label}: ${lines.length} items`, ...lines.map((line) => `   ${line}`)];
+const texts = (from, above, ...words) => words.flatMap((word, at) => [`Create { id: ${from + at}, kind: Text }`, `Insert { parent: ${above}, child: ${from + at}, before: None }`, `Text { id: ${from + at}, text: "${word}" }`]);
+const panel = (id, ...words) => [`Create { id: ${id}, kind: View }`, `Insert { parent: 2, child: ${id}, before: None }`, ...texts(id + 1, id, ...words)];
+const MOVING = ["Animation(CreateValue { node: 5, value: 0.0 })", "Animation(StartComposite { animation: 2, spec: Run { node: 5, driver: Timing { to: 1.0, duration_ms: 240.0 } } })"];
+const bound = (id) => `AnimationBindings { id: ${id}, bindings: [(Opacity, 5)] }`;
+const act = (number, begins, ...drawn) => [{ app: 1, number, begins }, ...drawn, { app: 1, number, done: true }];
+const testOf = (name, ...steps) => [{ declares: name }, { fresh: true, case: name }, ...steps.flat(), { over: true }, { ended: true }];
+const PROBED = testOf("probe", ...PICTURES.map(([label, lines], at) => act(at + 1, at ? "press id:on" : "open", ...block(label, ...lines))));
+const OPENS = (moves) => act(1, "open", ...block("open(App.tsx)", ...(moves ? MOVING : []), ...panel(2, "one", "two", "three"), ...(moves ? [bound(2)] : [])));
+const CAME = (moves = false) => testOf("t", OPENS(moves));
+/** The same with one more step, and cut short before its end. */
+const CUT = testOf("t", OPENS(false), act(2, "wait")).slice(0, -2);
+/** In the run that looks at what moves each picture is printed, and beside it, on the other output, it is told how much was drawn, and what the harness tells, always with how often the app has drawn by then: it is closed with its test. The probe comes out as `probe`, and of each test what `script` makes of it; the rest draw as ever. */
+const TRACES = (script = `print(run, ${JSON.stringify(CAME())});`, probe = PROBED) => `
+let drawn = 0;
+let open = false;
+const print = (run, lines) => {
+  for (const line of lines) {
+    if (typeof line === "string") {
+      const items = /^── .*: (\\d+) items$/.exec(line)?.[1];
+      if (items) process.stderr.write("perf commit: 9 ops, 9µs (list js 9µs), " + items + " mount items, 9 nodes\\n");
+      if (items) drawn += 1;
+      process.stdout.write(line + "\\n");
+      continue;
+    }
+    if (line.done) open = true;
+    if (line.ended) open = false;
+    process.stderr.write(run.mark + JSON.stringify({ size: run.size, test: run.test, ...line, drew: open ? [[1, drawn]] : [] }) + "\\n");
+  }
+};
+if (traced) {
+  const [run] = runs;
+  if (probed) { ${typeof probe === "string" ? probe : `print(run, ${JSON.stringify(probe)});`} }
+  else { ${script} }
+} else { ${DRAWS} }`;
 
 test("each test is run at each size, from copies that lead back to the app's own files", async () => {
   const text = 'import { open } from "nsh/test";\nimport { go } from "@/tests/help/go";\nimport { s } from "../src/s";\nimport { o } from "../../other/o";\n';
@@ -136,18 +176,18 @@ test("what is put in the place of the person's list while the tests run is not w
 });
 
 test("a run that was cut short is cleared away by the next one, which gives back what it had taken", async () => {
-  const dead = { ".nsh/fit/dead0000/made-by-nsh-app.json": "{}", ".nsh/fit/dead0000/last-failed.json": '["App.test.tsx"]', ".nsh/fit/dead0000/0-0/harness.ts": "" };
-  const app = lay(DRAWS, { ...dead, [LAST]: '[".nsh/fit/dead0000/0-0/App.test.tsx"]' });
+  const dead = { ".nsh/fit/run-dead0000/made-by-nsh-app.json": "{}", ".nsh/fit/run-dead0000/last-failed.json": '["App.test.tsx"]', ".nsh/fit/run-dead0000/0-0/harness.ts": "" };
+  const app = lay(DRAWS, { ...dead, [LAST]: '[".nsh/fit/run-dead0000/0-0/App.test.tsx"]' });
   await measure(app);
   assert.deepEqual([lastOf(app), under(app)], ['["App.test.tsx"]', ["test"]]);
-  const torn = lay(DRAWS, { ".nsh/fit/dead0000/made-by-nsh-app.json": '{"as', [LAST]: '[".nsh/fit/dead0000/0-0/App.test.tsx"]' });
+  const torn = lay(DRAWS, { ".nsh/fit/run-dead0000/made-by-nsh-app.json": '{"as', [LAST]: '[".nsh/fit/run-dead0000/0-0/App.test.tsx"]' });
   await measure(torn);
   assert.equal(lastOf(torn), null, "nobody can run copies that are gone");
 });
 
 test("a list that cannot be put back is kept, and nothing is run until it is", { skip: process.getuid?.() === 0 }, async () => {
   const app = lay(`${DRAWS} fs.writeFileSync("${LAST}", JSON.stringify(names)); fs.chmodSync(path.dirname(runs[0].home), 0o500);`, { [LAST]: '["App.test.tsx"]' });
-  const home = path.join(app.root, ".nsh/fit", JOB);
+  const home = path.join(app.root, ".nsh/fit", `run-${JOB}`);
   assert.equal((await measure(app, {}, open)).ran, true);
   assert.deepEqual([JSON.parse(lastOf(app)).length, readFileSync(path.join(home, "last-failed.json"), "utf8")], [2, '["App.test.tsx"]'], "neither is lost");
   assert.deepEqual([(await measure(app, { job: "ffffffff" }, open)).code, app.calls().length], ["failed", 1]);
@@ -176,12 +216,41 @@ test("what a dead run has put aside goes with it, and no folder that is not that
   }
 });
 
+test("only what is called as a run is, is taken for one that was cut short", async () => {
+  const app = lay(DRAWS);
+  const names = ["run-notes", "run-1", "run-DEAD0000", "run-dead00000"];
+  for (const name of [...names, "run-dead0000"]) mkdirSync(path.join(app.root, ".nsh/fit", name), { recursive: true });
+  assert.equal((await measure(app)).ran, true);
+  assert.deepEqual(readdirSync(path.join(app.root, ".nsh/fit")).sort(), [...names].sort());
+});
+
+test("a run that was cut short while it made its folders leaves nothing either", async () => {
+  const app = lay(DRAWS);
+  const [nothing, torn, full] = ["run-dead0000", "run-dead0001", "run-dead0002"].map((name) => path.join(app.root, ".nsh/fit", name));
+  for (const home of [nothing, torn, full]) mkdirSync(home, { recursive: true });
+  // One was still writing in its folder elsewhere whose that is; in the other one lies more than that.
+  const [half, theirs] = [torn, full].map((home) => {
+    const aside = mkdtempSync(path.join(realpathSync("/tmp"), "nsh-fit-"));
+    writeFileSync(path.join(home, "made-by-nsh-app.json"), JSON.stringify({ aside }));
+    writeFileSync(path.join(aside, "made-by-nsh-app.json"), '{"ho');
+    return aside;
+  });
+  writeFileSync(path.join(theirs, "notes.txt"), "x");
+  try {
+    assert.equal((await measure(app)).ran, true);
+    assert.deepEqual([existsSync(path.join(app.root, ".nsh/fit")), existsSync(half), readdirSync(theirs).length], [false, false, 2]);
+  } finally {
+    for (const folder of [half, theirs]) rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 test("only what was made here is taken away", async () => {
   const theirs = { ".nsh/fit/layout.json": "a picture of the screen", ".nsh/fit/captures/one.json": "x" };
   const app = lay(DRAWS, theirs);
   symlinkSync(path.join(app.root, ".nsh/fit/captures"), path.join(app.root, ".nsh/fit/linked"));
+  for (const name of ["to-come", "8feb709a"]) mkdirSync(path.join(app.root, ".nsh/fit", name));
   assert.equal((await measure(app)).ran, true);
-  assert.deepEqual(readdirSync(path.join(app.root, ".nsh/fit")).sort(), ["captures", "layout.json", "linked"]);
+  assert.deepEqual(readdirSync(path.join(app.root, ".nsh/fit")).sort(), ["8feb709a", "captures", "layout.json", "linked", "to-come"], "nor a folder that is still empty, such as one with the name of a commit");
   assert.equal(readFileSync(path.join(app.root, ".nsh/fit/captures/one.json"), "utf8"), "x");
 });
 
@@ -288,7 +357,7 @@ test("a look writes nowhere but in the folders of the tools, neither in the app 
     return JSON.parse(readFileSync(path.join(app.root, ".nsh/done.json"), "utf8"));
   };
   const [done, temporary] = await written(true);
-  assert.deepEqual([done, /^\/private\/tmp\/nsh-fit-\w{6}$/.test(temporary), existsSync(temporary)], [[".nsh/ok", "target/ok", "TMPDIR"], true, false]);
+  assert.deepEqual([done, /^\/private\/tmp\/nsh-fit-\w{12}$/.test(temporary), existsSync(temporary)], [[".nsh/ok", "target/ok", "TMPDIR"], true, false]);
   const lost = process.env.TMPDIR;
   try {
     process.env.TMPDIR = path.join(box, "no such folder");
@@ -322,6 +391,18 @@ test("a helper that goes on talking after the command has ended is not waited fo
   assert.deepEqual([outcomeOf(ended), ended.timedOut, Date.now() - from < 9000], [{ ok: true }, false, true]);
   const late = await run(process.execPath, ["-e", "process.on('SIGTERM', () => process.exit(0)); setTimeout(() => {}, 60000);"], { timeoutMs: 800 });
   assert.deepEqual([late.exit, outcomeOf(late)], [0, { ok: false, code: "timeout" }]);
+});
+
+test("a command that does not listen is ended also where nobody can say what runs here", { skip: process.platform === "win32" }, async () => {
+  const { PATH } = process.env;
+  const from = performance.now();
+  process.env.PATH = box;
+  try {
+    const ended = await run(process.execPath, ["-e", "process.on('SIGTERM', () => {}); setTimeout(() => {}, 60000);"], { timeoutMs: 500 });
+    assert.deepEqual([ended.timedOut, ended.signal, performance.now() - from < 12_000], [true, "SIGKILL", true]);
+  } finally {
+    process.env.PATH = PATH;
+  }
 });
 
 test("a clock that is set back does not make anybody wait", { timeout: 20_000 }, async (context) => {
@@ -369,4 +450,197 @@ test("a theme is read with its lines, from the manifest or a file of its own", a
   assert.deepEqual([inline.theme.file, inline.theme.light, inline.theme.dark], ["nsh.json", { ring: { value: "#fff", line: 3 } }, {}]);
   for (const text of ["not json", '{ "cssVars": [] }', '{ "cssVars": { "light": "x" } }']) assert.deepEqual((await design({ "nsh.json": '{ "theme": "t.json" }', "t.json": text })).theme.light, {});
   assert.deepEqual((await design({ "nsh.json": '{ "theme": "gone.json" }' })).theme, { file: "gone.json", both: {}, light: {}, dark: {} });
+});
+
+const usual = [SIZES[1], { ...SIZES[0], usual: true }];
+const moving = (app, given = {}, by = fit) => measure(app, { motion: true, sizes: usual, ...given }, by);
+const many = (count) => Array.from({ length: count }, (_, at) => one(undefined, undefined, `t/${at}.test.ts`));
+const wait = (ms) => `await new Promise((done) => setTimeout(done, ${ms}));`;
+
+test("what moves is looked at once more at the usual size, each file in a run of its own, and only where it is asked for", async () => {
+  const facts = path.join(box, "moves.txt");
+  const app = lay(TRACES(`fs.appendFileSync(${JSON.stringify(facts)}, JSON.stringify([run.size, run.test, run.motion, run.width]) + "\\n"); print(run, run.test === 1 ? ${JSON.stringify(CAME(true))} : ${JSON.stringify(CAME())}); process.exitCode = 1;`), { [LAST]: '["App.test.tsx"]' });
+  const seen = await moving(app, { tests: many(3) });
+  assert.deepEqual([seen.ran, seen.code, seen.screens.length], [true, null, 6]);
+  const came = (count) => [{ name: "t", whole: true, steps: [{ step: "open", nth: 1, arrivals: [{ texts: ["one", "two", "three"], shown: 3, moving: count }] }] }];
+  assert.deepEqual(seen.motion, [{ test: 0, whole: true, cases: came(0) }, { test: 1, whole: true, cases: came(3) }, { test: 2, whole: true, cases: came(0) }], "a run in which a test fails is read like the others");
+  assert.deepEqual(readFileSync(facts, "utf8").trim().split("\n").sort().map((line) => JSON.parse(line)), [[1, 0, true, 1000], [1, 1, true, 1000], [1, 2, true, 1000]]);
+  const [first, second, ...others] = app.calls().map(({ words }) => words);
+  assert.deepEqual([first.includes("--trace"), second[1].endsWith("/probe/probe.test.tsx"), second.slice(2)], [false, true, ["--trace", "--jobs", "1"]], "the probe comes before all others");
+  assert.deepEqual(others.map(([word, name, ...rest]) => [word, name.slice(name.indexOf("-moves")), rest.length]).sort(), [0, 1, 2].map((at) => ["test", `-moves/t/${at}.test.ts`, 3]));
+  assert.deepEqual([lastOf(app), under(app)], ['["App.test.tsx"]', ["test"]], "nothing of it is left");
+  const plain = lay(TRACES());
+  assert.deepEqual([(await measure(plain)).motion, plain.calls().length], [null, 1]);
+});
+
+test("a file whose tests are all left out has nothing to be seen, and one that goes wrong after the first of them has", async () => {
+  const app = lay(TRACES(`print(run, [{ skips: true }]); if (run.test === 1) { process.stderr.write("error t/1.test.ts: Error: load\\n"); process.exitCode = 1; }`));
+  assert.deepEqual((await moving(app, { tests: many(2) })).motion.map(({ whole }) => whole), [true, false]);
+});
+
+test("where the text is another one than was known, nobody says what stands still, and the sizes count", async () => {
+  const old = `process.stderr.write("error: unexpected argument '--trace' found\\n"); process.exit(2);`;
+  const other = JSON.parse(JSON.stringify(PROBED).replaceAll("Animation(StartComposite", "Motion(Begin"));
+  for (const probe of [old, other, "", "process.kill(process.pid, 'SIGKILL'); setTimeout(() => {}, 9000); await new Promise(() => {});"]) {
+    const app = lay(TRACES(undefined, probe));
+    const seen = await moving(app, { tests: many(20) });
+    assert.deepEqual([seen.ran, seen.code, seen.screens.length, seen.motion, app.calls().length], [true, null, 40, null, 2], "and no more are begun");
+  }
+  assert.match(logged.at(-1)[1], /^motion, probe: exit /);
+});
+
+test("of a file that has not come to its end nothing is told but that, and the others count", async () => {
+  const app = lay(TRACES(`if (run.test === 1) { print(run, ${JSON.stringify(CUT)}); } else if (run.test === 2) process.stderr.write("error t/2.test.ts: Error: load\\n"); else print(run, ${JSON.stringify(CAME())});`));
+  const seen = await moving(app, { tests: many(14) });
+  assert.deepEqual(seen.motion.map(({ whole }) => whole), Array.from({ length: 14 }, (_, at) => ![1, 2].includes(at)));
+  assert.deepEqual([seen.motion[1].cases, seen.motion[2].cases], [[], []]);
+  assert.deepEqual([1, 2].map((at) => logged.some(([, text]) => text.startsWith(`motion, t/${at}.test.ts: exit `))), [true, true]);
+});
+
+test("when time is over no more files are begun or written, and the files that were seen until then count", async () => {
+  // One takes too long, and with each of the others a while goes by.
+  const copies = path.join(box, "copies.txt");
+  const app = lay(TRACES(`fs.appendFileSync(${JSON.stringify(copies)}, fs.readdirSync(".nsh/fit/" + fs.readdirSync(".nsh/fit")[0]).filter((name) => name.endsWith("-moves")).length + "\\n"); print(run, ${JSON.stringify(CUT)}); ${wait(300)} if (run.test === 2) ${wait(20_000)} print(run, ${JSON.stringify(CAME().slice(-2))});`));
+  const from = Date.now();
+  const seen = await moving(app, { tests: many(200) }, createLocalFit({ log, limitMs: 4500 }));
+  const whole = seen.motion.filter((file) => file.whole).map(({ test: at }) => at);
+  assert.deepEqual([seen.ran, seen.code, seen.screens.length, seen.motion.length], [true, null, 400, 200]);
+  assert.ok(whole.length > 3 && whole.length < 150 && whole.includes(3) && !whole.includes(199), String(whole));
+  assert.deepEqual([seen.motion[2].whole, seen.motion[2].cases], [false, []], "nobody knows how the one goes on that was cut short");
+  assert.ok(app.calls().filter(({ words }) => words.includes("--trace")).length < 170, "they are not all begun");
+  const written = readFileSync(copies, "utf8").trim().split("\n").map(Number);
+  assert.ok(written[0] <= 8 && Math.max(...written) <= written.length + 8, "a copy is there when its turn has come, and not before");
+  assert.ok(Date.now() - from < 13_000, `${Date.now() - from} ms`);
+  const stuck = lay(TRACES(undefined, "await new Promise((done) => setTimeout(done, 60000));"));
+  assert.deepEqual([(await moving(stuck, {}, createLocalFit({ log, limitMs: 3000 }))).motion, under(stuck)], [null, []]);
+  const slow = lay(`if (traced) process.exit(9); ${DRAWS} setTimeout(() => {}, 60000);`);
+  assert.deepEqual([(await moving(slow, {}, createLocalFit({ log, limitMs: 1500 }))).code, slow.calls().length], ["timeout", 1], "nor is it begun then");
+});
+
+test("something that goes wrong while somebody looks at what moves takes nothing from what was measured", async () => {
+  const app = lay(`if (!traced) fs.writeFileSync(names[0].split("/").slice(0, 3).join("/") + "/probe", "in the way"); ${TRACES()}`);
+  const seen = await moving(app);
+  assert.deepEqual([seen.ran, seen.code, seen.screens.length, seen.motion, app.calls().length, under(app)], [true, null, 2, null, 1, []]);
+  assert.match(logged.at(-1)[1], /^motion: Error: EEXIST/);
+});
+
+test("a copy that cannot be written ends nothing that is under way, and nothing is cleared away before the last run is over", async () => {
+  const ends = path.join(box, "ends.txt");
+  // In the place of the fourth copy lies a file: whoever was to write it fails while three others run.
+  const app = lay(`if (!traced) fs.writeFileSync(names[0].split("/").slice(0, 3).join("/") + "/1-3-moves", "in the way"); ${TRACES(`${wait(600)} fs.appendFileSync(${JSON.stringify(ends)}, fs.existsSync(run.name) + "\\n"); print(run, ${JSON.stringify(CAME())});`)}`);
+  const { motion } = await moving(app, { tests: many(4) });
+  assert.deepEqual([motion.map(({ whole }) => whole), readFileSync(ends, "utf8"), under(app)], [[true, true, true, false], "true\n".repeat(3), []]);
+  assert.match(logged.at(-1)[1], /^motion: Error: EEXIST/);
+});
+
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const until = async (is, ms = 15_000) => {
+  for (const end = Date.now() + ms; Date.now() < end && !is(); ) await new Promise((done) => setTimeout(done, 25));
+  return is();
+};
+
+test("no run that looks at what moves outlives the process that started it, so the lock has to know only that one", { skip: !canConfine() }, async () => {
+  const pids = path.join(box, "pids.txt");
+  // Each of them is stuck, and has started another one that is as well.
+  const app = lay(TRACES(`const { spawn } = await import("node:child_process"); const other = spawn("sleep", ["300"], { stdio: "inherit" }); fs.appendFileSync(${JSON.stringify(pids)}, process.pid + "\\n" + other.pid + "\\n"); process.on("SIGTERM", () => {}); ${wait(300_000)}`));
+  const heard = path.join(box, "heard.txt");
+  const script = path.join(box, "worker.mjs");
+  writeFileSync(script, `import { appendFileSync } from "node:fs";
+import { createLocalFit } from ${JSON.stringify(new URL("../../skills/nsh-app/scripts/adapters/local-fit/index.mjs", import.meta.url).href)};
+const fit = createLocalFit({ log: { write() {} } });
+await fit.measure({ ...${JSON.stringify({ toolchain: app.toolchain, root: app.root, job: "0a1b-2c3d", tests: many(3), sizes: SIZES })}, motion: true, onChild: (pid) => appendFileSync(${JSON.stringify(heard)}, pid + "\\n") });`);
+  const worker = spawn(process.execPath, [script], { stdio: "ignore" });
+  const begun = () => (existsSync(pids) ? readFileSync(pids, "utf8").trim().split("\n").map(Number) : []);
+  assert.equal(await until(() => begun().length === 6), true);
+  assert.deepEqual([begun().every(alive), readFileSync(heard, "utf8").trim().split("\n").length], [true, 1], "only the run at the sizes is told of");
+  worker.kill("SIGKILL");
+  assert.equal(await until(() => !begun().some(alive), 3000), true, "whatever they do about being told to end");
+});
+
+test("a run that prints without an end is ended while it does, and nothing of it is written down", async () => {
+  const chunk = JSON.stringify(`${"x".repeat(1023)}\n`);
+  // A pipe that Node has printed to once does not wait for its reader: when it is full, it is tried again.
+  const app = lay(TRACES(`print(run, ${JSON.stringify(CUT)}); const chunk = ${chunk}.repeat(1024); for (;;) try { fs.writeSync(1, chunk); } catch (error) { if (error.code !== "EAGAIN") throw error; }`));
+  const from = Date.now();
+  let most = 0;
+  const looking = setInterval(() => {
+    for (const name of readdirSync(app.root, { recursive: true })) most = Math.max(most, lstatSync(path.join(app.root, name), { throwIfNoEntry: false })?.size ?? 0);
+  }, 100);
+  const { motion } = await moving(app);
+  clearInterval(looking);
+  assert.deepEqual(motion[0], { test: 0, whole: false, cases: [] });
+  assert.ok(most < 1024 * 1024 && Date.now() - from < 30_000, `${most} bytes, ${Date.now() - from} ms`);
+  assert.match(logged.at(-1)[1], /^motion, tests\/a\.test\.tsx: exit \S+, too much\n/);
+});
+
+test("a run that had to be ended may have had more to say, whatever it had said by then", async () => {
+  const ends = ["process.kill(process.pid, 'SIGKILL'); await new Promise(() => {});", `for (;;) try { fs.writeSync(1, "x".repeat(1024 * 1024) + "\\n"); } catch (error) { if (error.code !== "EAGAIN") throw error; }`, wait(60_000), "process.exitCode = 1;"];
+  const app = lay(TRACES(`print(run, ${JSON.stringify(CAME())}); switch (run.test) { ${ends.map((end, at) => `case ${at}: { ${end} break; }`).join(" ")} }`));
+  const { motion } = await moving(app, { tests: many(4) }, createLocalFit({ log, limitMs: 9000 }));
+  assert.deepEqual(motion.map(({ whole, cases }) => [whole, cases.map((one) => one.whole)]), [[false, []], [false, []], [false, []], [true, [true]]]);
+});
+
+test("a run is not begun when its copy was ready only after the time was over, nor is the probe", async () => {
+  const app = lay(TRACES());
+  // The clock goes on by a minute with each file that is written.
+  const { now } = performance;
+  let ahead = 0;
+  const slow = { name: "tests/slow.test.tsx", files: [{ name: "tests/slow.test.tsx", text: 'import "nsh/test";', get turns() {
+    ahead += traced ? 5 * 60_000 : 0;
+    return [{ at: 8, length: 8, to: "harness" }];
+  } }] };
+  let traced = false;
+  performance.now = () => now.call(performance) + ahead;
+  try {
+    const seen = await moving(app, { tests: [slow], onChild: () => (traced = true) });
+    assert.deepEqual([seen.ran, seen.motion.map(({ whole }) => whole), app.calls().length], [true, [false], 2], "the sizes and the probe, and no more");
+    const none = lay(TRACES());
+    const late = await moving(none, { onChild: () => (ahead += 20 * 60_000) });
+    assert.deepEqual([late.motion, none.calls().length], [null, 1], "nor is anything written for it");
+  } finally {
+    performance.now = now;
+  }
+});
+
+test("where the list of what has failed cannot be kept from so many runs, nobody looks at what moves", async () => {
+  const app = lay(TRACES(), { [LAST]: '["App.test.tsx"]' });
+  const seen = await moving(app, { tests: many(14) }, open);
+  assert.deepEqual([seen.ran, seen.motion, seen.screens.length, app.calls().length, lastOf(app)], [true, null, 28, 1, '["App.test.tsx"]']);
+});
+
+test("each run is kept from the list where that lies when it begins", { skip: !canConfine() }, async () => {
+  const theirs = path.join(box, "theirs");
+  mkdirSync(theirs);
+  writeFileSync(path.join(theirs, "last-failed.json"), "theirs");
+  // While the probe runs somebody puts the toolchain's folder elsewhere.
+  const writes = `try { fs.writeFileSync("${LAST}", "ours"); fs.appendFileSync(${JSON.stringify(path.join(box, "wrote.txt"))}, "once "); } catch {}`;
+  const app = lay(TRACES(`${writes} print(run, ${JSON.stringify(CAME())});`, `${wait(1500)} print(run, ${JSON.stringify(PROBED)});`), { [LAST]: "before" });
+  const looked = moving(app, { tests: many(3) });
+  assert.equal(await until(() => existsSync(path.join(app.at, "calls.txt")) && app.calls().length === 2), true);
+  rmSync(path.join(app.root, ".nsh/test"), { recursive: true });
+  symlinkSync(theirs, path.join(app.root, ".nsh/test"));
+  const { motion } = await looked;
+  assert.deepEqual([motion.every(({ whole }) => whole), readFileSync(path.join(theirs, "last-failed.json"), "utf8"), existsSync(path.join(box, "wrote.txt"))], [true, "theirs", false]);
+});
+
+test("a test that is meant to be still is declared so in the copy for this run, and in no other", async () => {
+  const seenIn = path.join(box, "names.txt");
+  const text = 'import "nsh/test";\ntest("board", () => {});';
+  const quiet = [one(text, [{ at: 8, length: 8, to: "harness" }, { at: text.indexOf('("board"'), length: 0, to: "quiet" }])];
+  const says = `for (const run of runs) if (!probed) fs.appendFileSync(${JSON.stringify(seenIn)}, traced + " " + fs.readFileSync(run.name, "utf8").split("\\n")[1] + "\\n");`;
+  await moving(lay(`${says} ${TRACES()}`), { tests: quiet });
+  assert.deepEqual(readFileSync(seenIn, "utf8").trim().split("\n"), ['false test("board", () => {});', 'false test("board", () => {});', 'true test.quiet("board", () => {});']);
+});
+
+test("a look at what moves writes nothing in the app either", { skip: !canConfine() }, async () => {
+  const app = lay(TRACES(`const wrote = tryAll(["App.tsx", "../loose.txt"]); print(run, JSON.parse(JSON.stringify(${JSON.stringify(CAME())}).replaceAll(/\\bone\\b/g, wrote.length ? "wrote" : "kept")));`), { "App.tsx": "mine" });
+  const { motion } = await moving(app, { untouched: true });
+  assert.deepEqual([motion[0].cases[0].steps[0].arrivals[0].texts[0], readFileSync(path.join(app.root, "App.tsx"), "utf8")], ["kept", "mine"]);
 });

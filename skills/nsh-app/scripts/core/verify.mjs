@@ -6,7 +6,7 @@ import { audit, readOwn, repeatable } from "./audit.mjs";
 import { noted, sourceKeys, sourcesFor } from "./catalog.mjs";
 import { keepAll, owe, owedBy, packed, switchedOffOwn } from "./components.mjs";
 import { lostNote, noteName } from "./editions.mjs";
-import { fitStep, NOT_MEASURED, roomOf } from "./fit.mjs";
+import { fitStep, NOT_MEASURED, roomOf, unseenBy } from "./fit.mjs";
 import { counted, lostTests, MOST_SHOWN, newOnes, shown, shownTests } from "./findings.mjs";
 import { FORGOTTEN_MS } from "./leases.mjs";
 import { reviewLock, trustedBy } from "./mend.mjs";
@@ -28,6 +28,7 @@ const OURS = ["audit", "fit"];
 /** For whoever only wants to know how the screens stand. */
 const LOOK = "look";
 const MOST_LISTED = 100;
+const MOST_REMINDED = 10;
 
 /** What the catalog has for this app, or had when the work began, and whose app it is. */
 async function knownFor(deps, app, note) {
@@ -83,7 +84,7 @@ async function runSteps(deps, { job, root, path, only, phase, note, onChild, bea
   };
   const toolchain = async () => {
     for (const step of ["check", "test", "build"]) if (wanted(step)) outcome[step] = await guarded(step, () => deps.checks.run(path, root, step, { onChild }));
-    if (wanted("fit")) outcome.fit = await guarded("fit", () => fitStep(deps, { job, path, root, untouched: phase === LOOK, before: note?.view, onChild }));
+    if (wanted("fit")) outcome.fit = await guarded("fit", () => fitStep(deps, { job, path, root, untouched: phase === LOOK, before: note ? (note.view ?? []) : null, onChild }));
   };
   const reading = async () => {
     if (wanted("audit")) outcome.audit = await guarded("audit", () => auditStep(deps, root, { phase, note }));
@@ -96,6 +97,14 @@ const passed = ([step, { ran, code }]) => ran || (step === "fit" ? NOT_MEASURED 
 /** Whether anything can be held against what this step found: of screens that nobody measured nothing is known. */
 const counts = ([step, outcome]) => (step === "fit" ? outcome.ran : passed([step, outcome]));
 
+/** What is wrong, and what is only worth a thought: that says nothing against the app, whatever comes of it. */
+const weighed = (findings) => [findings.filter(({ severity }) => severity !== "reminder"), findings.filter(({ severity }) => severity === "reminder")];
+
+function considered(reminders) {
+  const groups = shown(reminders);
+  return groups.length === 0 ? {} : { consider: { found: groups.slice(0, MOST_REMINDED), more: Math.max(0, groups.length - MOST_REMINDED) } };
+}
+
 function fixesFor({ auditRules, sizing }, findings) {
   const known = { ...auditRules.fixes, ...sizing.fixes };
   const rules = new Set(findings.filter(({ step }) => OURS.includes(step)).map(({ rule }) => rule));
@@ -104,13 +113,15 @@ function fixesFor({ auditRules, sizing }, findings) {
 
 function summary(deps, { outcome, findings, fresh, compared }) {
   const steps = Object.fromEntries(Object.entries(outcome).map(([step, { ran, code }]) => [step, code ?? (ran ? "done" : "failed")]));
-  const groups = shown(fresh);
+  const [[wrong], [news, reminders]] = [weighed(findings), weighed(fresh)];
+  const groups = shown(news);
   return {
     steps,
     compared,
     new: groups.slice(0, MOST_SHOWN),
     more: Math.max(0, groups.length - MOST_SHOWN),
-    earlier: findings.length - fresh.length,
+    earlier: wrong.length - news.length,
+    ...considered(reminders),
     fixes: fixesFor(deps, fresh),
     ...(outcome.fit?.seen && { fit: outcome.fit.seen }),
   };
@@ -139,10 +150,15 @@ function notesOf({ store, leases, edition }, appKey, build) {
   return all.filter(({ note }) => note?.build === build && note.edition === edition).map((item) => ({ ...item, open: leases.open(appKey, item.work) }));
 }
 
-/** A note without what another one, that looked at the same steps, did not find, and with all that either had in view. */
+/** A note without what another one, that looked at the same steps, did not find, and with all that either had in view. Where one of them could not see a thing it is as the other says. */
 function knownToBoth(note, other) {
-  const least = (key, count) => (other.steps.includes(JSON.parse(key)[0]) ? Math.min(count, other.findings[key] ?? 0) : count);
-  const findings = Object.entries(note.findings).map(([key, count]) => [key, least(key, count)]);
+  const known = (key) => {
+    const [step, rule, , what] = JSON.parse(key);
+    const [own, theirs] = [note, other].map(({ findings }) => findings[key] ?? 0);
+    const [blind, blindToo] = [note, other].map(({ steps, view }) => !steps.includes(step) || unseenBy(view ?? [], rule, what));
+    return blindToo ? own : blind && note.steps.includes(step) ? theirs : Math.min(own, theirs);
+  };
+  const findings = [...new Set([note, other].flatMap((one) => Object.keys(one.findings)))].map((key) => [key, known(key)]);
   return { ...note, findings: Object.fromEntries(findings.filter(([, count]) => count > 0)), view: [...new Set([...(note.view ?? []), ...(other.view ?? [])])], written: writtenInBoth(note.written, other.written), sources: note.sources && other.sources ? note.sources.filter((key) => other.sources.includes(key)) : undefined };
 }
 
@@ -260,9 +276,10 @@ export async function runVerify(deps, { job, app: appKey }) {
     beat();
 
     if (phase === LOOK) {
-      const groups = shown(findings);
-      const facts = { fit: outcome.fit.code ?? "done", ...(outcome.fit.seen && { seen: outcome.fit.seen }), found: groups.slice(0, MOST_LISTED), more: Math.max(0, groups.length - MOST_LISTED), fixes: fixesFor(deps, findings) };
-      const code = moved ? "changed_meanwhile" : !outcome.fit.ran ? "partly_looked" : findings.length > 0 ? "found" : "nothing_found";
+      const [wrong, reminders] = weighed(findings);
+      const groups = shown(wrong);
+      const facts = { fit: outcome.fit.code ?? "done", ...(outcome.fit.seen && { seen: outcome.fit.seen }), found: groups.slice(0, MOST_LISTED), more: Math.max(0, groups.length - MOST_LISTED), ...considered(reminders), fixes: fixesFor(deps, findings) };
+      const code = moved ? "changed_meanwhile" : !outcome.fit.ran ? "partly_looked" : wrong.length > 0 ? "found" : "nothing_found";
       return finish({ status: moved || !outcome.fit.ran ? "degraded" : "ok", code, ...facts });
     }
 
@@ -282,7 +299,7 @@ export async function runVerify(deps, { job, app: appKey }) {
     const gone = outcome.test && passed(["test", outcome.test]) ? lostTests(note?.tests ?? [], outcome.test) : [];
     const facts = { ...summary(deps, { outcome, findings, fresh, compared: note !== null }), uncompared: blind, unchecked, tests_gone: shownTests(gone), written_instead: reused?.instead ?? [] };
     const items = reused ? toKeep(deps, appKey, reused, note) : [];
-    const fine = fresh.length === 0;
+    const fine = weighed(fresh)[0].length === 0;
     // One step says nothing of the others.
     const code = moved ? "changed_meanwhile" : !fine ? "new_problems" : !whole ? "partly_checked" : only !== null ? "step_clean" : gone.length > 0 ? "tests_gone" : "clean";
     if (code === "clean") {

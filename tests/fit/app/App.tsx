@@ -1,11 +1,11 @@
-import { mount, Scroll, signal, Text, View, windowSize } from "nsh";
+import { createMotion, mount, Scroll, signal, Text, View, windowSize } from "nsh";
 import { Dialog, Select } from "nsh/base";
 
 const rows = Array.from({ length: 40 }, (_, at) => `Row ${at + 1} says something that is long enough to need two lines`);
 
 const branches = ["All", "Customer care of the whole middle region and of the islands before its coast, branch eighty"].map((title, at) => ({ value: `b${at}`, title }));
 
-// Mistakes, by the testID the measuring has to name.
+// Mistakes, by the testID the measuring has to name. They come up with a press, and nothing moves.
 function Wrong() {
   return (
     <>
@@ -97,9 +97,10 @@ function Branches() {
 function App() {
   const open = signal(false);
   const wrong = signal(false);
+  const page = createMotion({ enter: "fadeInUp" });
   const between = () => windowSize().width > 410 && windowSize().width < 470;
   return (
-    <View testID="page" class="flex-1 gap-2 bg-background p-3">
+    <View testID="page" class="flex-1 gap-2 bg-background p-3" style={page.style}>
       <View class="flex-row flex-wrap gap-2">
         <View testID="ask" role="button" onPress={() => open.set(true)}>
           <Text class="text-sm text-foreground">Ask</Text>

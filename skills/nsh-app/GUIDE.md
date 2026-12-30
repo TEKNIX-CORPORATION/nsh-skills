@@ -68,13 +68,13 @@ For a skill that `guides.skills` does not name, do as for `missing`. Where they 
    - the person wants a look of its own, for which another skill may be in charge.
 
    The audit finds what is written although the catalog has it (`catalog_has_it`). In the last two cases the reason stands above the component, as `references/catalog.md` says; never give one the person did not give. What you wrote is put into the catalog by itself once the app is `clean`, and the next app takes it from there.
-4. **`verify --target <app> --phase after --lease <lease>`** when an edit is complete, again and again until the `code` is `clean`. An empty `new` alone is not enough. For one quick look in between, add `--only check`, `test`, `build`, `fit` or `audit`. `fit` opens each screen that has a test at other window and text sizes; `references/design.md` explains what it finds. `fixes` says what to do about each rule of the audit and of `fit`. Do not hide a finding with an exception, `as any` or a deleted test.
+4. **`verify --target <app> --phase after --lease <lease>`** when an edit is complete, again and again until the `code` is `clean`. An empty `new` alone is not enough. For one quick look in between, add `--only check`, `test`, `build`, `fit` or `audit`. `fit` opens each screen that has a test at other window and text sizes; `references/design.md` explains what it finds. `fixes` says what to do about each rule of the audit and of `fit`. Do not hide a finding with an exception, `as any` or a deleted test. What stands in `consider` is no finding but a reminder: think about it, and leave it where it does not fit.
 5. **Look at the result.** `verify` measures where things lie, and only on screens a test opens. It sees no colours and no pictures, nor whether it looks right. Take a screenshot in light and dark for every screen you changed, at the usual size and at the narrowest, as the `nsh` skill describes.
-6. **A new app gets its performance panel last.** Once everything else is `clean`, read `references/performance.md` and follow it: an overlay, switched on in Settings and only in development builds, that holds the app back as a weak machine or a poor connection would and shows the figures of each case. In an app that is there, only when the person asks for it.
+6. **A new app is done when its performance panel is in and no frame is late.** Once everything else is `clean`, read `references/performance.md` and follow it: an overlay, switched on in Settings and only in development builds, that holds the app back as a weak machine or a poor connection would and shows the figures of each case. It is part of the work and not a suggestion: without it nobody has measured whether a frame comes late. Leave it out only where that page says so or the person has said so, and tell them then that this was not measured. In an app that is there, only when the person asks for it.
 
 A note that begins with `[nsh-app]` when you are about to stop is this skill's own: the app has changed, and no check has found it clean since. Do what it says.
 
-`verify` is the only way to run `check`, `test`, `build` and the audit on an app: it holds NSH still while you work and tells old errors from new ones.
+`verify` is the only way to run `check`, `test`, `build` and the audit on an app: it holds NSH still while you work and tells old errors from new ones. One thing it cannot do, and only that is run by hand: the walk through the cases at the end of `references/performance.md`, which needs a display and the real network.
 
 | `verify` says | Do |
 |---|---|
@@ -96,6 +96,7 @@ A note that begins with `[nsh-app]` when you are about to stop is this skill's o
 The other facts of an answer:
 
 - `tests_gone` may come with any code, and means the same as in the table.
+- `consider` may come with any code, `clean` too: things that came up in a test and did not seem to move (`arrives_still`). It can be mistaken, and nothing is wrong with the app for it. Let come in what you wrote and simply forgot; leave the rest as it is, without proving anything or working around it. `more` in it counts those that are not listed.
 - `compared` is false when nothing was noted before the edit, and `uncompared` names single steps for which that is so. Errors there may be older than your work: do not call them yours, nor fix what the request does not touch. `note_lost` says that there was a note, but by another version of this skill or of NSH (`other_version`, `other_toolchain`); tell the person which, and go on.
 - `saved` names the components that are in the catalog from now on. `not_saved` names those that are not, with a `code` that `references/catalog.md` explains; the app is `clean` all the same.
 - `written_instead` names each component that was written although there was one, and why. Tell the person, so that they can say when that is not what they meant.

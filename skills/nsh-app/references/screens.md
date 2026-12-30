@@ -49,7 +49,8 @@ The layout `verify` understands is `src/ui` and `src/screens/<name>/`. It also k
 | Actions | `CopyButton`, `RevealButton`, `ConfirmButton` |
 | States | `EmptyState`, `ErrorState`, `LoadingState`, `Skeleton`, `StatusChip`, and `DataState`, which picks among them for a `resource` |
 | Light and dark | `ThemePicker`, and `keepAppearance` to call at the start |
-| Motion | `MOTION`, `EASE`, `DISTANCE`, `ms`, `PRESS` in `motion.ts` |
+| Pictures and video | `Media`: a picture or a clip in a box of a fixed shape |
+| Motion | `Enter`, which brings in what has come up; `MOTION`, `EASE`, `DISTANCE`, `ms`, `PRESS` in `motion.ts` |
 
 Wrap the root component in `AppRoot`. Every word the kit says by itself is in `words.ts`; translate it there. `primitives.tsx` is the only file that imports a component library, so another library means changing that one file.
 

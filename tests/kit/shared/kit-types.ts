@@ -1,4 +1,6 @@
 import type { Component, JSX, ResourceState } from "nsh";
+import type { EnterProps } from "../../../skills/nsh-app/assets/ui/enter";
+import type { MediaProps } from "../../../skills/nsh-app/assets/ui/media";
 import type { AppearanceChoice, ThemePickerProps } from "../../../skills/nsh-app/assets/ui/appearance";
 import type { MotionToken } from "../../../skills/nsh-app/assets/ui/motion";
 import type {
@@ -94,5 +96,7 @@ export interface KitUi {
     readonly lg: number;
   };
   ms: (token: MotionToken) => number;
+  Enter: Component<EnterProps>;
+  Media: Component<MediaProps>;
   PRESS: string;
 }

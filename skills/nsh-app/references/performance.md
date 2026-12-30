@@ -21,6 +21,7 @@ Ask first with `catalog --target <app> --needs "PerformancePanel"`. Written once
 | Place | What |
 |---|---|
 | `src/ui/performance/emulation.ts` | The connection, as below |
+| `src/ui/performance/frames.ts` | What comes late on the screen, as below |
 | `src/ui/performance/performance-panel.tsx` | `startPerformance()`, `PerformanceRow` and `PerformancePanel`. They know nothing of the app; what is the app's own comes in as a prop |
 | `ext/<name>/src/lib.rs` | `Machine.slow`, only where the app has Rust of its own |
 | A file that the entry imports before all others | `startPerformance()`: a library that takes hold of `fetch` while it loads is too early otherwise |
@@ -234,11 +235,90 @@ impl Machine {
 
 **The graphics chip cannot be made weaker**, neither here nor from outside. NSH's own monitor shows what share of it the app uses on a Mac: `nsh run --target macos --fps`.
 
+## The frames
+
+An app shows every frame in its time: 8.3 ms on a display with 120 Hz, 16.7 ms with 60. Nobody chooses that number; the display has it, and it may change while the app runs. So the panel measures how long a frame is here, and then how many came late. This code is tried on real NSH as well.
+
+```ts
+import { effect, lifecycle, perfStats } from "nsh";
+
+/** So much of the display's own pace is looked at to know how long a frame is here. */
+const LEARNS_MS = 500;
+const LEARNS_FROM = 10;
+/** What was seen may be so much longer than what the system says a frame takes here; beyond that it was the app that was slow, and not the display. */
+const SPARE = 1.25;
+/** After so long without a frame nothing is shown on a display. */
+const AWAY_MS = 1_000;
+/** A timer that goes on without a frame tells a display that stands still from an app that is held up: that would hold up the timer too. */
+const BEAT_MS = 250;
+const AWAY_BEATS = 3;
+
+const none = () => ({ time: 0, late: 0, over: 0 });
+let asked: number | undefined;
+let beating: ReturnType<typeof setInterval> | undefined;
+let beats = 0;
+let last = 0;
+let seenAt = 0;
+/** What this display takes for one frame, in milliseconds; 0 until that is known. */
+let frame = 0;
+/** The first gaps, only until then. */
+let gaps: number[] = [];
+let counts = none();
+
+function tick(now: number) {
+  asked = requestAnimationFrame(tick);
+  seenAt = performance.now();
+  // The display stood still, and no frame was late.
+  const gap = last > 0 && beats < AWAY_BEATS ? now - last : 0;
+  beats = 0;
+  last = now;
+  if (gap <= 0) return;
+  counts.time += gap;
+  if (frame > 0) {
+    if (gap > 1.5 * frame) (counts.late += 1), (counts.over += gap - frame);
+  } else if (gaps.push(gap) >= LEARNS_FROM && counts.time >= LEARNS_MS) {
+    const usual = gaps.sort((a, b) => a - b)[gaps.length >> 1]!;
+    const rate = perfStats()?.refreshRate;
+    // Held up all the while: looked at again, until the app keeps up once.
+    if (rate && usual <= (SPARE * 1000) / rate) frame = usual;
+    gaps = [];
+    counts = none();
+  }
+}
+
+/** What is counted begins anew. */
+export const countFrames = () => ((counts = none()), (gaps = []), (last = 0));
+// While the app was away no frame was late. Once for all of the app's life, whoever switches the panel on.
+effect(() => (lifecycle(), void (last = 0)));
+
+/** When the panel comes on, and again on another display: half a second in which nobody does anything says how long a frame is here. */
+export function watchFrames() {
+  leaveFrames();
+  frame = 0;
+  countFrames();
+  beats = 0;
+  beating = setInterval(() => (beats += 1), BEAT_MS);
+  asked = requestAnimationFrame(tick);
+}
+export const leaveFrames = () => (clearInterval(beating), cancelAnimationFrame(asked), (asked = undefined));
+
+/** Null while nothing is shown on a display, such as in a test without `--target` or with the panel off, and until it is known how long a frame is: as long as the app never keeps up with the display that is so, too. */
+export function frames() {
+  if (asked === undefined || frame === 0 || counts.time === 0 || perfStats()?.refreshRate == null || lifecycle() === "background" || performance.now() - seenAt > AWAY_MS) return null;
+  return { rate: Math.round(1000 / frame), late: counts.late, hitch: Math.round((1000 * counts.over) / counts.time) };
+}
+```
+
+- Call `watchFrames()` when the panel comes on, right after `setFpsEnabled(true)`, and `leaveFrames()` when it goes or in `cleanup`: a loop that runs on keeps the display awake.
+- **Leave the app alone for that half second,** and begin no case before `frames()` gives a figure: what comes late until then is not counted. While the app is late with every frame there is none: the pace it has then is not taken for that of the display, which `perfStats()` knows. "–" that stays, with the monitor on and the window in view, says that the app never keeps up even at rest. That is worse than a late frame, so look for what runs all the time. Has the window moved to another display, or has `perfStats()?.refreshRate` changed: `watchFrames()` once more.
+- `countFrames()` and `countAgain()` belong to every change of case. A second later `countFrames()` is called again, and it alone: the change itself is late, and that is not what is asked for. A request of the new case may have come and failed within that second, and has to stay counted.
+- **A machine is late by itself now and then,** a frame or four in two and a half seconds on an M4 Pro at rest. So one run says nothing. Do the same thing three times and take the best run: what the app does wrong is there in each of them.
+
 ## The panel
 
 - **It is in nobody's way.** An `Overlay` without `anchor`, at the bottom right, at most 320 wide. It has no `onPressOutside` and no `onCancel`: a press beside it and the Escape key belong to the app. It is no higher than the window and scrolls inside. It folds into a pill with the name of the case, and starts folded in a window below 1024 or with text above 130 %, where it would lie on the app's own buttons.
 - **Two choices that go together:** the connection (Normal, Slow 4G, Slow 3G, Offline) and, where there is `slow`, a switch for the weak machine. Its state is what `slow` gave back, not what was pressed: on `false` it stays off and says that this system cannot do it. The connection is a `RadioGroup` like the one in the kit's `ThemePicker`: it wraps, and a screen reader hears which one is on. `Tabs` come apart on a second line.
-- **Every case keeps its figures.** With each change they begin anew: `countAgain()`, and `setFpsEnabled(false)` and `true` right after each other. `late` leaves out the first second, which belongs to the change itself. A button does the same without a change. What a case ended with goes to the end of a list, by the order in which they were taken and not by name: Normal is taken twice, and both stay. One that was left within two seconds has no figures yet and is not kept. The list is kept outside the component, until the app is closed. That is what the panel is for: one app, one build, one machine, with and without.
+- **Every case keeps its figures.** With each change they begin anew: `countAgain()`, `countFrames()`, and `setFpsEnabled(false)` and `true` right after each other. `late` leaves out the first second, which belongs to the change itself. A button does the same without a change. What a case ended with goes to the end of a list, by the order in which they were taken and not by name: Normal is taken four times, and all stay. One that was left within two seconds has no figures yet and is not kept. The list is kept outside the component, until the app is closed. That is what the panel is for: one app, one build, one machine, with and without.
 - **Figures to compare, no sentence to read.** Each has a row of its own: its name, the value now, and beside it the one of the first Normal. In the list a case shows only what the table of cases tells to look at.
 - **Nothing stays behind.** Only on or off is stored, never what is emulated. `slow?.(false)` and `setLink("normal")` are called at three moments: when `PerformancePanel` is made, also while it is off, for a hot reload keeps the app running and with it whatever held it back; each time the panel is switched off; and in `cleanup`.
 - **It shows numbers alone,** no address, no header and no content of a request. They would end up in a screenshot.
@@ -247,16 +327,17 @@ impl Machine {
 |---|---|
 | `speed` | The best of five runs of one short loop, about a quarter of a millisecond, as a share of the best at Normal. It proves that the weak machine took hold |
 | `late` | How much later than it should a timer of 100 ms came, at worst: so long may a press wait for the app's code |
-| `dropped`, `memory` | `perfStats()`, once `setFpsEnabled(true)` was called, with `setFpsMode("hidden")` so that NSH's own panel stays away. Leave the monitor on when it was on before. `null` is "–" and not 0. `dropped` is the share among the last 120 frames that were drawn, however long ago: without the monitor off and on again a case would show the frames of the one before. Its `fps` counts only frames in which something changed: low at rest is no fault, so do not show it as one |
+| `late frames`, `hitch` | `frames()`, once a second. How many frames came late, and by how many milliseconds in each second altogether; beside them `rate`, the frames a second of this display. `null` is "–" and not 0. They see what the app's code holds up; what is drawn by the system alone is seen by `dropped` |
+| `dropped`, `memory` | `perfStats()`, once `setFpsEnabled(true)` was called, with `setFpsMode("hidden")` so that NSH's own panel stays away. Leave the monitor on when it was on before. `null` is "–" and not 0. `perfStats()` gives the share among the last 120 frames that were drawn, however long ago: so without the monitor off and on again a case would show the frames of the one before, and what was dropped is forgotten once 120 newer ones are there. It has new figures once a second: read it each time it changes, in an `effect`, leave out the first second of a case, and let `dropped` be the highest since then. Up to 120 Hz that misses nothing. A faster display draws more than 120 frames in that second, and of those before the last 120 it says nothing, so 0 is no proof there: say so, go by `late frames`, which looks at the time between any two frames, and take `dropped` from a display at 120 Hz or less when there is one. Its `fps` counts only frames in which something changed: low at rest is no fault, so do not show it as one |
 | `slowest`, `sent`, `waiting`, `failed` | `requests()`, once a second. `waiting` counts what has not come in to its end yet. A request the app stops itself is not a failed one |
 
 ## The cases, and what each has to show
 
-Do the same in every case: open each screen, scroll the longest list from end to end, open and close a popup, save something. Take Normal first and once more at the end. When the two are far apart the machine was busy with something else, and none of the figures count: measure again later.
+Do the same in every case: open each screen, scroll the longest list from end to end, open and close a popup, save something. Take Normal first, three times in a row, and once more at the end. When the first and the last are far apart the machine was busy with something else, and none of the figures count: measure again later.
 
 | Case | Look at | Good is | When not |
 |---|---|---|---|
-| Normal | `late`, `dropped`, `memory` | `late` under 50 ms, `dropped` under 5 % | Mend this first. What stutters here is not the machine's fault |
+| Normal | `late frames`, `dropped`, `late`, `memory` | In the best of three runs **no frame is late** and `dropped` is 0 %; `late` under 50 ms | Mend this first, for this is the rule and no aim. What is late in all three is the app's: see "What makes a frame late" |
 | Weak machine | `speed`, `late`, `dropped` | `speed` well below 100 %; `late` under 100 ms, so that a press still seems to be answered at once; `dropped` under 20 % while scrolling | Work in a handler or while a list scrolls goes into a `computed` or into Rust; a long list is a `List`; what moves is a native animation and no signal written for every frame |
 | Slow 4G | `slowest`, `sent` | The frame of the screen and its skeleton are there at once; `sent` is no more than at Normal; a button shows that it runs and takes no second press | Ask for less at first, ask at the same time instead of one after the other, show what was loaded before |
 | Slow 3G | `waiting` | Back to 0 when the screen is left; after ten seconds the app says that it goes on, and can be stopped | Hand the `signal` of the `resource` on to `fetch` |
@@ -264,7 +345,18 @@ Do the same in every case: open each screen, scroll the longest list from end to
 | Weak machine and Slow 3G | `late`, `slowest` | Nothing breaks that held in the cases alone | What takes in the answer is too much at a time |
 | Normal, while every screen is opened and closed sixty times | `memory`, after every tenth time | It levels off. At first it rises in a sound app, too, which fills its stores | It goes on rising by as much each time. Something is not let go: a timer, a listener, a request without `cleanup` |
 
-The limits are a start. Those the person names come before them. A development build is slower than what people get, so the figures are for comparing with Normal; for how fast the app really is, `nsh run --release --fps`.
+The limits are a start. Those the person names come before them. A development build is slower than what people get, so the figures are for comparing with Normal; for how fast the app really is, `nsh run --release --fps`. When Normal is late in a development build and nothing below helps, look at the release build before you say that it holds. The panel is not there, nor are `late frames` and `hitch`: what counts then is what NSH's own monitor shows as dropped. It forgets, too, and nobody can look at it all the time: with `-v` it also logs a line a second (`nsh::fps`), where `over` is that share. Note the highest of each walk from there: in the best of three that is 0 %. Take a display at 120 Hz or less for it when there is one; on a faster one 0 is no proof, as it says at `dropped`, and you say so. Say which of the two builds a figure is from.
+
+## What makes a frame late
+
+| What | Instead |
+|---|---|
+| A signal written for every frame, to move something | `createMotion`, a transition, `Animated`: they run without the app's code. What follows a finger or the scrolling is bound to an animated value (`scrollValue`) |
+| Work of more than 4 ms in a handler, an effect or a `computed` | Rust, or in pieces with `await` between them, and only what changed |
+| A long list drawn as a whole | `List`, with rows that are cheap |
+| Width, height or a shadow that is moved | Opacity and transform. Let a shadow fade in as a layer of its own |
+| Large pictures in small places | A picture of about the size it is shown at; a clip stands still where nobody sees it, as the kit's `Media` does |
+| A shader or a blur over the whole window | A smaller one, or one that stands still: `paused` while nothing changes |
 
 ## Its tests
 
@@ -276,14 +368,15 @@ With them the step `fit` measures the panel, too. Look at it once in a screensho
 
 ## At the end: go through the cases once
 
-Every row of the table, the last one too. Do it yourself, hidden, on a platform that the app is for and this machine can run. The walk is a test file beside the entry, `performance-walk.test.tsx`, which you delete before the last `verify`:
+Every row of the table, the last one too, and Normal three times. Do it yourself, hidden, on a platform that the app is for and this machine can run. The walk is a test file beside the entry, `performance-walk.test.tsx`, which you delete before the last `verify`:
 
 ```tsx
 import { open, test } from "nsh/test";
 
 test("the cases", async () => {
   const app = await open("./App.tsx", { network: "live", width: 1280, height: 800 });
-  // Settings, and the panel on. Then for each case: choose it, wait a second, do the same in it,
+  // Settings, and the panel on. Wait until `late frames` is a number, for as long as it is "–" nothing is counted.
+  // Then for each case: choose it, wait a second, do the same in it,
   // wait until `waiting` is 0, and console.log its figures: app.texts("id:…").
 }, 600_000);
 ```
@@ -293,6 +386,7 @@ test("the cases", async () => {
 ```
 
 - `"live"` is the **real network**: use a test server or a test account, and leave out saving where there is none.
+- Without `--target` nothing is shown on a display: `late frames` and `hitch` are "–" then, and nobody has measured them. Say that; it is not 0.
 - Wait for `waiting` half a minute at most: a stream that stays open never gets to 0.
 - Without the number at the end the test is stopped after thirty seconds. What is emulated ends with it.
 

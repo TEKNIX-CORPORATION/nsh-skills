@@ -31,6 +31,34 @@ const NARROWEST = 360;
 const MARGINS = 32;
 /** So much of what is pressed has to lie free on one side of a fold: less is no place for a finger. */
 const FINGER = 44;
+/** So many new texts are something new on the screen, where they are at least this share of all that is there. */
+const FEWEST_NEW = 3;
+const LEAST_SHARE = 1 / 3;
+const STILL = "arrives_still";
+/** In a comment above a test: it is as it should be there, for a reason that is said. */
+const WANTED_STILL = /\bnsh-app:\s*allow\s+arrives_still\s+because\s+(?!\*\/)\S/;
+/** What declares the test that a comment stands above, whatever its name is made of. */
+const NEXT_TEST = /^\s*test(?:\.(?:only|fails))?(?=\s*\()/;
+/**
+ * What is noted of what moves, beside what was in view, for the next look to be
+ * held against. It says what somebody has seen, so whoever finds nothing there
+ * knows that nobody has looked: that there was somebody to look at all; each
+ * step that was seen; files and tests that were not seen to their end, and the
+ * tests in such files that were; what stood still, by the step it came with
+ * and its words; and what was let pass, as nobody could tell since when it is
+ * so.
+ */
+const LOOKED = "(motion looked at)";
+const SEEN = "(motion seen) ";
+const CUT = "(motion cut) ";
+const WHOLE = "(motion whole) ";
+const STOOD = "(motion stood still) ";
+const PASSED = "(motion not compared) ";
+/** So many of the words, and how many there are, tell one thing that has come up from another. */
+const MOST_NOTED = 40;
+/** What has come up with a step is what had come up with it before where so much of it says the same. */
+const LEAST_ALIKE = 1 / 2;
+
 /** Nothing is wrong with the app where one of these is why it was not measured. */
 export const NOT_MEASURED = ["no_tests", "no_screens", "no_platform", "unsupported"];
 
@@ -127,7 +155,12 @@ export function copiesOf({ tests, facts, aliases, module }) {
 const round = (value) => Math.round(value * 10) / 10;
 /** Rows of a list have the same thing wrong with them; elsewhere a number tells one control from another, unless it is some record's. */
 const nameIn = (id, listed) => (listed ? id.replace(/\d+/g, "#") : id.replace(/[\da-f]{8}-[\da-f-]{27}|[\da-f]{16,}|\d{4,}/gi, "#"));
-const shorter = (text) => (text.length > LONGEST_EXCERPT ? `${text.slice(0, LONGEST_EXCERPT - 1)}…` : text);
+/** What turns the direction of a line or does not show at all has no place in a sentence of ours. */
+const UNSHOWN = /[\p{Cc}\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]+/gu;
+const shorter = (given) => {
+  const text = given.replace(UNSHOWN, " ").trim();
+  return text.length > LONGEST_EXCERPT ? `${text.slice(0, LONGEST_EXCERPT - 1)}…` : text;
+};
 const seen = ({ hidden, width, height }) => !hidden && width > 0 && height > 0;
 const apartFrom = (one, other) => one.x >= other.x + other.width || one.y >= other.y + other.height || one.x + one.width <= other.x || one.y + one.height <= other.y;
 
@@ -329,6 +362,153 @@ function together(findings) {
   });
 }
 
+/** Where it says `test` of those that are meant to be still, right behind the word: by comments, each about the one test below it. */
+export function quietIn(text, notes) {
+  const places = notes.filter((note) => WANTED_STILL.test(note.text)).flatMap(({ at, text: note }) => {
+    // More may be said above a test than this.
+    const from = at + note.length + /^(?:\s*\/\/[^\n]*|\s*\/\*[\s\S]*?\*\/)*/.exec(text.slice(at + note.length))[0].length;
+    const [declares] = NEXT_TEST.exec(text.slice(from)) ?? [];
+    return declares === undefined ? [] : [from + declares.length];
+  });
+  return [...new Set(places)];
+}
+
+/** Whether so much of what is on the screen has come up that it is seen. */
+const isMuch = ({ texts, shown }) => texts.length >= FEWEST_NEW && texts.length >= shown * LEAST_SHARE;
+/** Whether it only stands there. A few things that move among many are something else that goes on. */
+const stands = ({ texts, moving }) => moving < Math.min(FEWEST_NEW, texts.length * LEAST_SHARE);
+
+/** One thing that stood still, as it is noted: the step it came with, how many texts it has, and the first of them. */
+const stoodAs = (site, texts) => [site, texts.length, texts.slice(0, MOST_NOTED)];
+const STILL_KEY = "still ";
+const keyOf = (stood) => `${STILL_KEY}${JSON.stringify(stood)}`;
+
+/**
+ * What comes up and is simply there, with nothing that moves, by the test, the
+ * step and its words: never by its place among the things that come up with
+ * that step, as those may be others the next time. The same thing in several
+ * tests is said in the same words, so whoever reads it hears of it once.
+ */
+export function still(motion, names) {
+  const found = [];
+  const view = [LOOKED];
+  const alikeSo = new Map();
+  for (const { test, whole, cases } of motion) {
+    const file = names[test];
+    if (!whole) view.push(`${CUT}${file}`);
+    const times = new Map();
+    for (const { name, whole: ended, quiet = false, steps } of cases) {
+      times.set(name, (times.get(name) ?? 0) + 1);
+      const own = `${file} › ${name}${times.get(name) > 1 ? ` (${times.get(name)})` : ""}`;
+      if (!ended) view.push(`${CUT}${own}`);
+      else if (!whole) view.push(`${WHOLE}${own}`);
+      for (const { step, nth, arrivals } of steps) {
+        const site = `${own} › ${step}${nth > 1 ? ` (${nth})` : ""}`;
+        view.push(`${SEEN}${site}`);
+        for (const arrival of arrivals.filter((one) => isMuch(one) && stands(one))) {
+          const stood = stoodAs(site, arrival.texts);
+          // Two that say the same are two, such as in two windows.
+          const line = `${STOOD}${JSON.stringify(stood)}`;
+          alikeSo.set(line, (alikeSo.get(line) ?? 0) + 1);
+          view.push(alikeSo.get(line) > 1 ? `${line} (${alikeSo.get(line)})` : line);
+          if (!quiet) found.push({ file, own, stood, step, texts: arrival.texts, key: keyOf(stood) });
+        }
+      }
+    }
+  }
+  const said = ({ step, texts }) => {
+    const words = [...new Set(texts.map(shorter).filter(Boolean))].slice(0, MOST_NAMED).map((text) => `"${text}"`).join(", ");
+    return `What comes up after ${shorter(step)} is there at once and nothing moves: ${words || `${texts.length} texts`}`;
+  };
+  const places = new Map();
+  for (const item of found) places.set(said(item), [...new Set([...(places.get(said(item)) ?? []), item.file])]);
+  const findings = found.map(({ key, ...item }) => {
+    const files = places.get(said(item));
+    const others = files.length > 1 ? ` and ${files.length - 1} more` : "";
+    return { rule: STILL, severity: "reminder", file: null, line: null, text: `${said(item)}. Seen in ${files[0]}${others}`, key, place: item };
+  });
+  return { findings, view: [...new Set(view)] };
+}
+
+/**
+ * Whether somebody whose look came to this `view` could not have seen what is
+ * known by this key, as nothing was told of its test: that it is not among
+ * what they found says nothing then. What stays within its frame is measured
+ * with every test, and is known wherever this step was.
+ */
+export function unseenBy(view, rule, key) {
+  // The keys of the other rules are words of the app, whatever they begin with.
+  if (rule !== STILL) return false;
+  const [site] = JSON.parse(key.slice(STILL_KEY.length));
+  if (!view.includes(LOOKED)) return true;
+  if (view.includes(`${SEEN}${site}`)) return false;
+  const of = (kind) => view.some((line) => line.startsWith(kind) && site.startsWith(`${line.slice(kind.length)} › `));
+  return of(CUT) && !of(WHOLE);
+}
+
+/** How much two things that have come up say the same, as a share of the one that says more. */
+function alike([, one, first], [, other, second], worded) {
+  const left = second.map(worded);
+  const same = first.map(worded).filter((text) => {
+    const at = left.indexOf(text);
+    if (at >= 0) left.splice(at, 1);
+    return at >= 0;
+  }).length;
+  return same / Math.min(MOST_NOTED, Math.max(one, other));
+}
+
+/**
+ * Which of the things that stood still before each finding is, if any: one
+ * that came with the same step of the same test and says the same for the most
+ * part, where a figure, such as a time, may be another one by now. Each is
+ * only one of them, and the two that are most alike are taken first, in
+ * whatever order they came up; of several that are so without their figures,
+ * those that are so with them.
+ */
+function sameAsBefore(findings, stood) {
+  const known = new Map();
+  const free = new Set(stood);
+  const pairs = findings.flatMap((finding) => {
+    const { stood: now } = finding.place;
+    return stood.filter(([site]) => site === now[0]).map((then) => ({ finding, then, share: alike(now, then, (text) => nameIn(text, true)), just: alike(now, then, (text) => text) }));
+  });
+  for (const { finding, then } of pairs.filter(({ share }) => share >= LEAST_ALIKE).sort((a, b) => b.share - a.share || b.just - a.just)) {
+    if (known.has(finding) || !free.has(then)) continue;
+    known.set(finding, then);
+    free.delete(then);
+  }
+  return known;
+}
+
+/**
+ * Of what stands still, what can be held against the work. Without a note
+ * (`before` is null) that is all of it, as with every other rule. With one,
+ * what stood still at the same step before keeps the name it had then, and
+ * everything else at a step that was seen then is new. A step that nobody came
+ * to although the test, or the file, was seen to its end is new as well, and
+ * so is what stands still there, unless the very same stood still somewhere
+ * else before. All else is let pass, and counted.
+ */
+export function comparable({ findings, view }, before) {
+  if (before === null) return { findings: findings.map(({ place, ...finding }) => finding), passed: 0, view };
+  const known = new Set(before);
+  const stood = before.filter((line) => line.startsWith(STOOD)).map((line) => JSON.parse(line.slice(STOOD.length).replace(/ \(\d+\)$/, "")));
+  const words = new Set(stood.map(([, ...said]) => JSON.stringify(said)));
+  const same = sameAsBefore(findings, stood);
+  const fresh = [];
+  const passed = [];
+  for (const item of findings) {
+    const { place, ...finding } = item;
+    const { file, own, stood: [site, ...said] } = place;
+    const key = same.has(item) ? keyOf(same.get(item)) : finding.key;
+    const seen = known.has(`${SEEN}${site}`);
+    const cut = known.has(`${CUT}${own}`) || (known.has(`${CUT}${file}`) && !known.has(`${WHOLE}${own}`));
+    if (!known.has(LOOKED) || known.has(`${PASSED}${key}`) || (!seen && (cut || words.has(JSON.stringify(said))))) passed.push(finding.key);
+    else fresh.push({ ...finding, key, ...(!seen && { text: `${finding.text}. No test had shown it when the work began` }) });
+  }
+  return { findings: fresh, passed: passed.length, view: [...view, ...passed.map((key) => `${PASSED}${key}`)] };
+}
+
 /** What the tests load, so that those that open the app can be copied: all of the app is read only where they do it through a helper. */
 async function readTests({ apps, scanner }, root, { files, tests, aliases }, module) {
   const texts = await apps.read(root, [...tests, ...files]);
@@ -338,7 +518,11 @@ async function readTests({ apps, scanner }, root, { files, tests, aliases }, mod
   const read = await scanner.look(root, wanted);
   if (!read.ok) return read;
   const said = tests.map((name) => texts.get(name) ?? "");
-  return { ok: true, copies: copiesOf({ tests: tests.filter((name) => read.value.has(name)), facts: read.value, aliases, module }), texts: said };
+  const copies = copiesOf({ tests: tests.filter((name) => read.value.has(name)), facts: read.value, aliases, module });
+  // A `test` that the file has made itself has nothing of what the toolchain's has.
+  const notesOn = ({ imported, look }) => (Object.hasOwn(imported, "test") ? (look?.notes ?? []) : []);
+  const marked = ({ turns, ...file }) => ({ ...file, turns: [...turns, ...quietIn(file.text, notesOn(read.value.get(file.name))).map((at) => ({ at, length: 0, to: "quiet" }))] });
+  return { ok: true, copies: copies.map(({ name, files }) => ({ name, files: files.map(marked) })), texts: said };
 }
 
 /** The size a screen was at: a test may have given the window one of its own. Null for one that the window cannot have. */
@@ -373,8 +557,8 @@ function endsOf(files, sizes) {
   return most.map(({ why, tests, at }) => ({ why, tests, sizes: sizes.filter((_, index) => at.has(index)).map(({ name }) => name) }));
 }
 
-/** Runs the app's tests at each size and says what does not hold together there. `before` is what was in view when the work began. */
-export async function fitStep(deps, { path, root, job, untouched = false, before = [], onChild }) {
+/** Runs the app's tests at each size and says what does not hold together there. `before` is what was in view when the work began, or null where nobody noted it. */
+export async function fitStep(deps, { path, root, job, untouched = false, before = null, onChild }) {
   const { apps, fit, scanner, sizing, auditRules } = deps;
   const without = (code) => ({ ran: false, code, findings: [] });
   if (!fit.capabilities().measure || !scanner.capabilities().look) return without("unsupported");
@@ -389,7 +573,7 @@ export async function fitStep(deps, { path, root, job, untouched = false, before
   if (families.length === 0) return without("no_platform");
   const { sizes, left } = chosen(apart(families.map((family) => sizesFor(family, design, sizing.families))), read.copies.length);
   const asked = sizes.map((size) => ({ ...size, names: namesFor(size, sizes, sizing.families) }));
-  const seenAt = await fit.measure({ toolchain: path, root, job, tests: read.copies, sizes: asked, untouched, onChild });
+  const seenAt = await fit.measure({ toolchain: path, root, job, tests: read.copies, sizes: asked, untouched, motion: true, onChild });
   const screens = seenAt.screens.flatMap(({ size: index, test, at = null, ...screen }) => {
     const size = sizeAt(sizes[index], at, { sizes, design, families: sizing.families });
     return size ? [{ ...screen, size, file: read.copies[test].name }] : [];
@@ -409,6 +593,13 @@ export async function fitStep(deps, { path, root, job, untouched = false, before
     for_others: seenAt.other,
   };
   const code = !seenAt.ran ? seenAt.code : screens.length > 0 ? null : closed.length > 0 || seen.stopped > 0 ? "failed" : "no_screens";
-  const { findings, view } = judged(screens, code === null ? before : []);
-  return { ran: code === null, code, findings, view, seen };
+  const { findings, view } = judged(screens, code === null ? (before ?? []) : []);
+  if (!seenAt.motion) return { ran: code === null, code, findings, view, seen: { ...seen, motion: "not_seen" } };
+  const names = read.copies.map(({ name }) => name);
+  const moving = comparable(still(seenAt.motion, names), before);
+  // What ended early was looked at up to there.
+  const missed = seenAt.motion.filter(({ whole, cases }) => !whole || cases.some((one) => !one.whole)).map(({ test }) => names[test]);
+  const none = missed.length > 0 && seenAt.motion.every(({ cases }) => cases.every(({ steps }) => steps.length === 0));
+  const motion = none ? "not_seen" : missed.length > 0 ? "partly_seen" : before !== null && !before.includes(LOOKED) ? "not_compared" : "seen";
+  return { ran: code === null, code, findings: [...findings, ...moving.findings], view: [...view, ...moving.view], seen: { ...seen, motion, ...(missed.length > 0 && { motion_missed: missed }), ...(moving.passed > 0 && { motion_not_compared: moving.passed }) } };
 }

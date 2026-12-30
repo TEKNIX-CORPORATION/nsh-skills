@@ -172,11 +172,15 @@ export function createAstGrep({ directory, workDir, pin, log, request }) {
       const args = ["scan", "--rule", ruleFile, "--json=compact", "--threads", "4", ...UNFILTERED, ...places];
       const [command, words] = confine ? confined(program, args, { read: [program, work, target] }) : [program, args];
       const result = await run(command, words, { cwd: work, timeoutMs: 60_000, sink: path.join(work, "out.json"), most: MOST_OUTPUT });
-      let matches;
+      let matches = null;
       try {
         // A warning may come before the list; the list is one line.
         matches = JSON.parse(result.stdout.slice(Math.max(0, result.stdout.indexOf("[{"))));
       } catch {
+        // Told below, with all else that is no answer.
+      }
+      // A scanner in trouble prints a list as well, of nothing or of what it had found by then. None of our rules is one that it ends with an error for.
+      if (result.exit !== 0 || result.timedOut || !Array.isArray(matches)) {
         log.write("scan", `exit ${result.exit}\n${result.stdout.slice(0, 4000)}`);
         return { ok: false, code: "failed" };
       }

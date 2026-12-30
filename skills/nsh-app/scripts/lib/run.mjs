@@ -59,12 +59,13 @@ export function endTree(root) {
 }
 
 /**
- * Runs a command to its end and reports what happened; it never throws.
+ * Runs a command to its end and reports what happened. It throws only what
+ * `onChild` has thrown, and then not before the command has ended.
  * With `sink`, output goes to that file instead of a pipe: a command that
  * replaces files must be able to finish when the process that started it dies.
  */
 export function run(command, args, { cwd, env, timeoutMs = 10_000, onChild, sink, most = LIMIT, input } = {}) {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const out = { exit: null, signal: null, timedOut: false, missing: false, stdout: "", stderr: "" };
     let child;
     let file = null;
@@ -86,17 +87,24 @@ export function run(command, args, { cwd, env, timeoutMs = 10_000, onChild, sink
     };
     child.stdout?.setEncoding("utf8").on("data", collect("stdout"));
     child.stderr?.setEncoding("utf8").on("data", collect("stderr"));
-    if (child.pid && onChild) onChild(child.pid);
     // A program that ends without reading its input is judged by how it ended.
     child.stdin?.on("error", () => {});
     child.stdin?.end(input);
     let waiting;
     let last;
     let finish = () => {};
+    let refused = null;
+    const end = () => {
+      finish = endTree(child.pid);
+      last = setTimeout(() => {
+        finish();
+        // Where nobody could say what runs here, the command itself is known all the same.
+        if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+      }, GRACE_MS);
+    };
     const timer = setTimeout(() => {
       out.timedOut = true;
-      finish = endTree(child.pid);
-      last = setTimeout(finish, GRACE_MS);
+      end();
     }, timeoutMs);
     child.on("exit", () => {
       // It has ended in time, or was told to. Its number may be another's from here on.
@@ -118,9 +126,18 @@ export function run(command, args, { cwd, env, timeoutMs = 10_000, onChild, sink
       clearTimeout(last);
       clearInterval(waiting);
       finish();
+      if (refused) return reject(refused.error);
       if (sink) out.stdout = readSink(sink, most);
       resolve({ ...out, exit, signal });
     });
+    try {
+      if (child.pid) onChild?.(child.pid);
+    } catch (error) {
+      // Nobody can say any more that it runs: it must not go on unseen.
+      refused = { error };
+      clearTimeout(timer);
+      end();
+    }
   });
 }
 

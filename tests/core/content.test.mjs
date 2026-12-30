@@ -268,7 +268,7 @@ test("each kind of device has a page, which start leads to and which names the s
   const { width, height } = families.desktop.sizes.find(({ size }) => size === "smallest");
   const usual = families.desktop.sizes[0];
   assert.ok(read(SKILL, "references/platforms/desktop.md").includes(`it is ${usual.width}x${usual.height} and ${width}x${height}`));
-  const rules = [...scripts("core/fit.mjs").matchAll(/"(text_cut|on_fold|out_of_[a-z]+)"/g)].map((match) => match[1]);
+  const rules = [...scripts("core/fit.mjs").matchAll(/"(text_cut|on_fold|arrives_still|out_of_[a-z]+)"/g)].map((match) => match[1]);
   assert.deepEqual([...new Set(rules)].sort(), Object.keys(fixes).sort());
   assert.deepEqual(rules.filter((rule) => !said(common).has(rule)), []);
   assert.ok(read(SKILL, "GUIDE.md").includes("`app.platforms`"));
@@ -314,7 +314,7 @@ test("the performance panel is a new app's last step, and each of its cases says
   assert.ok(steps.at(-1).includes("`references/performance.md`"), steps.at(-1));
   assert.ok(/^6\. .*`references\/performance\.md`.*only when the person asks for it\.$/m.test(read(SKILL, "GUIDE.md")));
   const table = (head) => new RegExp(`\\n\\| ${head}.*\\n\\|[-|]+\\|\\n((?:\\|.*\\n)+)`).exec(page)[1].trim().split("\n").map((row) => row.split("|").slice(1, -1).map((cell) => cell.trim()));
-  const figures = table("Figure").flatMap(([names]) => [...names.matchAll(/`([a-z]+)`/g)].map((match) => match[1]));
+  const figures = table("Figure").flatMap(([names]) => [...names.matchAll(/`([a-z ]+)`/g)].map((match) => match[1]));
   const [, counted] = /const fresh = \(\) => \(\{([^}]*)\}\)/.exec(page);
   assert.deepEqual([...counted.matchAll(/([a-z]+):/g)].map((match) => match[1]).filter((name) => !figures.includes(name)), []);
   const cases = table("Case");
@@ -322,14 +322,47 @@ test("the performance panel is a new app's last step, and each of its cases says
   assert.equal(links.length, 2);
   for (const name of ["normal", "weak machine", "offline", ...links]) assert.ok(cases.some(([title]) => title.toLowerCase() === name), name);
   for (const [title, look, ...rest] of cases) {
-    const named = [...look.matchAll(/`([a-z]+)`/g)].map((match) => match[1]);
+    const named = [...look.matchAll(/`([a-z ]+)`/g)].map((match) => match[1]);
     assert.ok(named.length > 0 && named.every((name) => figures.includes(name)), `${title}: ${look}`);
     assert.ok(rest.length === 2 && rest.every((cell) => cell.length > 10), title);
   }
   // What must not be read past: who gets it, what it costs, and what it does not do.
   // What the table names is said to do something: nobody can write a part that is only a name.
   for (const name of ["startPerformance()", "PerformanceRow", "PerformancePanel"]) assert.ok(page.includes(`\n- \`${name}\` `), name);
-  for (const words of ["only a development build has it", "An app without Rust of its own does not get any for this", "The graphics chip cannot be made weaker", "Nothing stays behind", "real network", "Normal is taken twice, and both stay", "Figures to compare, no sentence to read", "goes through the weak machine as well", "which you delete before the last `verify`", "`Tabs` come apart on a second line", "a case would show the frames of the one before", "by its name alone it may be another app's"]) assert.ok(page.includes(words), words);
+  for (const words of ["only a development build has it", "An app without Rust of its own does not get any for this", "The graphics chip cannot be made weaker", "Nothing stays behind", "real network", "Normal is taken four times, and all stay", "Figures to compare, no sentence to read", "goes through the weak machine as well", "which you delete before the last `verify`", "`Tabs` come apart on a second line", "a case would show the frames of the one before", "by its name alone it may be another app's"]) assert.ok(page.includes(words), words);
+});
+
+test("no frame is late: how that is measured, what is good, and what is not a measurement", () => {
+  const page = read(SKILL, "references/performance.md");
+  const [, code] = /\n## The frames\n[\s\S]*?```ts\n([\s\S]*?)```/.exec(page);
+  for (const [, name] of code.matchAll(/^export (?:const|function) (\w+)/gm)) assert.ok(page.replace(code, "").includes(`\`${name}()\``), name);
+  const [, normal] = /\n\| Normal \|(.*)\n/.exec(page);
+  for (const words of ["best of three runs", "no frame is late", "`dropped` is 0 %"]) assert.ok(normal.includes(words), words);
+  for (const words of ["Leave the app alone for that half second", "says that the app never keeps up even at rest", "Do the same thing three times and take the best run", "a loop that runs on keeps the display awake", "it is not 0", "to another display", "so 0 is no proof there: say so, go by `late frames`", "on a faster one 0 is no proof, as it says at `dropped`, and you say so", "It has new figures once a second: read it each time it changes", "with `-v` it also logs a line a second (`nsh::fps`), where `over` is that share"]) assert.ok(page.includes(words), words);
+  assert.ok(read(SKILL, "references/design.md").includes("**No frame is late.**"));
+  // What the guide forbids in general is allowed there where another page asks for it.
+  const guide = read(SKILL, "GUIDE.md");
+  assert.match(guide, /`verify` is the only way to run .*only that is run by hand: the walk through the cases at the end of `references\/performance\.md`/);
+});
+
+test("every screen has something that moves, and a picture or a reason for none", () => {
+  const page = read(SKILL, "references/design.md");
+  const [, head] = /\n(\| Screen \| Waiting .*)\n/.exec(page);
+  assert.ok(head.includes("| What moves, and with less motion | Picture or video |"));
+  assert.ok(page.includes('"None" is one, with a reason, in every column but the one on motion'));
+  const motion = /\n## Motion\n([\s\S]*?)\n## /.exec(page)[1];
+  for (const words of ["**What arrives, moves.**", "`arrives_still`", "Typing, scrolling, dragging, resizing", "`frameRate: 30`", "`animationFrameRate: 30`", "No movement for its own sake"]) assert.ok(motion.includes(words), words);
+  // The check of it is only a reminder, wherever it is spoken of.
+  const guide = read(SKILL, "GUIDE.md");
+  for (const words of ["What stands in `consider` is no finding but a reminder", "`consider` may come with any code, `clean` too", "without proving anything or working around it"]) assert.ok(guide.includes(words), words);
+  for (const words of ["**Only a reminder**, in the field `consider`", "**`arrives_still` is not one of them: it is a reminder and can be mistaken.**", "It never keeps an app from being `clean`"]) assert.ok(page.includes(words), words);
+  assert.match(JSON.parse(read(SKILL, "data/platforms.json")).fixes.arrives_still, /^A reminder, and it can be mistaken: nothing has to be done about it\./);
+  assert.match(scripts("core/verify.mjs"), /consider: \{ found: /);
+  const pictures = /\n## Pictures and video\n([\s\S]*?)\n## /.exec(page)[1];
+  for (const words of ["`Media`", "`alt`", "Do not take any from the web without asking", "none, figures only"]) assert.ok(pictures.includes(words), words);
+  // What the page says of the two blocks is what they do.
+  const media = read(SKILL, "assets/ui/media.tsx");
+  for (const words of ["reduceMotion()", 'lifecycle() === "background"', "props.active === false", "aspectRatio", "muted", "repeat"]) assert.ok(media.includes(words), words);
 });
 
 test("a look that another skill gives goes together with this one", () => {

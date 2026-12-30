@@ -1,4 +1,4 @@
-import { mount, reservedRegions, Scroll, Text, View, windowSize } from "nsh";
+import { createMotion, mount, reservedRegions, Scroll, Text, View, windowSize } from "nsh";
 
 const Button = (props: { id: string; name: string; width: string }) => (
   <View testID={props.id} role="button" onPress={() => {}} class={`h-[44px] shrink-0 items-center justify-center rounded-md bg-primary ${props.width}`}>
@@ -59,8 +59,9 @@ function Right() {
 }
 
 function App() {
+  const page = createMotion({ enter: "fadeIn" });
   return (
-    <View testID="page" class="flex-1 bg-background">
+    <View testID="page" class="flex-1 bg-background" style={page.style}>
       <Right />
       <Wrong />
     </View>

@@ -40,6 +40,19 @@ test("each fault is noticed", () => {
   }
 });
 
+// A picture that fails in a test does so for good, and no test can let a clip play.
+test("what a picture or a clip has said of itself goes with that load of it", () => {
+  const text = read("media.tsx");
+  assert.match(text, /const image = computed\(\(\) => \(asked\(\) === lost\(\) \? undefined : asked\(\)\)\);/, "by the load and not by its address");
+  assert.match(text, /onError=\{\(\) => own === asked\(\) && lost\.set\(own\)\}/, "one that was given up says nothing of the next");
+  const [clip] = /function Clip\b[\s\S]*?\n}\n/.exec(text);
+  assert.deepEqual([...clip.matchAll(/const (\w+) = signal\(false\);/g)].map((match) => match[1]), ["ready", "lost"], "both begin anew with each one");
+  assert.match(clip, /onLoad=\{\(\) => ready\.set\(true\)\}\s+onError=\{\(\) => lost\.set\(true\)\}/);
+  // `If` with a function keeps what is in it while its value changes; `Each` makes another one for another load.
+  assert.equal(text.match(/<Video\b/g).length, 1);
+  assert.match(text, /<Each of=\{\[clip\(\)\][^\n]*\{\(load\) => <Clip source=\{load\(\)\.source\}/);
+});
+
 test("the list of the kit's files is the folder, and each file carries the mark it is known by", () => {
   const { mark, files, bases } = JSON.parse(readFileSync(new URL("../../skills/nsh-app/data/kit.json", import.meta.url), "utf8"));
   assert.deepEqual([...files, ...bases.map((base) => base.file)].sort(), readdirSync(UI).sort());

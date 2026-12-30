@@ -72,6 +72,7 @@
     "text_cut": "Let the text wrap or shorten itself: min-w-0 and shrink on it, truncate or line-clamp-2 where one line has to do, and a least height (min-h-…) instead of a fixed one for its box.",
     "out_of_window": "Let the row wrap (flex-wrap), scroll, or change its shape below this width. Where a window should never be that small, say so in nsh.json: window.minSize.",
     "out_of_box": "Let what is inside wrap or shrink (min-w-0, shrink, flex-wrap), or let the box grow with it instead of having a fixed size.",
-    "on_fold": "Ask reservedRegions() for the one of kind \"division\" and leave room for it: put the parts of the row on its two sides, or move the whole group to one of them."
+    "on_fold": "Ask reservedRegions() for the one of kind \"division\" and leave room for it: put the parts of the row on its two sides, or move the whole group to one of them.",
+    "arrives_still": "A reminder, and it can be mistaken: nothing has to be done about it. Where the thing should come in, use the kit's Enter around what is new, or createMotion({ enter: \"fadeInUp\" }); DataState does it for what is loaded, and a NavStack or a Dialog with an animation counts. Those who asked for less motion see it at once. Where it moves already, or is better still, leave it."
   }
 }

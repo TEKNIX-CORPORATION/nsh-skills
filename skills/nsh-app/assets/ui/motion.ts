@@ -32,6 +32,13 @@ export const DISTANCE = {
   lg: 16,
 } as const;
 
+/** How what has come up arrives: it rises a little and fades in. For `createMotion`, which sets it down at once for people who asked for less motion. */
+export const ARRIVE = {
+  keyframes: { opacity: [0, 1], translateY: [DISTANCE.md, 0] },
+  duration: MOTION.base,
+  easing: EASE.out,
+};
+
 /** Returns the duration in ms for `token`, or 0 when reduced motion is enabled. */
 export function ms(token: MotionToken): number {
   if (reduceMotion()) {

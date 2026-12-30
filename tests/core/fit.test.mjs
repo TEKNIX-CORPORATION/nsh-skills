@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { chosen, copiesOf, familiesOf, fitStep, judged, leaving, roomOf, sizesFor } from "../../skills/nsh-app/scripts/core/fit.mjs";
+import { chosen, comparable, copiesOf, familiesOf, fitStep, judged, leaving, quietIn, roomOf, sizesFor, still, unseenBy } from "../../skills/nsh-app/scripts/core/fit.mjs";
+import { lookAtSizes, verify } from "../../skills/nsh-app/scripts/core/verify.mjs";
 import { createWorld } from "../fakes/world.mjs";
 
 const { families } = JSON.parse(readFileSync(new URL("../../skills/nsh-app/data/platforms.json", import.meta.url), "utf8"));
@@ -479,4 +480,359 @@ test("a test that is written for one system is only run for that one", async () 
   world.checks.ports.sizing.families.desk.names = ["desk", "bench", "stool"];
   await step(world);
   assert.deepEqual(world.checks.fits[0].sizes.map(({ name, as, names }) => [name, as, names]), [["1000x800", "desk", ["desk", "stool"]], ["400x300", "desk", ["desk", "stool"]], ["1000x800, text 150 %", "desk", ["desk", "stool"]], ["1000x800 on bench", "bench", ["bench", "stool"]], ["400x300 on bench", "bench", ["bench", "stool"]], ["1000x800, text 150 % on bench", "bench", ["bench", "stool"]]]);
+});
+
+const came = (texts, change = {}) => ({ texts, shown: texts.length, moving: 0, ...change });
+const at = (step, ...arrivals) => ({ step, nth: 1, arrivals });
+const ran = (name, ...steps) => ({ name, whole: true, steps });
+/** What was seen of test files, in their order: each a list of tests, or null where it could not be run to its end. */
+const motionOf = (...files) => files.map((cases, index) => ({ test: index, whole: cases !== null, cases: cases ?? [] }));
+const THREE = ["One", "Two", "Three"];
+/** The name of a finding: where it was, and what it said. */
+const stood = (site, texts = THREE) => `still ${JSON.stringify([site, texts.length, texts])}`;
+
+test("something new that is simply there is told, and not a few words beside many or what moves", () => {
+  const rules = (...arrivals) => still(motionOf([ran("a", at("open", ...arrivals))]), ["a.test.tsx"]).findings.map(({ rule }) => rule);
+  assert.deepEqual(rules(came(THREE)), ["arrives_still"]);
+  assert.deepEqual(rules(came(THREE, { moving: 1 })), []);
+  assert.deepEqual(rules(came(["Saved", "Undo"])), [], "a line that says how it went");
+  assert.deepEqual([rules(came(THREE, { shown: 9 })).length, rules(came(THREE, { shown: 10 })).length], [1, 0], "a third of all there is, and less than that");
+  const rows = Array.from({ length: 40 }, (_, row) => `Row ${row}`);
+  assert.deepEqual([rules(came(rows, { moving: 2 })).length, rules(came(rows, { moving: 3 })).length], [1, 0], "a small thing that moves among many that do not, and the first rows of a list");
+  assert.deepEqual(rules(came(THREE), came(["Saved"]), came(["Four", "Five", "Six"]), came(THREE, { moving: 3 })), ["arrives_still", "arrives_still"], "each thing that comes up counts for itself");
+  assert.deepEqual(rules(), []);
+});
+
+test("what stands still is told for each step of each test, in the same words where it is the same", () => {
+  const long = "x".repeat(300);
+  const files = motionOf([ran("a", at("open", came(["", "", ""])), at("press id:row-7", came(["", "One", "One", "Two", long])))], [ran("b", at("press id:row-7", came(["One", "Two", long])), { ...at("press id:row-7", came(THREE)), nth: 2 }), ran("b", at("open", came(THREE)))]);
+  const { findings, view: inView } = still(files, ["a.test.tsx", "b.test.tsx"]);
+  assert.deepEqual(findings.map(({ key }) => JSON.parse(key.slice("still ".length))[0]), ["a.test.tsx › a › open", "a.test.tsx › a › press id:row-7", "b.test.tsx › b › press id:row-7", "b.test.tsx › b › press id:row-7 (2)", "b.test.tsx › b (2) › open"]);
+  assert.deepEqual([new Set(findings.map(({ key }) => key)).size, findings.every(({ severity, file }) => severity === "reminder" && file === null), inView.some((line) => line.includes("cut"))], [5, true, false]);
+  assert.match(findings[1].text, /^What comes up after press id:row-7 is there at once and nothing moves: "One", "Two", "x+…"\. Seen in a\.test\.tsx and 1 more$/);
+  assert.equal(findings[1].text, findings[2].text, "whoever reads it hears of it once");
+  assert.match(findings[0].text, /nothing moves: 3 texts\. Seen in a\.test\.tsx$/);
+});
+
+test("signs that turn a line round or do not show, and words without an end, do not get into what is said", () => {
+  const { findings: [{ text }] } = still(motionOf([ran("a", at(`waitFor text:${"y".repeat(500)}`, came(["pay\u202Etxt", "a\u0007\nb", "\u200b"])))]), ["a.test.tsx"]);
+  assert.match(text, /nothing moves: "pay txt", "a b"\. Seen/);
+  assert.ok(text.length < 200, text);
+});
+
+/** What the work is told of: a look before it, and one after it that is held against the note of the first. */
+const compared = (before, after, names = ["a.test.tsx", "b.test.tsx"]) => {
+  const noted = comparable(still(before, names), null);
+  const { findings, passed, view: inView } = comparable(still(after, names), noted.view);
+  const known = new Set(noted.findings.map(({ key }) => key));
+  return { fresh: findings.filter(({ key }) => !known.has(key)).map(({ key }) => key), passed, view: inView, findings };
+};
+const STANDS = at("open", came(THREE));
+const MOVES = at("open", came(THREE, { moving: 3 }));
+const NEWS = ["Four", "Five", "Six"];
+const cut = (name, ...steps) => ({ ...ran(name, ...steps), whole: false });
+/** A file that did not come to its end, with what was seen in it. */
+const broken = (...cases) => [{ test: 0, whole: false, cases }];
+
+test("what one test shows still says nothing of the same step in another file or another test", () => {
+  assert.deepEqual(compared(motionOf([ran("a", STANDS)], [ran("b", MOVES)]), motionOf([ran("a", STANDS)], [ran("b", STANDS)])).fresh, [stood("b.test.tsx › b › open")]);
+  assert.deepEqual(compared(motionOf([ran("a", STANDS), ran("b", MOVES)]), motionOf([ran("a", STANDS), ran("b", STANDS)])).fresh, [stood("a.test.tsx › b › open")]);
+});
+
+test("one thing that moves now does not make up for another that does no more", () => {
+  const press = (one, two) => ran("a", at("press id:panel1", came(THREE, { moving: one })), at("press id:panel2", came(NEWS, { moving: two })));
+  assert.deepEqual(compared(motionOf([press(0, 3)]), motionOf([press(3, 0)])).fresh, [stood("a.test.tsx › a › press id:panel2", NEWS)], "two steps");
+  const both = (one, two) => ran("a", at("press id:both", came(THREE, { moving: one }), came(["Saved"]), came(NEWS, { moving: two })));
+  assert.deepEqual(compared(motionOf([both(0, 3)]), motionOf([both(3, 0)])).fresh, [stood("a.test.tsx › a › press id:both", NEWS)], "two things with one step, such as two windows");
+  assert.deepEqual(compared(motionOf([both(0, 3)]), motionOf([both(0, 0)])).fresh, [stood("a.test.tsx › a › press id:both", NEWS)]);
+});
+
+test("what comes up with a step is known again by what it says, whatever else comes up with it", () => {
+  const both = (first, second, moving) => ran("a", at("press id:both", came(first), came(second, { moving })));
+  const one = compared(motionOf([both(THREE, NEWS, 3)]), motionOf([both(THREE.slice(1), NEWS, 0)]));
+  assert.deepEqual(one.fresh, [stood("a.test.tsx › a › press id:both", NEWS)], "the first of the two is no more a thing of its own, and the second does not take its place");
+  const more = compared(motionOf([ran("a", STANDS)]), motionOf([ran("a", at("open", came([...THREE, "Four"])))]));
+  assert.deepEqual([more.fresh, more.findings.map(({ key }) => key)], [[], [stood("a.test.tsx › a › open")]], "a line more, and it is still the same");
+  assert.deepEqual(compared(motionOf([ran("a", STANDS)]), motionOf([ran("a", at("open", came(["One", ...NEWS])))])).fresh.length, 1, "most of it says something else");
+  const twice = compared(motionOf([ran("a", STANDS)]), motionOf([ran("a", at("open", came(THREE), came(THREE)))]));
+  assert.equal(twice.findings.length, 2);
+  assert.deepEqual(twice.findings.map(({ key }) => key), [stood("a.test.tsx › a › open"), stood("a.test.tsx › a › open")], "of two that say the same both have one name, and they are counted");
+  const windows = (count, texts) => motionOf([ran("a", at("open", ...Array(count).fill(came(texts))))]);
+  const [monday, tuesday] = [["Orders", "Monday 1", "Nothing yet"], ["Orders", "Monday 2", "Nothing yet"]];
+  assert.deepEqual([compared(windows(2, monday), windows(2, tuesday)).fresh, compared(windows(12, monday), windows(12, tuesday)).fresh, compared(windows(1, monday), windows(2, tuesday)).fresh], [[], [], [stood("a.test.tsx › a › open", tuesday)]], "each of them is known again, and no more than there were");
+  const figures = (from) => came([from, from + 1, from + 2].map((nth) => `Lesson ${nth}`));
+  assert.deepEqual(compared(motionOf([ran("a", at("open", figures(1)))]), motionOf([ran("a", at("open", figures(4)))])).fresh, [], "at the same step a figure may be another one");
+  const elsewhere = compared(motionOf([ran("a", at("open", figures(1)))]), motionOf([ran("a", at("open", figures(1))), ran("new", at("press id:next", figures(4)))]));
+  assert.deepEqual([elsewhere.fresh, elsewhere.passed], [[stood("a.test.tsx › new › press id:next", ["Lesson 4", "Lesson 5", "Lesson 6"])], 0], "in another test it is another screen");
+  // Of two that differ by a figure only, the one that says just the same is the old one, whichever comes first.
+  const lessons = (...from) => motionOf([ran("a", at("open", ...from.map(figures)))]);
+  const named = (from) => stood("a.test.tsx › a › open", figures(from).texts);
+  assert.deepEqual([compared(lessons(4), lessons(7, 4)).fresh, compared(lessons(4), lessons(4, 7)).fresh, compared(lessons(4), lessons(7, 8)).fresh], [[named(7)], [named(7)], [named(8)]], "each old one is only one of the new ones");
+  // The nearest two belong together, whichever of them came first: one that is like an old thing in part does not take the place of the one that says just the same.
+  const [old, half] = [["a", "b", "c", "d"], ["a", "b", "x", "y"]];
+  const opened = (...all) => motionOf([ran("a", at("open", ...all.map((texts) => came(texts))))]);
+  for (const after of [[half, old, old], [old, half, old], [old, old, half]]) assert.deepEqual(compared(opened(old, old), opened(...after)).fresh, [stood("a.test.tsx › a › open", half)]);
+  assert.deepEqual(compared(opened(old), opened(half)).fresh, [], "on its own it is what the old one has become");
+  // Where the figures have gone on, one that shares half of the exact words is not nearer than the one that is all the same without them.
+  const bill = (day, total, due) => ["Title", `Date Jan ${day}`, `Total ${total}`, `Due ${due}`];
+  const beside = ["Title", "Total 123", "Notes", "Files"];
+  for (const after of [[bill(2, 124, 13), beside], [beside, bill(2, 124, 13)]]) assert.deepEqual(compared(opened(bill(1, 123, 12)), opened(...after)).fresh, [stood("a.test.tsx › a › open", beside)]);
+  // A long text is told by its beginning, by letters that are the same whatever its figures are, and by figures for all of it: at the same step another figure at its end is only another figure.
+  const story = (nth) => [1, 2, 3].map((row) => `${"y".repeat(80)} abcdefgh${row}${nth}`);
+  assert.deepEqual(compared(opened(story(123)), opened(story(124))).fresh, []);
+  const counted = (nth) => [1, 2, 3].map((row) => `${nth} of ${"y".repeat(76)} abcdefgh${row}${nth}`);
+  assert.deepEqual(compared(opened(counted(9)), opened(counted(10))).fresh, [], "nor does it matter how many figures there are");
+  const later = (nth) => compared(motionOf([ran("a", at("open", came(story(123))))]), motionOf([ran("a", at("open", came(story(123)))), ran("new", at("press id:next", came(story(nth))))])).fresh;
+  assert.deepEqual([later(123), later(124)], [[], [stood("a.test.tsx › new › press id:next", story(124))]], "in another test it is another text");
+  const swapped = compared(motionOf([ran("a", at("open", came(NEWS)), at("press id:next", came(THREE)))]), motionOf([ran("a", at("open", came(NEWS, { moving: 3 })), at("press id:next", came(NEWS)))]));
+  assert.deepEqual(swapped.fresh, [stood("a.test.tsx › a › press id:next", NEWS)], "what stood still at another step is no answer for this one, which was seen");
+  const long = Array.from({ length: 60 }, (_, nth) => `Row ${nth}`);
+  const other = [...long.slice(0, 59), "Another"];
+  assert.deepEqual(compared(motionOf([ran("a", at("open", came(long)))]), motionOf([ran("a", at("open", came(other)))])).fresh, []);
+});
+
+test("a step nobody got to before is not held against the work, and one that was seen is", () => {
+  const panel = at("press id:more", came(NEWS));
+  const { fresh, passed, view: inView } = compared(motionOf([cut("a", MOVES)]), motionOf([ran("a", MOVES, panel)]));
+  assert.deepEqual([fresh, passed], [[], 1]);
+  assert.deepEqual(comparable(still(motionOf([ran("a", MOVES, panel)]), ["a.test.tsx"]), inView).findings, [], "nor by a later look that is held against this one");
+  assert.deepEqual(compared(motionOf([cut("a", MOVES)]), motionOf([ran("a", STANDS, panel)])).fresh, [stood("a.test.tsx › a › open")], "it had moved then");
+  assert.deepEqual(compared(motionOf([ran("a", MOVES)]), motionOf([ran("a", MOVES, panel)])).fresh, [stood("a.test.tsx › a › press id:more", NEWS)], "a step that came with the work");
+  assert.deepEqual(compared(motionOf(null, [ran("b", MOVES)]), motionOf([ran("a", MOVES, panel)], [ran("b", MOVES, panel)])).fresh, [stood("b.test.tsx › b › press id:more", NEWS)], "a file that could not be run says nothing of the others");
+});
+
+test("what was seen in a file before it went wrong counts, and what comes after it in the same file does not", () => {
+  const before = broken(ran("a", MOVES), cut("slow"));
+  assert.deepEqual(compared(before, broken(ran("a", STANDS), cut("slow"))).fresh, [stood("a.test.tsx › a › open")]);
+  assert.deepEqual(compared(before, motionOf([ran("a", MOVES, at("press id:more", came(NEWS)))])).fresh, [stood("a.test.tsx › a › press id:more", NEWS)], "that test was seen to its end");
+  const late = compared(before, motionOf([ran("a", MOVES), ran("slow", STANDS), ran("later", at("open", came(NEWS)))]));
+  assert.deepEqual([late.fresh, late.passed], [[], 2], "neither the slow one nor one that nobody has heard of: it may have been there");
+});
+
+test("a test that has another name, or is run again, does not make an old thing a new one; what nobody has seen anywhere is told with just that", () => {
+  const renamed = compared(motionOf([ran("old name", STANDS)]), motionOf([ran("new name", STANDS)]));
+  assert.deepEqual([renamed.fresh, renamed.passed], [[], 1]);
+  const dated = (day) => at("open", came(["Orders", `${day} May`, "Nothing yet"]));
+  assert.deepEqual(compared(motionOf([ran("a", dated(1))]), motionOf([ran("a", dated(23))])).fresh, [], "the date is another one by now");
+  const added = compared(motionOf([ran("a", STANDS)]), motionOf([ran("a", STANDS), ran("new", at("open", came(NEWS)))]));
+  assert.deepEqual(added.fresh, [stood("a.test.tsx › new › open", NEWS)]);
+  assert.match(added.findings.at(-1).text, /"Four", "Five", "Six"\. Seen in a\.test\.tsx\. No test had shown it when the work began$/);
+  assert.doesNotMatch(added.findings[0].text, /No test/);
+  assert.deepEqual(compared(motionOf([ran("a", STANDS)]), motionOf([ran("a", STANDS)], [ran("b", at("open", came(NEWS)))])).fresh, [stood("b.test.tsx › b › open", NEWS)], "a file that came with the work");
+});
+
+test("a note in which nobody has looked at what moves is no note of it, and without any note all is told", () => {
+  const found = still(motionOf([ran("a", STANDS)]), ["a.test.tsx"]);
+  for (const note of [[], ["desk page"], ["(motion seen) a.test.tsx › a › open"]]) assert.deepEqual([comparable(found, note).findings, comparable(found, note).passed], [[], 1]);
+  assert.deepEqual(comparable(found, null).findings.map(({ key, place }) => [key, place]), [[stood("a.test.tsx › a › open"), undefined]]);
+});
+
+test("what comes up is looked at with the sizes, and what stands still is a reminder and no mistake", async () => {
+  const world = app();
+  world.checks.fit = { ran: true, code: null, motion: motionOf([ran("a", at("open", came(THREE)))]) };
+  const { ran: done, findings, seen, view: inView } = await step(world);
+  assert.deepEqual([world.checks.fits[0].motion, done, findings.map(({ rule, severity, place }) => [rule, severity, place]), seen.motion, "motion_missed" in seen], [true, true, [["arrives_still", "reminder", undefined]], "seen", false]);
+  world.checks.fit.motion = motionOf([ran("a")]);
+  assert.deepEqual((await step(world)).view.filter((place) => !place.startsWith("(motion")), inView.filter((place) => !place.startsWith("(motion")), "what was in view is told as ever");
+  world.project.tests = ["App.test.tsx", "b.test.tsx"];
+  world.files.set("b.test.tsx", world.files.get("App.test.tsx"));
+  world.checks.facts.set("b.test.tsx", world.checks.facts.get("App.test.tsx"));
+  world.checks.fit.motion = motionOf([ran("a", at("open", came(THREE)))], null);
+  const part = await step(world);
+  assert.deepEqual([part.seen.motion, part.seen.motion_missed, part.findings.length], ["partly_seen", ["b.test.tsx"], 1]);
+  world.checks.fit.motion = motionOf([ran("a", at("open", came(THREE))), { ...ran("b"), whole: false }], [ran("c", MOVES)]);
+  const torn = await step(world);
+  assert.deepEqual([torn.seen.motion, torn.seen.motion_missed, torn.findings.length], ["partly_seen", ["App.test.tsx"], 1], "a test that could not be read to its end is not passed over");
+});
+
+test("where nobody could see what moves that is said, the sizes count all the same, and nothing old is taken for new later", async () => {
+  const world = app();
+  world.checks.screens = () => [{ tree: [view([0, 0, 1100, 40], { id: "bar" }, text([0, 0, 40, 14]))] }];
+  const look = (before) => fitStep(world.as(100), { path: "/tool", root: "/work/app-a", job: "j", before });
+  for (const lost of [null, undefined, motionOf(null)]) {
+    world.checks.fit = { ran: true, code: null, motion: lost };
+    const blind = await step(world);
+    assert.deepEqual([blind.ran, blind.seen.motion, blind.findings.map(({ rule }) => rule)], [true, "not_seen", ["out_of_window"]]);
+    world.checks.fit = { ran: true, code: null, motion: motionOf([ran("a", at("open", came(THREE)))]) };
+    const after = await look(blind.view);
+    assert.deepEqual([after.seen.motion_not_compared, after.findings.map(({ rule }) => rule)], [1, ["out_of_window"]], "it may have stood still before the work");
+    assert.equal(after.seen.motion, lost?.length ? "seen" : "not_compared");
+    world.checks.fit.motion = motionOf([ran("a", at("open", came(THREE)), at("press id:b", came(NEWS)))]);
+    const next = await look(after.view);
+    assert.deepEqual([next.seen.motion, next.findings.map(({ key }) => key).filter((key) => key.startsWith("still"))], ["seen", [stood("App.test.tsx › a › press id:b", NEWS)]], "what has come since is new");
+  }
+});
+
+test("a comment above a test marks that one, with a reason, whatever its name is made of, and none beside it", () => {
+  const comment = "// nsh-app: allow arrives_still because the person wants a still board";
+  /** What follows each mark, up to the end of its line. */
+  const quiet = (text) => quietIn(text, [...text.matchAll(/\/\/[^\n]*|\/\*[^]*?\*\//g)].map((match) => ({ text: match[0], at: match.index }))).map((place) => text.slice(place).split("\n")[0]);
+  assert.deepEqual(quiet(`${comment}\ntest("board", async () => {});\ntest("panel", async () => {});`), ['("board", async () => {});']);
+  const twice = `describe("wall", () => {\n  ${comment}\n  test("opens", () => {}); // here\n});\ndescribe("desk", () => {\n  test("opens", () => {}); // there\n});`;
+  assert.deepEqual(quiet(twice), ['("opens", () => {}); // here'], "another one of the same name is another one");
+  assert.deepEqual(quiet(`const said = "nsh-app: allow arrives_still because the person wants it";\ntest("board", () => {});`), [], "words of the app are no comment");
+  assert.deepEqual(quiet(`${comment}\n// It hangs in the hall.\n/* since May */\n\ntest.only('it\\'s "still"', () => {});`), [`('it\\'s "still"', () => {});`]);
+  assert.deepEqual(quiet(`${comment}\n${comment}\ntest("board");`), ['("board");'], "once, however often it is said");
+  assert.deepEqual(quiet(`for (const id of all)\n  ${comment}\n  test(\`the \${id} (board)\`, () => {});`), ["(`the ${id} (board)`, () => {});"]);
+  for (const declares of ["test(title, () => {});", "test(names[0] ?? `one`, () => {});", "test.fails (title, () => {});", "test.only(", "test(/* a word */ 'board', () => {});"]) assert.deepEqual(quiet(`${comment}\n${declares}`), [declares.slice(declares.search(/ ?\(/))], declares);
+  for (const declares of ["test.skip(title, () => {});", "tests(title);", "test;", "test.each([1])(title, () => {});"]) assert.deepEqual(quiet(`${comment}\n${declares}`), [], declares);
+  assert.deepEqual(quiet(`${comment}\nconst x = 1;\ntest("board", () => {});`), [], "it stands above something else");
+  for (const line of ["// nsh-app: allow arrives_still", "// nsh-app: allow arrives_still because ", "/* nsh-app: allow arrives_still because */", "// nsh-app: allow text_cut because the person wants a still board"]) assert.deepEqual(quiet(`${line}\ntest("board", () => {});`), [], line);
+});
+
+test("a step takes such comments from the test files it copies, also those of a helper, and what is still there is noted all the same", async () => {
+  const world = app();
+  const line = "// nsh-app: allow arrives_still because the person wants a still board";
+  const helper = `${line}\ntest("shared", () => {});\nexport * from "tool/test";`;
+  world.files.set("App.test.tsx", `${line}\ntest("board", () => {});\n${world.files.get("App.test.tsx")}`);
+  const facts = (text, links, imported = { test: { from: "tool/test", original: "test" } }) => ({ ...world.checks.plain, text, links, imported, look: { ...world.checks.plain.look, notes: [{ text: line, at: 0, line: 1, lastLine: 1 }] } });
+  world.checks.facts.set("App.test.tsx", facts(world.files.get("App.test.tsx"), [{ from: "tool/test", at: 23 + line.length + 26 }, { from: "./shared", at: 3 }]));
+  world.files.set("shared.ts", helper);
+  world.checks.facts.set("shared.ts", facts(helper, [{ from: "tool/test", at: 1 }]));
+  world.project.files = [...world.project.files, "shared.ts"];
+  world.checks.fit = { ran: true, code: null, motion: motionOf([{ ...ran("board", at("open", came(THREE))), quiet: true }, ran("other", at("open", came(NEWS)))]) };
+  const { findings, view: inView } = await step(world);
+  assert.deepEqual(findings.map(({ key }) => key), [stood("App.test.tsx › other › open", NEWS)]);
+  assert.ok(inView.includes(`(motion stood still) ${JSON.stringify(["App.test.tsx › board › open", 3, THREE])}`));
+  const quiet = world.checks.fits[0].tests[0].files.map(({ name, turns }) => [name, turns.filter(({ to }) => to === "quiet")]);
+  const place = [{ at: line.length + 1 + "test".length, length: 0, to: "quiet" }];
+  assert.deepEqual(quiet, [["App.test.tsx", place], ["shared.ts", place]]);
+  // One that the file has made itself, around the toolchain's, knows nothing of being quiet.
+  world.checks.facts.set("shared.ts", facts(helper, [{ from: "tool/test", at: 1 }], { check: { from: "tool/test", original: "test" } }));
+  await step(world);
+  assert.deepEqual(world.checks.fits.at(-1).tests[0].files.map(({ turns }) => turns.filter(({ to }) => to === "quiet").length), [1, 0]);
+});
+
+test("whether somebody could have seen a thing stand still is known by what was told of its test", () => {
+  const STILL = "arrives_still";
+  const key = stood("a.test.tsx › b › press id:c");
+  const viewOf = (...files) => still(motionOf(...files), ["a.test.tsx"]).view;
+  assert.equal(unseenBy(viewOf([ran("b", at("press id:c", came(NEWS)))]), STILL, key), false, "the step was seen, and it was not there");
+  assert.equal(unseenBy(viewOf([ran("b", at("open"))]), STILL, key), false, "nor did the test get there, and that was seen to its end");
+  assert.equal(unseenBy(viewOf([{ ...ran("b"), whole: false }]), STILL, key), true);
+  assert.equal(unseenBy(viewOf([{ ...ran("b"), whole: false }, ran("c", at("open"))]), STILL, key), true);
+  assert.equal(unseenBy(viewOf([ran("b"), { ...ran("c"), whole: false }]), STILL, key), false, "it was another test");
+  assert.equal(unseenBy(viewOf(null), STILL, key), true, "the whole file");
+  const { view: torn } = still([{ test: 0, whole: false, cases: [ran("b", at("open"))] }], ["a.test.tsx"]);
+  assert.equal(unseenBy(torn, STILL, key), false, "all but this test");
+  assert.equal(unseenBy([], STILL, key), true, "nobody could see what moves");
+  for (const [rule, what] of [["text_cut", "id:save usual"], ["test_failed", "still shows the saved item"], ["out_of_window", "still "]]) assert.equal(unseenBy([], rule, what), false, "the other rules are the same with every test, whatever their words are");
+});
+
+test("two notes of which one could not see a test say of it what the other one says, whichever is the older", async () => {
+  const saw = motionOf([ran("b", at("press id:c", came(THREE)))]);
+  const blind = [motionOf(null), motionOf([{ ...ran("b"), whole: false }]), null];
+  const clean = motionOf([ran("b", at("press id:c", came(THREE, { moving: 3 })))]);
+  let jobs = 0;
+  /** What is told as new to somebody who does not say which note is their own, when these have been taken. */
+  const told = async (...notes) => {
+    const world = app();
+    const ask = async (phase, motion, at) => {
+      world.checks.fit = { ran: true, code: null, motion };
+      world.fingerprint = `f${(jobs += 1)}`;
+      return verify(world.as(at), { target: "/work/app-a", phase, only: null, lease: null, job: `ask-${jobs}` });
+    };
+    for (const [index, motion] of notes.entries()) assert.equal((await ask("before", motion, 100 + index)).code, "noted");
+    const { code, new: list, consider, compared } = await ask("after", saw, 300);
+    assert.deepEqual([code, list, compared], ["clean", [], true]);
+    return (consider?.found ?? []).map(({ rule }) => rule);
+  };
+  for (const none of blind) for (const notes of [[saw, none], [none, saw], [none, saw, none]]) assert.deepEqual(await told(...notes), [], JSON.stringify(notes));
+  for (const notes of [[saw, clean], [clean, saw], [clean, blind[0]], [blind[0], clean], [saw, blind[0], clean]]) assert.deepEqual(await told(...notes), ["arrives_still"], JSON.stringify(notes));
+});
+
+/** An app that is asked for one thing after the other, each time with something else to see in it. */
+function asking() {
+  const world = app();
+  let jobs = 0;
+  const fine = world.checks.screens;
+  const show = (motion, screens = fine) => {
+    world.checks.fit = { ran: true, code: null, motion };
+    world.checks.screens = screens;
+    world.fingerprint = `f${(jobs += 1)}`;
+    return { job: `ask-${jobs}`, as: world.as(100 + jobs) };
+  };
+  const ask = (phase, lease, ...shown) => {
+    const { job, as } = show(...shown);
+    return verify(as, { target: "/work/app-a", phase, only: null, lease, job });
+  };
+  const step = (lease, ...shown) => {
+    const { job, as } = show(...shown);
+    return verify(as, { target: "/work/app-a", phase: "after", only: "fit", lease, job });
+  };
+  const look = (...shown) => {
+    const { job, as } = show(...shown);
+    return lookAtSizes(as, { target: "/work/app-a", job });
+  };
+  return { world, ask, step, look };
+}
+const STILL_ONE = motionOf([ran("a", at("open", came(THREE)))]);
+const MOVED = motionOf([ran("a", at("open", came(THREE, { moving: 3 })))]);
+/** A bar that is wider than the window at every size. */
+const WIDE = () => [{ tree: [view([0, 0, 3000, 40], { id: "bar" }, text([0, 0, 40, 14]))] }];
+const rulesOf = (list = []) => list.map(({ rule }) => rule);
+
+test("what stands still since the work keeps no app from being clean: it is told beside, with what can be done", async () => {
+  const { ask, step } = asking();
+  const { code, lease } = await ask("before", null, MOVED);
+  assert.equal(code, "noted");
+  const one = await step(lease, STILL_ONE);
+  assert.deepEqual([one.status, one.code, one.new, one.more, one.earlier, rulesOf(one.consider.found), one.consider.more], ["ok", "step_clean", [], 0, 0, ["arrives_still"], 0]);
+  const all = await ask("after", lease, STILL_ONE);
+  assert.deepEqual([all.status, all.code, all.new, all.more, all.earlier, rulesOf(all.consider.found), Object.keys(all.fixes)], ["ok", "clean", [], 0, 0, ["arrives_still"], ["arrives_still"]]);
+  assert.equal("lease" in all, false, "the work is over");
+});
+
+test("what stood still before the work is neither told again nor counted among the errors that were there", async () => {
+  const { ask } = asking();
+  const { lease, earlier, consider } = await ask("before", null, STILL_ONE, WIDE);
+  assert.deepEqual([earlier, consider], [1, undefined], "the bar alone is an error");
+  const after = await ask("after", lease, STILL_ONE, WIDE);
+  assert.deepEqual([after.code, after.new, after.earlier, "consider" in after, after.fixes], ["clean", [], 1, false, {}]);
+});
+
+test("a size that does not hold is as strict as ever beside a reminder", async () => {
+  const { ask, look } = asking();
+  const { lease } = await ask("before", null, MOVED);
+  const after = await ask("after", lease, STILL_ONE, WIDE);
+  assert.deepEqual([after.status, after.code, rulesOf(after.new), rulesOf(after.consider.found), Object.keys(after.fixes).sort()], ["degraded", "new_problems", ["out_of_window"], ["arrives_still"], ["arrives_still", "out_of_window"]]);
+  const found = await look(STILL_ONE, WIDE);
+  assert.deepEqual([found.code, rulesOf(found.found), rulesOf(found.consider.found)], ["found", ["out_of_window"], ["arrives_still"]]);
+});
+
+test("a look at an app finds nothing wrong where something only stands still", async () => {
+  const { look } = asking();
+  const { status, code, found, more, consider, fixes } = await look(STILL_ONE);
+  assert.deepEqual([status, code, found, more, rulesOf(consider.found), Object.keys(fixes)], ["ok", "nothing_found", [], 0, ["arrives_still"], ["arrives_still"]]);
+  assert.equal("consider" in (await look(MOVED)), false);
+});
+
+test("many reminders are counted and not all listed", async () => {
+  const { look } = asking();
+  const steps = Array.from({ length: 14 }, (_, index) => at(`press id:n${index}`, came([`One ${index}`, "Two", "Three"])));
+  const { consider } = await look(motionOf([ran("a", ...steps)]));
+  assert.deepEqual([consider.found.length, consider.more], [10, 4]);
+});
+
+test("that nobody, or not everybody, could see what moves keeps no app from being clean", async () => {
+  for (const motion of [null, motionOf(null), motionOf([ran("a", MOVES), { ...ran("b"), whole: false }])]) {
+    const { ask } = asking();
+    const { lease } = await ask("before", null, MOVED);
+    const after = await ask("after", lease, motion);
+    assert.deepEqual([after.code, after.steps.fit, after.fit.motion, after.new], ["clean", "done", motion && motion[0].whole ? "partly_seen" : "not_seen", []]);
+  }
+  const { ask } = asking();
+  const { lease } = await ask("before", null, null);
+  const after = await ask("after", lease, STILL_ONE);
+  assert.deepEqual([after.code, after.fit.motion, after.fit.motion_not_compared, "consider" in after], ["clean", "not_compared", 1, false]);
+});
+
+test("a failing test whose words begin like the key of a reminder is held against two notes like any other", async () => {
+  const { world, ask } = asking();
+  for (const lease of [null, null]) assert.equal((await ask("before", lease, MOVED)).code, "noted");
+  world.checks.results.test = { ran: true, code: null, passed: [], findings: [{ rule: "test_failed", severity: "error", file: "App.test.tsx", line: 3, text: "still shows the saved item", test: "still shows the saved item" }] };
+  const news = await ask("after", null, MOVED);
+  assert.deepEqual([news.code, rulesOf(news.new)], ["new_problems", ["test_failed"]]);
+  assert.equal((await ask("before", null, MOVED)).code, "noted");
+  assert.equal((await ask("after", null, MOVED)).code, "new_problems", "only one of three had it");
 });

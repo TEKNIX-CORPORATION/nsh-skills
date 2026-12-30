@@ -1,0 +1,1 @@
+{ "name": "steps", "id": "com.example.steps", "version": "1.0.0", "build": 1, "macos": {}, "window": { "defaultSize": { "width": 500, "height": 900 } } }

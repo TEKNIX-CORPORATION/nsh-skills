@@ -1,5 +1,6 @@
 import { mount, Text, View } from "nsh";
 
+// It comes up at once, which no size makes better or worse.
 function App() {
   return (
     <View testID="page" class="flex-1 items-center justify-center bg-background">

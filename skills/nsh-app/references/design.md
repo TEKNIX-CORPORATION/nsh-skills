@@ -20,11 +20,11 @@ It comes from `nsh.json`: a `window` with nothing else means the desktops, and o
 
 Write these down for each screen you make or change much, in `ui-map.md` beside `nsh.json`:
 
-| Screen | Waiting | Failed | Nothing there | What moves, and with less motion | Narrow, or with large text |
-|---|---|---|---|---|---|
-| Orders | skeleton of five rows | message and a retry, old rows stay | "No orders yet" and a button | new row rises 8 pt, `base`; at once | filters wrap; below 1024 items: number, customer, total, status |
+| Screen | Waiting | Failed | Nothing there | What moves, and with less motion | Picture or video | Narrow, or with large text |
+|---|---|---|---|---|---|---|
+| Orders | skeleton of five rows | message and a retry, old rows stay | "No orders yet" and a button | rows come in one after the other, a changed state turns, `base`; at once | photo of the goods in the popup; a drawing where there are no orders | filters wrap; below 1024 items: number, customer, total, status |
 
-"None" is an answer, a gap is not. The guide wants more on motion for a whole screen: "Motion inventory (required)".
+A gap is no answer. "None" is one, with a reason, in every column but the one on motion: on each screen something moves, unless the person wants none of it. For a whole screen the official `nsh-design-guides` want more on motion: "Motion inventory (required)" there.
 
 ## A look from somewhere else
 
@@ -58,9 +58,36 @@ Set the theme before the first screen. Ready-made components take their look fro
 
 ## Motion
 
+**What arrives, moves.** A screen, a list, a panel or an answer that comes up is not suddenly there: it comes in, once, in the time of the app's motion file. `fit` reminds you where it does not seem so (`arrives_still`). Beyond that a movement says something, or it is left out:
+
+| What happens | How it moves |
+|---|---|
+| Data has loaded | `DataState` brings it in. Elsewhere the kit's `Enter` around it, with `index` for the rows of a list that is drawn as a whole; around a `List` as one, for its rows are made anew while somebody scrolls |
+| Another screen | `NavStack`. The way back is the same movement in reverse. Every `NavPage` gets `class="bg-background"`: without it a page has the grey of the system and not the ground of the app, which is seen in dark most of all |
+| Something opens on top | `Dialog`, `Popover`, `Sheet` with their own animation, from where it was pressed |
+| Something was chosen, switched, moved to another place | The mark glides from the old to the new place; `LayoutAnimation` for what makes room |
+| A figure, a state, a chart changes | The part that changed: digits roll, a line grows to its new length. All else stands still |
+| Something was saved, sent, done | The one moment of a screen that may have more than the rest: up to 500 ms, once |
+| Something is deleted | It goes the way it can be brought back from, and the rest closes up |
+| Typing, scrolling, dragging, resizing | Nothing of its own: it follows the hand at once |
+
+- **One rhythm for the app.** One curve to come in, one to go, three or four times: they are in the motion file. A look from somewhere else brings its own; put them there.
+- **No movement for its own sake.** What goes round and round beside something people read, everything that floats, each button that bounces: leave it out.
+- **No frame is late.** What moves runs without the app's code: `createMotion`, a transition, `Animated`. No signal is written for every frame, and nothing that takes more than 4 ms is done while something moves. `references/performance.md` says how that is measured and what to do about it.
+- **Every frame the display has.** Leave `frameRate` out for what answers a press or a finger. Only what goes on for long in the background, such as a slow drift, is held to 30: `frameRate: 30`, and in styles with keyframes `animationFrameRate: 30`. It saves the battery and nobody sees it.
 - Times come from the app's motion file; the kit's is `motion.ts`. In code write `ms("base")`. A class cannot name one, so use a number the file has, such as `duration-240` (`raw_duration`).
 - Whoever has asked the system for less motion gets the same change at once. `createMotion` sees to that by itself. Classes, `timing`, `spring`, `keyframes` and `LayoutAnimation` do not (`still_moves`): write `motion-reduce:transition-none` into the same class string, `motion-safe:` before `animate-…`, or ask `reduceMotion()` in the same function. The kit's `PRESS` is a whole class string for a thing that is pressed, and `ms()` is 0 for these people.
 - Move with opacity and transform, not with width and height. A thing that says "still running", such as a spinner, may go on.
+
+## Pictures and video
+
+People look at pictures first. Ask for each screen what there is to be seen of what it is about, and show that: the goods, the place, the person, the result. A clip shows what happens better than a sentence.
+
+- **Take them from where they are:** the app's data, files the person gave, the product itself. Do not take any from the web without asking, and do not leave grey boxes with a name of a picture in them. Where there are none draw one, as an `.svg` file for `<Image>`, on a `Canvas` or with a `<Shader>`, in the colours of the theme, for the first screen, an empty screen or the head of a page, and say in one sentence what a real picture would be better.
+- **The kit's `Media`** holds both. Its box has its shape before anything has loaded, so nothing jumps; it needs an `alt`, `""` where it only decorates; without the network it is a quiet surface. A clip is short, without sound and goes round; it stands still in the background, where `active` is false and for people who want less motion, who see its picture instead. Give it `active={…}` on tabs and in lists: only the one that is in view plays.
+- **Sizes:** a picture has about twice the points it is shown at. A clip for the head of a screen is under 10 seconds and 3 MB, H.264, and goes along with the app unless it is content.
+- **Text on a picture** lies on a surface or a gradient that makes it readable on each picture there may be, not on the one of today.
+- **Not everywhere.** A form, a table of figures or a settings page is clearer without: "none, figures only" is a good entry in the column. So is a picture where the app has nothing to say yet: an empty screen.
 
 ## When there is less room
 
@@ -122,8 +149,11 @@ The step `fit` of `verify` runs the app's own tests once more at other window an
 | `out_of_window` | Something is outside the window, and nothing there scrolls |
 | `out_of_box` | Something sticks out of its box at this size and does not at the usual one |
 | `on_fold` | Something to press or to type into lies on the fold of a phone, with less than 44 points of it on either side. A wide button or a row across both halves is fine, and so is what scrolls sideways |
+| `arrives_still` | **Only a reminder**, in the field `consider`: a screen, a list, a panel came up after a step of a test, and nothing seemed to move. See "Motion". What turns or pulses while the app waits does not count. What comes up below the edge of the window is told as well: a higher window shows it |
 
-Each finding names the part, by its `testID` or its words, the size, by how much, and the test it was seen in. `fixes` says what to do. There is no exception for these. Change the layout, or, where a window should never be that small, `window.minSize` in `nsh.json`; do not take away the test that shows it.
+Each finding names the part, by its `testID` or its words, the size, by how much, and the test it was seen in. `fixes` says what to do: change the layout, or, where a window should never be that small, `window.minSize` in `nsh.json`. There is no exception for these; do not take away the test that shows it.
+
+**`arrives_still` is not one of them: it is a reminder and can be mistaken.** It never keeps an app from being `clean`, and it does not have to be put right, proved wrong or worked around. Read what `consider` lists, let come in what you wrote and forgot, and leave what moves already or is better still. Where the person wants nothing to move on a screen, `// nsh-app: allow arrives_still because <what they said>` on the line above a `test(…)` keeps that one test from bringing it up again; nobody has to write it.
 
 - **Only what a test opens is measured.** A new screen gets a test that opens it with a list long enough and names as long as they come. Tests find things by role, label or `testID`, not by where they are, so that they get through at every size.
 - **What was in view before the work and now lies wholly outside** at the usual size is told as `out_of_window`. A drawer that waits outside is no mistake as long as a test opens it.
@@ -132,7 +162,16 @@ Each finding names the part, by its `testID` or its words, the size, by how much
 - **The real network is never used**, not even where a test asks for it (`network: "live"`): it is the app without a connection that is measured then.
 - **It sees frames, not pictures.** Colours, things on top of each other, what lies under a notch or behind a keyboard, and whether it looks right are for the screenshot.
 
-`verify` and `fit` say in the field `fit`, or in `seen`, what was looked at: the `sizes`; those `left` out because the app has many tests or because nothing could be opened there, such as a fold with an older NSH; how many `screens` and `tests`; how many tests `stopped` early at another size; the files that could not be run at all (`not_run`); and how many screens a test opens for another platform (`for_others`).
+`verify` and `fit` say in the field `fit`, or in `seen`, what was looked at: the `sizes`; those `left` out because the app has many tests or because nothing could be opened there, such as a fold with an older NSH; how many `screens` and `tests`; whether somebody could see what moves (`motion`, below); how many tests `stopped` early at another size; the files that could not be run at all (`not_run`); and how many screens a test opens for another platform (`for_others`).
+
+| `motion` | What it says |
+|---|---|
+| `seen` | Every test was followed to its end |
+| `partly_seen` | In the files in `motion_missed` that was not so. A test counts when all of it could be followed: nothing is said of one that failed, in which two apps drew between two of its steps, or in which a step began before the one before it was over. Where it could not be told what an app drew in which step, nothing is said either of later tests that go on with the same app, as with `beforeAll`. Where a test ran out of time, the run of a file was cut short, or what the toolchain printed does not fit together, nothing is said of that whole file. In a test of yours, `await` each step before the next one: `press`, then `waitFor` |
+| `not_seen` | None was: this machine is no Mac, so nothing could keep such a run from writing in the app; the toolchain prints it in another way; or no time was left |
+| `not_compared` | Nobody could see it before the work. What stands still now may have done so then, and is not held against you |
+
+`motion_not_compared` counts what stands still and could not be held against the work for that reason. "No test had shown it when the work began" at the end of a reminder means that it may be older than your work. Whatever `motion` says, it does not keep an app from being `clean`. Where it is not `seen`, look at the motion of what you changed yourself.
 
 That a test stops early at another size is common and no error of the app, but **what it would have opened after that has not been measured there**, a list that opens on a press least of all. `stopped_at` names the reasons that stopped most tests, how many `tests` each stopped and at which `sizes` they were begun; a test that resizes the window itself may have been at another one by then. Mostly the test presses something that is not there at that size, such as `id:nav-log` where a tab bar has taken the place of the sidebar. For a screen you have worked on, let the test take the way that size has, `await app.press(app.count("id:tab-log") > 0 ? "id:tab-log" : "id:nav-log")`, in a helper where several tests go there. Then run `fit` again.
 
@@ -151,7 +190,7 @@ What became of the step stands in `steps`, or in `fit` when you asked for that a
 | `code` | Do |
 |---|---|
 | `found` | `found` lists what does not hold, with `fixes`. Say the worst with the size it breaks at |
-| `nothing_found` | Say so, and how many screens and sizes that is about |
+| `nothing_found` | Say so, and how many screens and sizes that is about. `consider` may come with either: reminders, as above |
 | `partly_looked` | The field `fit` says why, in the table above |
 | `running` | The same command again: it picks up the answer |
 | `changed_meanwhile` | Somebody works on the app. The same command again, once |
