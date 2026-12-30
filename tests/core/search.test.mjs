@@ -650,7 +650,7 @@ test("whoever begins with an app for the web is told how it stands, and nobody e
   const world = site({ said: null });
   world.deps.sizing.families.web = { names: ["web"], sizes: [] };
   const answer = await start({ ...world.deps, whenTold: (work) => work() }, { target: "/work/app-a", intent: "change", force: false, still: false, job: "s", until: Infinity });
-  assert.deepEqual(answer.app.search, { state: "undecided", page: "/skill/references/search.md" });
+  assert.deepEqual(answer.app.search, { state: "undecided", page: "/skill/references/add-ons/search.md" });
   world.app.design.platforms = ["macos"];
   delete world.site.folders[OUT];
   assert.ok(!("search" in (await start({ ...world.deps, whenTold: (work) => work() }, { target: "/work/app-a", intent: "change", force: false, still: false, job: "t", until: Infinity })).app));
@@ -705,6 +705,22 @@ test("a clean app says what is left to do for it to be found, until it is done a
   assert.equal(await left(), null);
   world.files.set("search.json", "{");
   assert.equal(await left(), "bad_search_file");
+});
+
+test("no pages are asked for while an app is still being designed", async () => {
+  const world = site();
+  const checked = async (design) => {
+    if (design) world.files.set("design.json", JSON.stringify(design));
+    const { code, stage, search } = await verify(world.deps, { target: "/work/app-a", phase: "after", only: null, job: `j${JSON.stringify(design)?.length}` });
+    return [code, stage?.state, search];
+  };
+  const yes = { layout: "approved", approved: "2026-03-10", said: "ok", screens: {}, theme: null };
+  assert.deepEqual(await checked({ layout: "draft", theme: null }), ["clean", "layout", undefined]);
+  assert.deepEqual(await checked(yes), ["clean", "theme", undefined]);
+  assert.deepEqual(await checked({ ...yes, theme: "none" }), ["clean", undefined, "due"]);
+  assert.deepEqual(await checked({ layout: "no" }), ["clean", "bad_design_file", "due"], "nobody knows how far this one is");
+  world.files.delete("search.json");
+  assert.deepEqual(await checked({ layout: "draft", theme: null }), ["clean", "layout", "undecided"], "whether it is for everyone has to be known before");
 });
 
 test("verify says so with a clean, and with nothing else, and never fails because of it", async () => {

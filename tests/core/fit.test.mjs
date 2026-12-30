@@ -269,6 +269,137 @@ test("of a control and what is around it at just its size, the control is named"
   assert.deepEqual(keys(button("save", view(frame, { id: "old", hidden: true }))), ["ios save/(view) fold"]);
 });
 
+/** A phone with a camera above and a bar of its own below, and the same on its side. */
+const PHONE = { ...USUAL, name: "393x852", width: 393, height: 852, as: "ios", device: "ios", safe: { top: 59, bottom: 34, left: 0, right: 0 } };
+const ON_SIDE = { ...PHONE, name: "852x393", width: 852, height: 393, usual: false, safe: { top: 0, bottom: 21, left: 59, right: 59 } };
+/** What is wrong at the edges of the device, as `place side`; `texts` are the words of each text in turn. */
+const edges = (...screens) => misfits(screens).filter(({ rule }) => rule === "under_cutout").map(({ key }) => key.replace(/^ios | edge$/g, ""));
+const phone = (tree, { size = PHONE, texts = [], controls = [] } = {}) => ({ ...screen(size, tree, texts), controls });
+const scrolled = (type, frame, by, high, { id = "log", first = 0 } = {}) => node(type, frame, { id }, view([frame[0], frame[1] + first - by, frame[2], high], {}, ...Array.from({ length: Math.floor(high / 56) }, (_, at) => view([0, frame[1] + first - by + at * 56, frame[2], 56], { id: `row-${at}` }, text([16, frame[1] + first - by + at * 56 + 19, frame[2] - 32, 17])))));
+
+test("what is read or pressed beneath a camera or the device's own bar is told, with where and how much is kept there", () => {
+  const [found, ...others] = misfits([phone([view([0, 20, 393, 60], { id: "head" }, text([16, 30, 361, 17]))], { texts: ["Orders"] })]);
+  assert.deepEqual([others.length, found.rule, found.severity, found.key], [0, "under_cutout", "error", "ios head/(text) top edge"]);
+  assert.equal(found.text, 'the text "Orders" in head lies in the 59 pt at the top that the device keeps for the clock and the camera, at 393x852. Seen in a.test.tsx after press id:next');
+  const button = (frame, more) => edges(phone([view(frame, { id: "save", ...more })], { controls: [frame] }));
+  assert.deepEqual(button([16, 786, 361, 50]), ["save/(view) bottom"], "sixteen points from the edge are not enough");
+  assert.deepEqual(button([16, 768, 361, 50]), [], "right above the bar");
+  assert.deepEqual(button([16, 10, 44, 44]), ["save/(view) top"]);
+  assert.deepEqual(edges(phone([node("input", [16, 800, 361, 44], { id: "note" })])), ["note/(input) bottom"], "a field without being named as a control");
+});
+
+test("grounds, pictures, and what is hidden or outside the window may lie beneath the edges of a device", () => {
+  const at = [16, 10, 100, 17];
+  assert.deepEqual(edges(phone([view([0, 0, 393, 300], { id: "ground" }), node("image", [0, 0, 393, 852], { id: "cover" }), node("canvas", [0, 0, 393, 200], {}, text(at))])), []);
+  assert.deepEqual(edges(phone([text(at, { hidden: true })])), []);
+  assert.deepEqual(edges(phone([text([16, -40, 100, 17]), text([16, 900, 100, 17])])), []);
+  assert.deepEqual(edges(phone([text(at)], { texts: [" "] })), [], "a text without a word");
+  assert.deepEqual(edges(phone([text(at)], { texts: ["Total"] })), ["modal/text/(text) top"]);
+  assert.deepEqual(edges(phone([text(at)], { size: { ...PHONE, safe: null } })), [], "a device that keeps nothing");
+  assert.deepEqual(edges({ ...screen(PHONE, [text(at)]), controls: null }), [], "a size that a test has given the window itself");
+});
+
+test("which text is which is known as well where the screen leaves out those without a size or outside the window", () => {
+  const head = (...more) => [text([16, 10, 100, 17], { id: "note" }), text([16, 30, 100, 17], { id: "title" }), ...more];
+  const said = (tree, texts) => misfits([phone(tree, { texts })]).filter(({ rule }) => rule === "under_cutout").map(({ text: told }) => told.slice(0, 32));
+  const some = ['the text "Orders" in title lies i'.slice(0, 32)];
+  assert.deepEqual(said(head(), ["", "Orders"]), some);
+  assert.deepEqual(said(head(text([0, 0, 0, 0])), ["", "Orders"]), some, "one is only there to be measured");
+  assert.deepEqual(said(head(text([0, 0, 0, 0]), text([16, 2000, 100, 17])), ["", "Orders"]), some, "and one is far below");
+  const folded = view([16, 50, 361, 0], { id: "more" }, text([16, 50, 361, 17], { clipped: true }));
+  // Whether this one shows depends on which of the two around it cuts it off.
+  const doubtful = view([0, 60, 393, 40], {}, view([0, 130, 393, 0], {}, text([16, 90, 100, 20], { clipped: true })));
+  assert.deepEqual(said([folded, doubtful, ...head()], ["", "Orders"]), some, "as few as show for certain");
+  assert.deepEqual(said([doubtful, ...head(text([0, 0, 0, 0]))], ["Pay", "", "Orders"]), some, "as many as may");
+  assert.deepEqual(said([folded, doubtful, text([16, 30, 100, 17], { id: "title" })], ["", "Pay"]).some((one) => one.includes("Pay")), false, "and in between nobody knows");
+  assert.deepEqual(said([folded, ...head()], ["", "Orders"]), some, "and one is folded away");
+  assert.deepEqual(said([folded, ...head()], ["Folded", "", "Orders"]), some, "an older screen says them all");
+  assert.deepEqual(said(head(text([0, 0, 0, 0]), text([16, 2000, 100, 17])), ["", "Orders", "Far"]).some((one) => one.includes("Orders")), false, "nobody knows whose they are");
+});
+
+test("a text that something around it cuts off is not looked for beneath an edge", () => {
+  const card = (more) => phone([view([16, 760, 361, 50], { id: "card" }, text([32, 770, 200, 75], more))]);
+  const inCard = (high, more) => edges(phone([view([16, 700, 361, high], { id: "card" }, text([32, 812, 200, 17], more))]));
+  assert.deepEqual([edges(card({ clipped: true })), inCard(120, { clipped: true }), inCard(135, {})], [[], [], ["card/(text) bottom"]]);
+  const field = (frame, more, type = "input") => edges(phone([view(frame, { id: "sheet" }, node(type, [16, 45, 100, 48], { id: "note", ...more }))]));
+  assert.deepEqual([field([0, 59, 393, 700], { clipped: true }), field([0, 59, 393, 700], {})], [[], ["sheet/note/(input) top"]], "nor is a field");
+  assert.deepEqual(field([0, 0, 100, 200], { clipped: true }), ["sheet/note/(input) top"], "cut off at its side it lies there all the same");
+  assert.deepEqual(field([0, 0, 100, 200], { clipped: true }, "text"), ["sheet/note/(text) top"]);
+  assert.deepEqual(field([200, 0, 100, 200], { clipped: true }), [], "nothing of it shows");
+  const lying = view([0, 0, 10, 10], { id: "row" }, node("modal", [0, 0, 393, 852], {}, view([0, 0, 393, 300], {}, node("input", [16, 45, 400, 48], { id: "note", clipped: true }))));
+  assert.deepEqual(edges(phone([lying])), ["row/note/(input) top"], "a dialog is not cut off by what it is written in");
+});
+
+test("what is only near the edge, or keeps the room for it itself, is as it should be", () => {
+  const said = (frame, size) => edges(phone([text(frame, { id: "t" })], { size }));
+  assert.deepEqual([said([16, 55, 361, 17]), said([16, 54, 361, 17])], [[], ["t/(text) top"]], "four points above its letters nobody sees");
+  assert.deepEqual(said([0, 0, 393, 76]), [], "a title with the room above it in itself");
+  assert.deepEqual(said([0, 0, 393, 17]), ["t/(text) top"]);
+  assert.deepEqual(said([0, 801, 393, 51]), [], "a line at the foot with the room below it in itself");
+  assert.deepEqual(said([16, 796, 100, 56]), [], "as high as its row: the words are above");
+  assert.deepEqual(said([16, 815, 100, 17]), ["t/(text) bottom"]);
+  const bar = (frame) => edges(phone([view(frame, { id: "tab" })], { controls: [frame] }));
+  assert.deepEqual([bar([0, 784, 98, 68]), bar([0, 802, 98, 50])], [[], ["tab/(view) bottom"]], "one part of a bar that goes up to the edge");
+});
+
+test("on its side a phone has its camera on the left or right, where a text as wide as the row does not say where its words are", () => {
+  const said = (frame) => edges(phone([text(frame, { id: "t" })], { size: ON_SIDE }));
+  assert.deepEqual(said([16, 100, 820, 17]), [], "its words may be in the middle");
+  assert.deepEqual(said([16, 100, 600, 17]), ["t/(text) left"]);
+  assert.deepEqual(said([0, 100, 600, 17]), [], "the room may be in itself");
+  assert.deepEqual(said([68, 100, 768, 17]), [], "its words begin at the left");
+  assert.deepEqual(said([790, 100, 46, 17]), ["t/(text) right"]);
+  assert.deepEqual(said([59, 100, 734, 17]), []);
+  const back = [12, 10, 44, 44];
+  assert.deepEqual(edges(phone([view(back, { id: "back" })], { size: ON_SIDE, controls: [back] })), ["back/(view) left"]);
+  const row = [0, 100, 852, 56];
+  assert.deepEqual(edges(phone([view(row, { id: "row" }, text([68, 119, 700, 17]))], { size: ON_SIDE, controls: [row] })), [], "a row from edge to edge is pressed in its middle");
+  const inList = node("scroll", [0, 0, 852, 393], { id: "log" }, view([0, -200, 852, 2000], {}, view(back, { id: "pick" })));
+  assert.deepEqual(edges(phone([inList], { size: ON_SIDE, controls: [back] })), ["log/pick/(view) left"], "a list moves up and down, and never away from there");
+});
+
+test("content that has been moved beneath an edge, or can still be moved away, is not told; where it comes to rest there it is", () => {
+  const whole = [0, 0, 393, 852];
+  const list = (by, given = {}) => phone([scrolled(given.type ?? "scroll", given.frame ?? whole, by, given.high ?? 2240, given)]);
+  assert.deepEqual(edges(list(0)), ["log/row-#/(text) top"], "nobody has moved it yet; its end can still be moved up");
+  assert.deepEqual(edges(list(100)), []);
+  assert.deepEqual(edges(list(2240 - 852)), ["log/row-#/(text) bottom"], "it has come to its end");
+  assert.deepEqual(edges(list(0, { first: 59 })), []);
+  assert.deepEqual(edges(list(0, { first: 59, type: "list" }), list(30, { first: 59, type: "list" })), [], "the room above it is not among its parts, and it has been seen further down");
+  assert.deepEqual(edges(list(0, { frame: [0, 59, 393, 759] })), [], "it lies between the edges itself");
+  assert.deepEqual(edges(list(0, { high: 56 })), ["log/row-#/(text) top"], "there is no more of it");
+  assert.deepEqual(edges(list(2240 - 846, { type: "list" })), ["log/row-#/(text) bottom"], "at its end with six points of room below it, where 34 are kept");
+  assert.deepEqual(edges(list(2240 - 818, { type: "list" })), [], "at its end with all the room it needs");
+  assert.deepEqual(edges(phone([node("scroll", whole, { id: "log" }, view([0, 700, 393, 140], {}, text([16, 815, 100, 17])))])), ["log/text/(text) bottom"], "nothing of it can be moved up");
+});
+
+test("of a list, what waits to be used again without a size does not say how far it has been moved", () => {
+  const rows = (by) => node("scroll", [0, 103, 393, 749], { id: "log" }, view([0, 103 - by, 393, 56], {}, text([16, 122 - by, 361, 17])), view([0, 0, 0, 0]), view([0, 159 - by, 393, 2000]));
+  const naked = (by) => node("scroll", [0, 0, 393, 852], { id: "log" }, view([0, -by, 393, 56], {}, text([16, 19 - by, 361, 17])), view([0, -10, 0, 0]), view([0, 56 - by, 393, 2000]));
+  assert.deepEqual([edges(phone([rows(0)])), edges(phone([rows(60)])), edges(phone([naked(0)]))], [[], [], ["log/text/(text) top"]]);
+});
+
+test("what moves sideways is moved away from the sides, and still lies beneath the edge above", () => {
+  const strip = (y) => node("scroll", [0, y, 852, 40], { id: "chips" }, view([0, y, 3000, 40], {}, text([16, y + 10, 40, 17])));
+  assert.deepEqual(edges(phone([strip(100)], { size: ON_SIDE })), []);
+  const upright = node("scroll", [0, 0, 393, 40], { id: "chips" }, view([0, 0, 3000, 40], {}, text([16, 10, 40, 17])));
+  assert.deepEqual(edges(phone([upright])), ["chips/text/(text) top"]);
+});
+
+test("a dialog that is written in a list that has been moved is measured for itself", () => {
+  const dialog = node("modal", [0, 0, 393, 852], { id: "ask" }, text([16, 10, 100, 17]));
+  const list = node("scroll", [0, 0, 393, 852], { id: "log" }, view([0, -300, 393, 3000], {}, dialog, text([16, 10, 100, 17])));
+  assert.deepEqual(edges(phone([list])), ["log/ask/(text) top"]);
+});
+
+test("one place beneath an edge is told once, at the most telling size, and another edge is another mistake", () => {
+  const tall = { ...PHONE, name: "430x932", width: 430, height: 932, usual: false };
+  const head = [text([16, 10, 40, 17], { id: "title" })];
+  const all = misfits([phone(head), phone(head, { size: tall }), phone(head)]);
+  assert.deepEqual([all.length, /at 393x852\./.test(all[0].text)], [1, true]);
+  assert.deepEqual(edges(phone(head), phone(head, { size: ON_SIDE })), ["title/(text) top", "title/(text) left"]);
+});
+
 test("a mistake at the size of a watch is another one than the same at a phone's", () => {
   const save = (width) => [view([0, 0, 50, 20], { id: "save" }, text([0, 0, width, 14]))];
   const at = (device) => misfits([screen({ ...USUAL, as: "android", device }, save(40)), screen({ ...SMALL, as: "android", device }, save(80))])[0].key;
@@ -457,6 +588,21 @@ test("where tests end early is told, what ends most of them first, with the size
   assert.deepEqual((await step(world)).seen.stopped_at, [], "a reason that nobody gave is none");
   world.checks.fit.files = [ended(1, "b", "a")];
   assert.deepEqual((await step(world)).seen.stopped_at.map(({ why }) => why), ["a", "b"], "the same answer each time, whichever test was faster");
+});
+
+test("what lies beneath an edge at several sizes is told of the most telling one, whichever run was over first, and with how to help it", async () => {
+  const world = app({ design: { platforms: ["phone"], window: null } });
+  world.checks.ports.sizing.families.phone.sizes.forEach((size) => (size.safe = { top: 40 }));
+  world.checks.ports.sizing.fixes.under_cutout = "Keep it out of there.";
+  const tree = [view([0, 0, 320, 40], { id: "head" }, text([16, 10, 100, 17]))];
+  const screens = [1, 0].map((size) => ({ size, test: 0, step: "open", texts: ["Orders"], controls: [], tree }));
+  world.checks.fit = { screens };
+  const { findings } = await step(world);
+  assert.deepEqual(findings.map(({ key }) => key), ["phone head/(text) top edge"]);
+  assert.match(findings[0].text, /the 40 pt at the top .* at 390x800\. Seen in App\.test\.tsx after open$/);
+  assert.equal((await lookAtSizes(world.as(100), { target: "/work/app-a", job: "k" })).fixes?.under_cutout, "Keep it out of there.");
+  world.checks.fit = { screens: screens.map((one) => ({ ...one, size: 0, at: [500, 700] })) };
+  assert.deepEqual((await step(world)).findings, [], "at a size that a test has given the window itself nobody knows what is kept");
 });
 
 test("a window that a test has made smaller is judged by the size it had, unless it cannot be made so small", async () => {

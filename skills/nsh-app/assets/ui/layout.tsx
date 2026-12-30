@@ -103,7 +103,7 @@ export function PageHeader(props: PageHeaderProps) {
   return (
     <View
       testID={props.testID}
-      class="w-full flex-row items-start justify-between gap-3 border-b border-border bg-background px-4 py-3"
+      class="w-full flex-row items-center justify-between gap-3 bg-background px-4 pb-2 pt-4 md:px-6"
     >
       <View class="min-w-0 flex-1">
         <Title>{props.title}</Title>
@@ -129,9 +129,9 @@ export function Section(props: SectionProps) {
   return (
     <View
       testID={props.testID}
-      class="w-full gap-3 rounded-xl border border-border bg-card p-4"
+      class="w-full gap-4 rounded-2xl border border-border/60 bg-card p-5"
     >
-      <View class="w-full flex-row items-start justify-between gap-3">
+      <View class="w-full flex-row items-center justify-between gap-3">
         <View class="min-w-0 flex-1">
           <Heading>{props.title}</Heading>
         </View>

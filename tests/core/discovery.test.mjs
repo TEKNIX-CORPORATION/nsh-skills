@@ -338,7 +338,7 @@ for (const [what, [tried, status, code, count]] of Object.entries(OUTCOMES)) {
   });
 }
 
-for (const [what, broken] of [["scanner", { scanCode: "offline" }], ["type checker", { probeCode: "no_type_checker" }]]) {
+for (const [what, broken] of [["scanner", { scanCode: "offline" }], ["type checker", { probeCode: "no_type_checker" }], ["toolchain", { probeCode: "toolchain_closed" }]]) {
   test(`our own ${what} failing is not held against the library`, async () => {
     const world = setUp();
     world.index.add({ id: 7, name: "someone/kit" });

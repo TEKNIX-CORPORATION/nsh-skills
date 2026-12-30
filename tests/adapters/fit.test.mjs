@@ -52,7 +52,7 @@ const tryAll = (files) => files.filter((name) => { try { fs.mkdirSync(path.dirna
 ${script}
 `);
   chmodSync(toolchain, 0o755);
-  return { root, toolchain, at, calls: () => readFileSync(path.join(at, "calls.txt"), "utf8").trim().split("\n").map((line) => JSON.parse(line)) };
+  return { root, toolchain, at, calls: () => readFileSync(path.join(at, "calls.txt"), "utf8").split("\n").slice(0, -1).map((line) => JSON.parse(line)) };
 }
 const SIZES = [{ width: 1000, height: 800, text: 1, safe: null, as: "macos", names: ["macos"] }, { width: 400, height: 300, text: 1.5, safe: { top: 20 }, as: "macos", names: ["macos"] }];
 const one = (text = 'import "nsh/test";', turns = [{ at: 8, length: 8, to: "harness" }], name = "tests/a.test.tsx") => ({ name, files: [{ name, text, turns }] });
@@ -462,7 +462,7 @@ test("an app's tests, its window and the kinds of device it has a part for are l
 test("a theme is read with its lines, from the manifest or a file of its own", async () => {
   const design = async (files) => (await createLocalApp().project(lay("", files).root)).design;
   const css = '{\n  // ours\n  "cssVars": {\n    "theme": { "card": "14px" },\n    "light": {\n      "card": "#fff",\n    },\n    "dark": {\n      "card": "#000"\n    }\n  }\n}';
-  assert.deepEqual((await design({ "nsh.json": '{ "theme": "look/theme.json", "appearance": "dark" }', "look/theme.json": css })), { platforms: [], kinds: [], window: null, appearance: "dark", theme: { file: "look/theme.json", both: { card: { value: "14px", line: 4 } }, light: { card: { value: "#fff", line: 6 } }, dark: { card: { value: "#000", line: 9 } } } });
+  assert.deepEqual((await design({ "nsh.json": '{ "theme": "look/theme.json", "appearance": "dark" }', "look/theme.json": css })), { platforms: [], kinds: [], window: null, appearance: "dark", fonts: [], theme: { file: "look/theme.json", both: { card: { value: "14px", line: 4 } }, light: { card: { value: "#fff", line: 6 } }, dark: { card: { value: "#000", line: 9 } } } });
   const inline = await design({ "nsh.json": '{\n "theme": { "cssVars": { "light": {\n  "ring": "#fff" } } } }' });
   assert.deepEqual([inline.theme.file, inline.theme.light, inline.theme.dark], ["nsh.json", { ring: { value: "#fff", line: 3 } }, {}]);
   for (const text of ["not json", '{ "cssVars": [] }', '{ "cssVars": { "light": "x" } }']) assert.deepEqual((await design({ "nsh.json": '{ "theme": "t.json" }', "t.json": text })).theme.light, {});

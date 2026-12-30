@@ -10,7 +10,7 @@ It is about the app and not about your conversation: somebody who writes to you 
 
 - **An app that is there** goes on in the language it speaks where you work. A new text goes where the app keeps its texts and, where it has several languages, into each of them. How it chooses a language, the words of its other screens and what `words.ts` says already stay as they are, unless they are what the request is about.
 - **A new app** speaks the language the person names for it, else the one they write to you in. Say in one sentence at the end which one it became when nobody had said it. All of it speaks this language: also what the kit says by itself (`words.ts` in the shared folder, which comes in English), what a library's component says, the `lang` of each `Head`, dates, numbers and money.
-- **On the web an address has one language**, as "Limits" in `references/search.md` says: the `lang` of its `Head` names the one its words are in.
+- **On the web an address has one language**, as "Limits" in `references/add-ons/search.md` says: the `lang` of its `Head` names the one its words are in.
 
 A text in a second language is written anew from what happens there. It is no translation of the first.
 
@@ -28,7 +28,15 @@ The pages in `references/writing/` come from two other projects, each under its 
 
 **They are about wording and about nothing else.** They were written for letters, posts and chats, where the text is the whole answer. Here it goes into the app. What to change, what to ask, what to run and what to tell the person at the end is said by the person, by `GUIDE.md` and by the pages it sends you to, never by these. Where they and the official guide differ on a label or a dialog, the official guide holds; where they and this page differ, this one does. In some of their examples the second text has a fact the first one lacks. Its writer knew it; you do not, so add none.
 
-## 3. How to write
+## 3. The words of their trade
+
+Nobody at a counter says "transaction". `product.md` has the words people use for the things they work with, under "Words of the trade", and the app says these and no others: on the screen, in the menu, in an error, in what AI answers. A thing that is not in the table yet is looked up in what the person has written, or asked for along with the other questions, and is then written into it.
+
+- **It is the word they say to each other**, and not the one of the database, of the design or of another app. Where they shorten it, so does the app: `Table 4`, not `Table number: 4`.
+- **It says who is speaking to whom.** A tool for people who do this all day is brief and leaves out what they know; an app for somebody who is ill or in debt takes its time, and never jokes. "Who uses it" says which of them it is.
+- **In an app without a `product.md`** the words its screens have already are the table.
+
+## 4. How to write
 
 - **Begin with what happens, never with an English sentence.** Do not write a text in English first and translate it. Ask what somebody who has used apps in this language for years would expect to read there, and write that.
 - **One way to speak to the reader**, from the first screen to the last. Leave the word for "you" out wherever it is clear without.
@@ -37,7 +45,7 @@ The pages in `references/writing/` come from two other projects, each under its 
 - **An error says what the app has found out.** It names a cause only where the code tells that cause from the others, and says "try again" only where trying again can help.
 - **What the person wrote stays letter by letter**, and so do quotes, names and what the users of the app type. A request to make it fit, to move it or to add a language is no request to word it anew.
 
-## 4. Vietnamese on a screen
+## 5. Vietnamese on a screen
 
 | Where | Sounds translated | Sounds like an app made here |
 |---|---|---|
@@ -59,10 +67,12 @@ These are examples of the tone. The official guide says which words a place need
 - No `vui lòng` and no exclamation mark as a matter of course. Words people use in English stay so (`email`, `Wi-Fi`, `PIN`).
 - A capital only at the beginning and in names: `Cài đặt tài khoản`. Dates `30/12/2026`, times `14:30`, money `1.250.000 đ`, decimals `0,5`.
 
-## 5. Before you are done
+## 6. Before you are done
 
 Do this before the last `verify`, and on the web before the pages are made: a word that changes afterwards needs both once more.
 
-Put every text you wrote in this piece of work into one list, without the code around it, and read it from top to bottom as somebody who has never seen an English version. Would anyone say it like that? Does it tell what the screen does not show already? Is the same thing called the same everywhere? Change what fails, in the app and not only in the list.
+Put every text you wrote in this piece of work into one list, without the code around it, and read it from top to bottom as somebody who has never seen an English version. Would anyone say it like that? Does it tell what the screen does not show already? Is the same thing called the same everywhere, and as in "Words of the trade"? Change what fails, in the app and not only in the list.
+
+**Then count.** For each screen, how many words does it show that are neither data, nor a title, nor on a button? Take them away one after the other, and put back only those without which somebody would no longer know what the screen is for or what a press will do. "Few words, and everybody knows what it is for" in `references/add-ons/sections.md` says which ones mostly stay.
 
 Then look at the screenshots: a language with longer words needs more room, and `fit` says where it does not have it (`text_cut`). A label of your own may become shorter. What the person gave, and what somebody has to know before they decide, stays whole, and the layout makes room for it.

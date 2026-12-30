@@ -2,10 +2,13 @@
  * Whether screens are put together from shared blocks. It only reads: facts
  * about the app's files go in, findings come out.
  */
+import { DESIGN_FILE } from "./design.mjs";
+import { familyGiven, familyIn, isOwnFont, loadedFonts, namedFonts } from "./fonts.mjs";
 import { held, lead, origin } from "./modules.mjs";
 import { motionFindings, namedTimes } from "./motion.mjs";
+import { leadingFindings, makerOf, marksOf, movedSince, outlines, screenOf } from "./outline.mjs";
 import { reuse } from "./reuse.mjs";
-import { themeFindings } from "./theme.mjs";
+import { painted, themeFindings } from "./theme.mjs";
 
 const THEME_FILE = /(^|\/)(theme|themes|tokens|palette|colou?rs)(\/|[^/]*$)/i;
 const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
@@ -32,7 +35,7 @@ const SOURCES = ["src", "app"];
 /** An app with more code of its own than this is not looked at rather than half looked at. */
 const MOST_FILES = 3_000;
 /** What is known of a file nobody can have written by hand. */
-const UNREAD = { complete: false, odd: false, long: true, links: [], exports: [], imported: {}, parts: [], look: { tags: [], pressed: [], texts: [], joined: [], pairs: [], notes: [], codeFrom: 1 } };
+const UNREAD = { complete: false, odd: false, long: true, links: [], loads: [], exports: [], imported: {}, parts: [], look: { tags: [], frames: [], cases: [], pressed: [], texts: [], joined: [], pairs: [], notes: [], codeFrom: 1 } };
 
 /**
  * Which of the usual places the app uses, and what a file is by where it lies.
@@ -98,7 +101,8 @@ export async function readOwn({ project, rules, look }) {
 
 const classWords = (text) => text.split(/\s+/).map((word) => word.replace(/^(?:[\w@/-]+(?:\[[^\]]*\])?:|\[[^\]]*\]:)*/, "").replace(/^[!-]/, "").replace(/!$/, ""));
 
-function styleFindings(facts, { file, kind }) {
+/** `system` is every typeface that is the system's own, null where the person wanted another one. */
+function styleFindings(facts, { file, kind, system }) {
   const found = [];
   const add = (rule, line, detail) => found.push({ rule, line, detail });
   const themed = THEME_FILE.test(file);
@@ -106,15 +110,20 @@ function styleFindings(facts, { file, kind }) {
   const { texts, pairs, joined, pressed } = facts.look;
   for (const { text, line } of texts) {
     if (paints && (HEX.test(text) || HEX_IN_CLASS.test(text) || COLOR_CALL.test(text))) add("raw_color", line, text.trim().slice(0, 60));
+    const words = classWords(text);
+    const isOwn = (word) => system !== null && familyIn(word) !== null && isOwnFont(familyIn(word), system);
+    for (const word of words.filter(isOwn)) add("own_font", line, word);
     if (kind !== "screen" || themed) continue;
-    for (const word of classWords(text)) {
+    for (const word of words.filter((item) => !isOwn(item))) {
       if (PALETTE_CLASS.test(word)) add("raw_color", line, word);
       if (TEXT_CLASS.test(word)) add("raw_text_style", line, word);
     }
   }
   for (const { key, value, line } of pairs) {
     if (paints && COLOR_KEY.test(key) && COLOR_NAME.test(value)) add("raw_color", line, `${key}: ${value}`);
-    if (kind === "screen" && !themed && TEXT_KEY.test(key) && /^["'`\d]/.test(value)) add("raw_text_style", line, `${key}: ${value}`);
+    const family = system !== null && key === "fontFamily" ? familyGiven(value) : null;
+    if (family !== null && isOwnFont(family, system)) add("own_font", line, `${key}: ${family}`);
+    else if (kind === "screen" && !themed && TEXT_KEY.test(key) && /^["'`\d]/.test(value)) add("raw_text_style", line, `${key}: ${value}`);
   }
   for (const { line } of joined) add("unreadable_class", line, "");
   return { found, pressed };
@@ -137,6 +146,26 @@ function isBasic({ basics }, { module, name }) {
   const rule = held(basics, module);
   if (!rule) return false;
   return rule.only ? rule.only.includes(name) : !rule.except.includes(name) && /^[A-Z]/.test(name);
+}
+
+/** Whether a button that says nothing of its rank is a leading one: so are those of the kit and of the libraries, and what the app has made itself may be anything. */
+function leadsUnsaid(app, rules, file, name, mark) {
+  const from = makerOf(app, file, name);
+  if (from?.module !== undefined) return !isPlatform(rules, from.module);
+  return Boolean(mark) && Boolean(from?.file) && (app.files.get(from.file)?.text ?? "").startsWith(mark);
+}
+
+/** What the steps of an app's design ask of it: no colours before its layout is approved, and no other layout while it gets them. */
+function stageFindings(app, rules, { design, theme, keyOf, mark }) {
+  if (design.state === "layout" && design.approved === null && !design.began_with_theme) {
+    const line = painted(theme);
+    return line === null ? [] : [{ rule: "theme_too_early", file: theme.file, line, detail: "", key: "" }];
+  }
+  if (design.state !== "theme") return [];
+  const now = outlines(app, rules.drawing, mark);
+  // What stands on a screen that could not be read nobody knows, and that is told by itself.
+  const unread = new Set([...app.files].filter(([, facts]) => !facts.complete || facts.odd).map(([file]) => screenOf(app, file)));
+  return movedSince(design.screens, marksOf(now, keyOf)).filter((name) => !unread.has(name)).map((name) => ({ rule: "layout_moved", file: now.get(name)?.file ?? DESIGN_FILE, line: 1, detail: name, key: name }));
 }
 
 /** Every import used in a file: what it is, where it comes from, and whether it is drawn as a component. */
@@ -179,6 +208,9 @@ function layerFindings(app, rules, file, uses, drawnModules) {
   return found;
 }
 
+/** What the person has to be asked about: a line in a file does not stand for their yes. */
+const THEIRS = ["layout_moved", "theme_too_early"];
+
 /** The exceptions written in a file, and those that are not valid. */
 function exceptionsOf(facts, known) {
   const allowed = [];
@@ -190,7 +222,7 @@ function exceptionsOf(facts, known) {
     const rules = read?.[1].split(/[\s,]+/).filter(Boolean) ?? [];
     const look = read?.[2] ?? null;
     const reason = read?.[3].replace(/\*\/\s*\}?$/, "").trim() ?? "";
-    const valid = rules.length > 0 && reason.length >= SHORTEST_REASON && rules.every((rule) => known.includes(rule) && rule !== "exception_without_reason") && (look === null || (rules.length === 1 && rules[0] === MADE_ANEW));
+    const valid = rules.length > 0 && reason.length >= SHORTEST_REASON && rules.every((rule) => known.includes(rule) && rule !== "exception_without_reason" && !THEIRS.includes(rule)) && (look === null || (rules.length === 1 && rules[0] === MADE_ANEW));
     if (valid) allowed.push({ rules, look, reason, line, lastLine });
     else invalid.push({ rule: "exception_without_reason", line, detail: "" });
   }
@@ -234,28 +266,33 @@ export function repeatable(facts) {
  * `project` is the app as listed, `facts` what was read in each file of its own, `repeats`
  * the stretches found twice. A finding's `key` stays the same when lines move. With `known`,
  * what the catalog has, it looks as well for what is written anew since `since`.
- * `room` is how wide the narrowest window of the app is inside its margins.
+ * `room` is how wide the narrowest window of the app is inside its margins, and
+ * `design` how far its design has come.
  */
-export function audit({ project, facts, repeats, rules, known = null, since = null, room = 328 }) {
+export function audit({ project, facts, repeats, rules, known = null, since = null, room = 328, design = { state: "none", own_font: null }, keyOf = null }) {
   const layout = layoutOf(project.files, rules, project.entry);
   const app = { manifest: { exports: {} }, aliases: project.aliases, files: facts, kindOf: layout.kindOf };
   const uses = new Map([...facts].map(([file, read]) => [file, usesOf(app, file, read)]));
   const drawnModules = new Set([...uses.values()].flat().filter((use) => use.drawn && use.source.module !== undefined).map((use) => use.source.module));
   const ruleNames = Object.keys(rules.fixes);
+  const mark = known?.kit?.mark;
   const exceptions = new Map();
-  const findings = themeFindings(project.design);
+  const system = design.own_font === null ? rules.fonts : null;
+  const findings = [...themeFindings(project.design), ...(system ? namedFonts(project.design ?? {}, system) : []), ...stageFindings(app, rules, { design, theme: project.design?.theme, keyOf, mark })];
   const times = namedTimes(facts);
   for (const file of uses.keys()) {
     const read = facts.get(file);
     const { kind } = layout.kindOf(file);
     const allowed = exceptionsOf(read, ruleNames);
     exceptions.set(file, allowed);
-    const { found, pressed } = styleFindings(read, { file, kind });
+    const { found, pressed } = styleFindings(read, { file, kind, system });
     if (kind === "screen") {
       const plain = ({ name }) => rules.surfaces.includes(name) && uses.get(file).some((use) => use.local === name.split(".")[0] && isPlatform(rules, use.source.module));
       for (const { name, line } of pressed.filter(plain)) found.push({ rule: "homemade_control", line, detail: name });
     }
     found.push(...layerFindings(app, rules, file, uses.get(file), drawnModules), ...motionFindings(app, file, { times, room, platform: rules.platform }));
+    if (system) found.push(...loadedFonts(read, (module) => isPlatform(rules, module)));
+    found.push(...leadingFindings(read, rules.leading, (name) => leadsUnsaid(app, rules, file, name, mark)));
     const kept = found.filter((item) => !allowed.covers(item.rule, item.line));
     // No exception covers this one: nobody can vouch for what was not read.
     if (!read.complete || read.odd) kept.push({ rule: "unread_file", line: 1, detail: "" });

@@ -19,7 +19,7 @@ Only what is different there; the rest is in `references/design.md`. In the guid
 ## Edges
 
 - The app draws under the notch and the line at the bottom. Keep what is read or pressed out of there: `pt-[env(safe-area-inset-top)]`, `pb-[env(safe-area-inset-bottom)]`, and on its side also left and right. A list scrolls under the edge and has the room as padding of its content.
-- `fit` gives the app these insets and does not check whether something lies in them. Look at a screenshot.
+- `fit` gives the app these insets and tells what is read or pressed and lies in them (`under_cutout`). `references/add-ons/edges.md` has the rules for all four edges.
 
 ## One that folds
 

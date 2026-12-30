@@ -5,6 +5,7 @@
  * what was packaged is copied, read and written on where nobody sees it, and
  * then takes the place of the site before it.
  */
+import { DESIGN_FILE } from "./design.mjs";
 import { filesOf, headOf, htmlOf, isHidden, judge, lackedBy, leadsOf, listFor, NOWHERE, pathOf, placeOf, robotsFor, sitemapFor, STYLE, UNKNOWN, unnamedIn } from "./pages.mjs";
 import { changeRecord, readRecord } from "./record.mjs";
 import { appAt } from "./target.mjs";
@@ -78,7 +79,7 @@ async function decided({ apps }, root) {
 /** Whether an app is published on the web at all: it says so itself, somebody has already thought about its being found, or has packaged it for that. */
 const isForWeb = async ({ site }, app, { text }) => Boolean(app.design?.platforms.includes("web")) || text !== null || (await site.find(app.root).catch(() => [])).length > 0;
 /** What an app is packaged from. What the person has decided, and what lies beside the app for the site, is in no package. */
-const sourceOf = ({ apps, site }, root) => apps.source(root, [FILE, site.beside]);
+const sourceOf = ({ apps, site }, root) => apps.source(root, [FILE, DESIGN_FILE, site.beside]);
 
 /**
  * When a file of an app was last found to be gone, or null. No date tells of
@@ -101,7 +102,7 @@ export async function searchOf(deps, app) {
   if (!(await isForWeb(deps, app, said))) return null;
   // Before anything is taken away, also from one that is not for everyone yet. Nobody has to stop because of it.
   await sourceOf(deps, app.root).then(({ names }) => goneAt(deps, app.root, names)).catch((error) => deps.log.write("search", String(error?.stack ?? error)));
-  return { state: said.state, page: deps.pageOf("search") };
+  return { state: said.state, page: deps.pageOf("add-ons/search") };
 }
 
 /** What is still to be done about it once an app is as it should be, or null. */

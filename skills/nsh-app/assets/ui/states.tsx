@@ -2,7 +2,7 @@
 import type { JSX } from "nsh";
 import { View } from "nsh";
 import { Button, Icon, Spinner } from "./primitives";
-import { Body, Caption, Label } from "./text";
+import { Body, Caption, Heading } from "./text";
 import type { IconName, Tone } from "./types";
 import { WORDS } from "./words";
 
@@ -19,15 +19,15 @@ export function EmptyState(props: EmptyStateProps) {
   return (
     <View
       testID={props.testID}
-      class="w-full items-center justify-center gap-3 rounded-xl border border-border bg-card p-6"
+      class="w-full items-center justify-center gap-4 px-6 py-10"
     >
-      <View class="size-10 items-center justify-center rounded-lg bg-muted">
-        <Icon name={props.icon ?? "empty"} size="md" tone="neutral" />
+      <View class="size-14 items-center justify-center rounded-full bg-muted">
+        <Icon name={props.icon ?? "empty"} size="lg" tone="neutral" />
       </View>
-      <View class="w-full items-center gap-1">
-        <Label centered>{props.title}</Label>
+      <View class="w-full max-w-90 items-center gap-1">
+        <Heading centered>{props.title}</Heading>
         <If when={props.description}>
-          <Caption tone="muted" centered>{props.description}</Caption>
+          <Body tone="muted" centered>{props.description}</Body>
         </If>
       </View>
       <If when={props.action}>
@@ -53,17 +53,17 @@ export function ErrorState(props: ErrorStateProps) {
     <View
       testID={props.testID}
       role="alert"
-      class="w-full items-center justify-center gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-6"
+      class="w-full items-center justify-center gap-4 px-6 py-10"
     >
-      <View class="size-10 items-center justify-center rounded-lg bg-destructive/15">
-        <Icon name="alert" size="md" tone="danger" />
+      <View class="size-14 items-center justify-center rounded-full bg-destructive/10">
+        <Icon name="alert" size="lg" tone="danger" />
       </View>
-      <View class="w-full items-center gap-1">
-        <Label tone="danger" centered>{props.title ?? WORDS.failed}</Label>
-        <Body tone="danger" centered>{props.message}</Body>
+      <View class="w-full max-w-90 items-center gap-1">
+        <Heading centered>{props.title ?? WORDS.failed}</Heading>
+        <Body tone="muted" centered>{props.message}</Body>
       </View>
       <If when={props.onRetry}>
-        <Button variant="secondary" size="sm" onPress={props.onRetry}>
+        <Button variant="secondary" onPress={props.onRetry}>
           {props.retryLabel ?? WORDS.retry}
         </Button>
       </If>
@@ -82,7 +82,7 @@ export function LoadingState(props: LoadingStateProps) {
     <View
       testID={props.testID}
       role="status"
-      class="w-full flex-row items-center justify-center gap-2.5 rounded-xl border border-border bg-card p-6"
+      class="w-full flex-row items-center justify-center gap-2.5 px-6 py-10"
     >
       <Spinner label={props.label} />
       <Body tone="muted">{props.label}</Body>
@@ -98,11 +98,11 @@ export interface StatusChipProps {
 }
 
 const CHIP_SURFACE: Record<Tone, string> = {
-  neutral: "border-border bg-muted",
-  info: "border-primary/30 bg-primary/10",
-  success: "border-primary/40 bg-accent",
-  warning: "border-border bg-secondary",
-  danger: "border-destructive/30 bg-destructive/10",
+  neutral: "bg-muted",
+  info: "bg-primary/10",
+  success: "bg-accent",
+  warning: "bg-secondary",
+  danger: "bg-destructive/10",
 };
 
 const TONE_ICONS: Partial<Record<Tone, IconName>> = {
@@ -122,7 +122,7 @@ export function StatusChip(props: StatusChipProps) {
       testID={props.testID}
       role="status"
       accessibilityLabel={a11yLabel()}
-      class={`max-w-full flex-row items-center gap-1.5 rounded-full border px-2.5 py-0.5 ${CHIP_SURFACE[props.tone]}`}
+      class={`max-w-full flex-row items-center gap-1.5 rounded-full px-2.5 py-1 ${CHIP_SURFACE[props.tone]}`}
     >
       <If when={chipIcon()}>
         {(name) => <Icon name={name()} size="sm" tone={props.tone} />}

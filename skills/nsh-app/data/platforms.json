@@ -73,6 +73,7 @@
     "out_of_window": "Let the row wrap (flex-wrap), scroll, or change its shape below this width. Where a window should never be that small, say so in nsh.json: window.minSize.",
     "out_of_box": "Let what is inside wrap or shrink (min-w-0, shrink, flex-wrap), or let the box grow with it instead of having a fixed size.",
     "on_fold": "Ask reservedRegions() for the one of kind \"division\" and leave room for it: put the parts of the row on its two sides, or move the whole group to one of them.",
+    "under_cutout": "Keep what is read or pressed out of there by the system's own number, never by one of yours: pt-[env(safe-area-inset-top)] on what stands at the top, pb-[env(safe-area-inset-bottom)] on what stands at the bottom, pl- and pr- with left and right for a phone on its side. The ground still goes up to the edge. In a Scroll it goes on the content (contentClass), so that this passes under the edge and comes to rest free of it; a List knows no env() there and takes contentStyle={{ paddingTop: edges().top, paddingBottom: edges().bottom }} with const edges = safeAreaInsets().",
     "arrives_still": "A reminder, and it can be mistaken: nothing has to be done about it. Where the thing should come in, use the kit's Enter around what is new, or createMotion({ enter: \"fadeInUp\" }); DataState does it for what is loaded, and a NavStack or a Dialog with an animation counts. Those who asked for less motion see it at once. Where it moves already, or is better still, leave it."
   }
 }

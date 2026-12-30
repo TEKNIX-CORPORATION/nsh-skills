@@ -34,7 +34,7 @@ Screens come in every width between these, and one that folds changes it while t
 ## Edges
 
 - The app draws behind the bars above and below. The one below is about 24 points with gestures and 48 with three buttons: use `pb-[env(safe-area-inset-bottom)]`, no number.
-- `fit` gives the app these insets and does not check whether something lies in them. Look at a screenshot.
+- `fit` gives the app these insets and tells what is read or pressed and lies in them (`under_cutout`). `references/add-ons/edges.md` has the rules for all four edges.
 
 ## Text
 

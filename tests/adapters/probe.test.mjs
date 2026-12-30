@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
@@ -85,4 +85,24 @@ test("a library does not run while it is tried out", { skip }, async () => {
   const tried = await probe.probe({ root, name: "lib", components: [{ name: "Good", specifier: "lib" }], toolchain: real });
   assert.equal(tried.value.builds, true);
   assert.ok(!existsSync(mark) && readFileSync(path.join(root, "good.tsx"), "utf8") === good);
+});
+
+test("a toolchain that does not run closed in says nothing about the library", { skip }, async () => {
+  // As a version manager puts it there: a script that calls the real one, which lies where nothing may be read.
+  const shim = path.join(box, "shim", "bin", "nsh");
+  mkdirSync(path.dirname(shim), { recursive: true });
+  writeFileSync(shim, `#!/bin/sh\ncase "$HOME" in */box-*) echo "nsh: Operation not permitted" >&2; exit 126;; esac\nexec "${real.path}" "$@"\n`);
+  chmodSync(shim, 0o755);
+  // The type checker is there already: only the closed-in runs go through the shim's refusal.
+  await probe.probe({ root: library("before", { "good.tsx": good, "index.ts": 'export * from "./good";\n' }), name: "lib", components: [{ name: "Good", specifier: "lib" }], toolchain: real });
+  const root = library("through a shim", { "good.tsx": good, "index.ts": 'export * from "./good";\n' });
+  const tried = await probe.probe({ root, name: "lib", components: [{ name: "Good", specifier: "lib" }], toolchain: { path: shim, root: path.dirname(path.dirname(shim)) } });
+  assert.deepEqual(tried, { ok: false, code: "toolchain_closed" });
+  assert.deepEqual(readdirSync(directory).filter((name) => name.startsWith("box-")), []);
+});
+
+test("a library that stops the toolchain before it checks anything is still refused", { skip }, async () => {
+  const root = library("no such file", { "good.tsx": good });
+  const tried = await probe.probe({ root, name: "lib", components: [{ name: "Good", specifier: "lib" }], toolchain: real });
+  assert.deepEqual([tried.ok, tried.value?.checks, tried.value?.builds], [true, false, false]);
 });

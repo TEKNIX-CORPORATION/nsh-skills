@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { colorOf, contrast, themeFindings } from "../../skills/nsh-app/scripts/core/theme.mjs";
+import { colorOf, contrast, painted, themeFindings } from "../../skills/nsh-app/scripts/core/theme.mjs";
 
 const side = (values) => Object.fromEntries(Object.entries(values).map(([name, value], at) => [name, { value, line: at + 1 }]));
 const found = ({ both = {}, light = {}, dark = {}, appearance = null }) => themeFindings({ appearance, theme: { file: "theme.json", both: side(both), light: side(light), dark: side(dark) } }).map(({ rule, line, detail }) => `${rule} ${line}: ${detail}`);
@@ -20,6 +20,19 @@ test("what nobody here can read is not judged", () => {
   for (const odd of ["#12", "#12345", "", "tomato", "var(--ring)", "color-mix(in srgb, red, blue)", "rgb(1 2)", "rgb(a b c)", "oklch(from red l c h)", "hsl(calc(1) 2% 3%)", null, 7, {}]) assert.equal(colorOf(odd), null, String(odd));
   assert.equal(contrast("#00000080", "#000"), null, "what shines through depends on what lies below");
   assert.deepEqual(found({ light: { foreground: "var(--a)", background: "#fff" }, dark: { foreground: "#fff", background: "color-mix(in srgb, red, blue)" } }), []);
+});
+
+test("a value that is no text is no colour, whatever it is made of", () => {
+  const odd = side({ a: { toString: null }, b: ["#fff"], c: null, d: 7, e: Object.create(null) });
+  assert.equal(painted({ both: odd, light: {}, dark: {} }), null);
+  assert.equal(painted({ both: odd, light: { primary: { value: " #0055AA ", line: 9 } }, dark: {} }), 9);
+  assert.deepEqual(themeFindings({ theme: { file: "theme.json", both: {}, light: odd, dark: {} } }), []);
+});
+
+test("greys are no theme yet, and whatever else has a hue is one", () => {
+  const first = (value) => painted({ both: side({ a: value }), light: {}, dark: {} });
+  for (const grey of ["#fff", "black", "#71717a", "hsl(240 5% 65%)", "oklch(0.7 0 0)", "rgb(120 118 113)", "transparent", "#00000080"]) assert.equal(first(grey), null, grey);
+  for (const hue of ["#0055aa", "red", "#64748b", "hsl(217, 91%, 60%)", "#f5efe0", "color-mix(in srgb, red, blue)"]) assert.equal(first(hue), 1, hue);
 });
 
 test("a colour that only one appearance has is told, a size or a font is not", () => {

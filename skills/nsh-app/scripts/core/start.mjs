@@ -1,4 +1,5 @@
 import { ensureDiscovery } from "./discovery.mjs";
+import { stageOf } from "./design.mjs";
 import { decide, INTENTS, mayUpdate } from "./decide.mjs";
 import { familiesOf } from "./fit.mjs";
 import { buildAt, ensureGuides } from "./guides.mjs";
@@ -17,14 +18,20 @@ const FOR_GUIDES_MS = 20_000;
 /** First steps after which no work on an app follows. */
 const NO_WORK = ["read_only", "nothing_to_do", "which_app", "report_missing_toolchain"];
 
+const NO_APP = { kind: "none", root: null, range: null, rangeInvalid: false, dependencies: [], native: false, id: null, name: null };
+/** The app that is made in a folder. Others may lie beside it or around it, and none of them is meant. */
+async function newAt(apps, target) {
+  const app = await apps.inspect(target);
+  return app.root === null || apps.around(target)[0] === app.root ? app : NO_APP;
+}
+
 /** The first step of every piece of work. It reads the app and never writes to it or runs it. With `still`, NSH stays as it is as well. After `until` nothing more is asked of the network. */
 export async function start(deps, { target, intent, force, still = false, job, until }) {
   if (!INTENTS.includes(intent)) return { status: "failed", code: "bad_intent" };
   const { apps, store, toolchains, clock, keyOf } = deps;
   /** The app as it is at this moment, and what is remembered about it. */
   const look = async () => {
-    // Where a new app is to be made, others may lie beside it.
-    const { app, several } = intent === "create" ? { app: await apps.inspect(target), several: [] } : await appAt(apps, target);
+    const { app, several } = intent === "create" ? { app: await newAt(apps, target), several: [] } : await appAt(apps, target);
     const appKey = app.root ? keyOf(app.root) : null;
     return { app: { ...app, rangeInvalid: app.rangeInvalid || (app.range !== null && !isRange(app.range)) }, several, appKey, record: readRecord(store, appKey) };
   };
@@ -42,7 +49,7 @@ export async function start(deps, { target, intent, force, still = false, job, u
   /** What there is to do with the app and the toolchain that are there now, and which build that is about. Both may have changed while something was waited for. */
   const judge = async () => {
     const { app, several, appKey, record: remembered } = await look();
-    const [located, search] = await Promise.all([locateToolchain(toolchains), searchOf(deps, app)]);
+    const [located, search, stage] = await Promise.all([locateToolchain(toolchains), searchOf(deps, app), stageOf(deps, { app, intent })]);
     const toolchain = located?.info ?? null;
     const mended = remembered?.repair?.path;
     // Anybody may have written there: only a build that is where builds are is named to an agent.
@@ -55,7 +62,7 @@ export async function start(deps, { target, intent, force, still = false, job, u
     }
     const offer = intent === "change" && app.kind === "app" ? await mayOffer(deps, app.root) : null;
     const { steps, path } = decide({ intent, app, several, record, toolchain, update, pins, usable, offer, day: clock.day() });
-    return { app, several, toolchain, steps, path, search, used: buildAt(deps, { path, toolchain, record }) };
+    return { app, several, toolchain, steps, path, search, stage, used: buildAt(deps, { path, toolchain, record }) };
   };
   const guidesFor = async ({ steps, used }, fetching) => {
     const may = fetching && !NO_WORK.includes(steps[0]) && !(await changing());
@@ -69,7 +76,7 @@ export async function start(deps, { target, intent, force, still = false, job, u
     judged = await judge();
     if (judged.used?.id !== before) given = await guidesFor(judged, false);
   }
-  const { app, several, toolchain, steps, path, search, used } = judged;
+  const { app, several, toolchain, steps, path, search, stage, used } = judged;
   const guides = given.answer;
   const skipped = { state: "skipped", code: null, news: [] };
   const libraries = daily && toolchain ? ensureDiscovery({ ...deps, ...deps.discovery }, { job, force: asked }) : skipped;
@@ -99,7 +106,9 @@ export async function start(deps, { target, intent, force, still = false, job, u
       fits: toolchain && app.range !== null && !app.rangeInvalid ? satisfies(app.range, toolchain.version) : null,
       platforms,
       // What to read about its screens: the common page, the one about the words on them, and for each kind of device the one on what is different there.
-      pages: app.root !== null || intent === "create" ? ["design", "writing", ...platforms.map((family) => `platforms/${family}`)].map(deps.pageOf) : [],
+      pages: app.root !== null || intent === "create" ? ["design", "add-ons/words", ...platforms.map((family) => `platforms/${family}`)].map(deps.pageOf) : [],
+      // How far its design has come, where it goes step by step, and the page about the step that is due.
+      ...(stage && { stage }),
       // Only of an app that is published on the web: whether it is to be found there, and what to read about it.
       ...(search && { search }),
     },

@@ -71,13 +71,29 @@ function pairsIn(names) {
   return [["foreground", "background"], ...own, ...quiet].filter((pair) => pair.every((name) => names.includes(name)));
 }
 
+const isColor = (value) => typeof value === "string" && (COLOR.test(value.trim()) || Object.hasOwn(NAMED, value.trim().toLowerCase()));
+
+/** Red, green and blue as far apart as in a grey with a breath of warmth or cold, of 1. */
+const SPREAD_OF_GREY = 0.045;
+const toScreen = (value) => (value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055);
+function isGrey(value) {
+  const rgb = colorOf(value)?.rgb.map(toScreen);
+  return rgb !== undefined && Math.max(...rgb) - Math.min(...rgb) <= SPREAD_OF_GREY;
+}
+
+/** The first colour a theme sets, as the line it stands on; null where it sets none. Greys, black and white are what an app has without a theme, too. */
+export function painted(theme) {
+  if (!theme) return null;
+  const lines = [theme.both, theme.light, theme.dark].flatMap((side) => Object.values(side)).filter(({ value }) => isColor(value) && !isGrey(value)).map(({ line }) => line);
+  return lines.length > 0 ? Math.min(...lines) : null;
+}
+
 export function themeFindings({ appearance = null, theme = null } = {}) {
   if (!theme) return [];
   const sides = appearance ? [appearance] : ["light", "dark"];
   const { both, file } = theme;
   const found = [];
   const add = (rule, line, detail, key = detail) => found.push({ rule, file, line, detail, key });
-  const isColor = (value) => COLOR.test(String(value).trim()) || Object.hasOwn(NAMED, String(value).trim().toLowerCase());
   if (sides.length === 2) {
     for (const [side, other] of [["light", "dark"], ["dark", "light"]]) {
       for (const [name, { value, line }] of Object.entries(theme[side])) {

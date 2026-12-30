@@ -56,5 +56,5 @@ test("start says how it stands with an app for the web, and is silent about anot
   symlinkSync(home, path.join(folder, "search.json"));
   const [undecided, open, shut, desktop, odd] = await Promise.all([start("a"), start("b", { search: PUBLIC }), start("c", { search: { public: false } }), start("d", { manifest: { macos: {} } }), call(["start", "--intent", "change", "--target", folder]).then(({ app }) => app.search)]);
   assert.deepEqual([undecided.state, open.state, shut.state, desktop, odd.state], ["undecided", "public", "private", undefined, "bad_search_file"]);
-  assert.ok(existsSync(undecided.page) && undecided.page.endsWith(path.join("references", "search.md")));
+  assert.ok(existsSync(undecided.page) && undecided.page.endsWith(path.join("references", "add-ons", "search.md")));
 });

@@ -15,7 +15,27 @@ const PLAYS = `${MOVES}|^createMotion$|^([\\s\\S]*\\.)?(play|entering|enter|exit
 
 const GIVES = "^[\"']?maxWidth\\b|^[\"']?(flexShrink|flex)[\"']?\\s*:\\s*([^0\\s]|0?\\.0*[1-9])";
 
+const draws = { any: [any(OPENING), { has: { ...any(OPENING), stopBy: "end" } }] };
+const inField = (kind, field) => ({ inside: { kind, field } });
+const HELD = ["jsx_element", "jsx_self_closing_element", "parenthesized_expression", "ternary_expression", "binary_expression", "call_expression", "arrow_function", "array", "return_statement", "statement_block", "else_clause"];
+/** Code that runs in one case and not in another. */
+const CASE = {
+  any: [
+    ...[["ternary_expression", "consequence"], ["ternary_expression", "alternative"], ["binary_expression", "right"], ["if_statement", "consequence"], ["if_statement", "alternative"]].map(([kind, field]) => ({ all: [any(HELD), inField(kind, field)] })),
+    any(["switch_case", "switch_default"]),
+  ],
+};
+const LEAVING = any(["return_statement", "throw_statement"]);
+/** After one of these the function is over. */
+const LAST = { position: 1, reverse: true, ofRule: { not: { kind: "comment" } } };
+const BLOCK_LEAVES = { kind: "statement_block", has: { ...LEAVING, nthChild: LAST } };
+const leaves = { any: [LEAVING, BLOCK_LEAVES, { kind: "else_clause", has: { any: [LEAVING, BLOCK_LEAVES] } }] };
+
 const LOOK = {
+  "jsx-frame": any([...OPENING, "jsx_closing_element"]),
+  "jsx-variant": { kind: "jsx_attribute", regex: "^variant\\b" },
+  "jsx-case": { all: [any([...HELD, "switch_case", "switch_default"]), quietly(CASE), quietly(draws)] },
+  "jsx-leaving": { all: [any(HELD), quietly({ any: ["consequence", "alternative"].map((field) => inField("if_statement", field)) }), quietly(draws), quietly(leaves)] },
   "jsx-tag": { all: [any(["identifier", "member_expression", "nested_identifier"]), quietly({ inside: { ...any(OPENING), field: "name" } })] },
   "jsx-pressed": { all: [any(OPENING), quietly(acts)] },
   text: { kind: "string_fragment" },
@@ -68,6 +88,42 @@ const STEMS = "bg|text|border|ring|fill|stroke|from|via|to|font|leading|tracking
 const FINISHED_LATER = new RegExp(`(^|[\\s:])-?(${STEMS})-[\\w-]*\\0`);
 const SUMMED = /(["'`])[^"'`]*[^\s"'`]\1\s*\+|\+\s*(["'`])[^\s"'`]/;
 
+const FRAME = /^<(\/?)\s*([\w$.]*)/;
+const COMMENT = /\/\*(?:[^*]|\*(?!\/))*\*\//g;
+/** What an attribute says where that is written out, and null where it is worked out. */
+const written = (attribute) => /^[\w-]+\s*=\s*(\{\s*)?(["'`])([^"'`$]*)\2\s*(\})?\s*$/.exec(attribute.replace(COMMENT, " "))?.[3] ?? null;
+
+/**
+ * What a file draws, from the top to the bottom, each with the place in this
+ * list of what it is drawn in. `beside` is true for what an attribute of that
+ * one holds, such as the other half of a condition. `variant` is there only
+ * where one is given.
+ */
+function framesOf(tags, variants) {
+  const frames = [];
+  const open = [];
+  for (const { text, start, end, line } of tags) {
+    // One without a closing tag holds what lies between its own signs.
+    while (open.length > 0 && frames[open.at(-1)].alone && frames[open.at(-1)].end <= start) open.pop();
+    const [, closing, name] = FRAME.exec(text) ?? [null, "", ""];
+    if (closing) {
+      open.pop();
+      continue;
+    }
+    const parent = open.at(-1) ?? null;
+    frames.push({ name, line, start, end, alone: text.endsWith("/>"), parent, beside: parent !== null && start < frames[parent].end });
+    open.push(frames.length - 1);
+  }
+  for (const { text, start, end } of variants) {
+    const holder = frames.filter((frame) => frame.start < start && frame.end >= end).pop();
+    if (holder) holder.variant = written(text);
+  }
+  return frames.map(({ end: _end, alone: _alone, ...frame }) => frame);
+}
+
+/** Where the cases of a file begin and end. Where the function `leaves` at the end of one, whatever follows is another case. */
+const casesOf = (matches, leaving) => matches.map(({ start, end }) => ({ start, end, leaves: leaving.some((match) => match.start === start && match.end === end) }));
+
 export function lookOf(matches) {
   const of = (id) => matches.filter((match) => match.id === id).sort((a, b) => a.start - b.start);
   const joined = [
@@ -77,6 +133,8 @@ export function lookOf(matches) {
   const lastImport = of("part").filter((match) => /^import\b/.test(match.text)).pop();
   return {
     tags: of("jsx-tag").map(({ text, line }) => ({ name: text, line })),
+    frames: framesOf(of("jsx-frame"), of("jsx-variant")),
+    cases: casesOf(of("jsx-case"), of("jsx-leaving")),
     pressed: of("jsx-pressed").map(({ text, line }) => ({ name: /^<\s*([\w$.]+)/.exec(text)?.[1] ?? "", line })),
     texts: of("text").map(({ text, line, at }) => ({ text, line, at })),
     joined: [...new Set(joined.map((match) => match.line))].map((line) => ({ line })),

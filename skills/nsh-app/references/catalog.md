@@ -63,14 +63,14 @@ Names are matched with their usual synonyms, so ask by the common name in Englis
 | `not_in_catalog`, `damaged` | It is not there any more. Ask with `--needs` what else there is |
 | `needs_kit` | It stands on the kit. Run `kit`, then the same command again |
 | `kit_changed` | `needs` names what it draws from the kit and the kit in this app does not give out any more. Bring those blocks back from the same file in `assets/ui`, then the same command again |
-| `name_taken` | In `place` lies something else, or a copy of this one that was changed and has lost a file. Look at it: if it does the job use it, otherwise ask the person which of the two should stay |
+| `name_taken` | In `place` lies something else, a file that an import in this one would lead to instead (`row.tsx` beside its `row.ts`), or a copy of this one that was changed and has lost a file. Look at it: if it does the job use it, otherwise ask the person which of the two should stay |
 | `newer_toolchain` | It was written for a newer NSH than the one this app stays on. Use what else there is |
 | `other_library`, `older_library`, `library_unknown`, `too_many_libraries` | It needs a library that the app has from somewhere else or in an older release, that nobody offers any more, or that would be one too many. Use what else there is |
 | `exists`, `denied`, `outside`, `failed` | As for `kit`. The same command adds the rest |
 
 `made_with` names libraries that a copy was written on in another release than this app has or gets. That mostly works: run `verify` before you build on the copy, and when `check` finds something in it, change the copy and not the release.
 
-`theme` names colours, sizes and fonts that the copies use and this app does not know, as the app they come from has defined them: `value` belongs under `name` in the part of `nsh.json`, or of its theme file, that `place` says. Another value is fine where this app looks different; without any, `verify` calls the class unknown.
+`theme` names colours, sizes and fonts that the copies use and this app does not know, as the app they come from has defined them: `value` belongs under `name` in the part of `nsh.json`, or of its theme file, that `place` says. Another value is fine where this app looks different; without any, `verify` calls the class unknown. While the layout of a new app is being made, a colour among them is a grey: `references/layout.md`.
 
 `catalog --forget "SeatPlan"` takes one out of the catalog, when the person says that they do not want it any more. The apps keep their copies. The answer is `forgotten`, or `partly_forgotten` with the others in `refused`. `busy` means that another session is at it: the same command again, once. `unreadable` names one that a newer version of this skill wrote, or that is broken; say so.
 
@@ -87,7 +87,7 @@ It is a block in the app's shared folder from the start: data and events come in
   ```
 
   From then on this one comes before the library's in every app.
-- **The person wants a look of its own**, such as a cinematic page that another skill designs. Give the look a short name in small letters, and write the line above **every** shared component made for it, also where the catalog has nothing like it, so that none of them is offered for an ordinary screen. Use the same name in later apps that are to look the same:
+- **The person wants a look of its own**, such as a cinematic page that another skill designs, or an app that follows a design they named. Give the look a short name in small letters, for a design its own, and write the line above **every** shared component made for it, also where the catalog has nothing like it, so that none of them is offered for an ordinary screen. Use the same name in later apps that are to look the same:
 
   ```tsx
   // nsh-app: allow catalog_has_it for cinematic because the start page is to look like a film
@@ -122,7 +122,7 @@ Then export the component from the shared folder and import it from there. Run `
 
 - **`checked`: false** means that it has not been tried with this NSH on this machine. Say so if something in it fails.
 - **`native`: true** means Rust. The first build takes several minutes and needs a Rust toolchain. Only libraries chosen by hand for this skill are offered that way.
-- **`setup`** is not null when the library needs its own theme before it looks right. Follow its README for the theme, or choose another component.
+- **`setup`** is not null when the library needs its own theme before it looks right. Follow its README for the theme, or choose another component. While the layout of a new app is being made, its names get greys: `references/layout.md`.
 
 ## A library the person names
 
@@ -131,7 +131,7 @@ Then export the component from the shared folder and import it from there. Run `
 | `preferred` | Do |
 |---|---|
 | `usable` | Use it |
-| `needs_setup` | Use it after installing its theme |
+| `needs_setup` | Use it after installing its theme, in greys while the layout of a new app is being made: `references/layout.md` |
 | `rejected` | `code` says why: it reaches for the network, files or processes, does not build with this NSH, or has too few components. Tell the person. When they still want it, it is their decision: install it, and say that it was not checked |
 | null as a whole | You named none, or one that is in the catalog by default: look for it in `use` and `add` |
 | no status | It could not be looked at (`no_toolchain`, `state_unwritable`, `offline`, `rate_limited`, `gone`, `busy`, `unsupported`; `older_toolchain`: this app stays on an older NSH, and new libraries are only tried out on the current one). `toolchain_changed` or `busy`: the same command again, once. Otherwise say so and use the rest of the catalog |

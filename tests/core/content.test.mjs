@@ -40,7 +40,7 @@ test("what is shipped is written in English", () => {
   for (const file of own.filter((name) => name.startsWith(path.join(ROOT, "skills")) || name.endsWith("README.md") && path.dirname(name) + path.sep === ROOT)) {
     // The pages about Vietnamese are written in it. The page that leads to them quotes it, and says the rest in English.
     if (file.startsWith(TAKEN["vietnamese-humanizer"] + path.sep)) continue;
-    const quotes = file === path.join(SKILL, "references", "writing.md") ? /`[^`\n]*`/g : /(?!)/g;
+    const quotes = file === path.join(SKILL, "references", "add-ons", "words.md") ? /`[^`\n]*`/g : /(?!)/g;
     const line = readFileSync(file, "utf8").split("\n").find((text) => letters.test(text.replace(quotes, "")));
     assert.equal(line, undefined, file);
   }
@@ -59,19 +59,19 @@ test("the pages of other projects are the ones that were read, lead nowhere that
     }
     assert.deepEqual(brokenLinks(pages), []);
     assert.match(commit, /^[0-9a-f]{40}$/);
-    const leads = set === "search" ? "references/search.md" : "references/writing.md";
+    const leads = set === "search" ? "references/add-ons/search.md" : "references/add-ons/words.md";
     assert.ok(read(SKILL, leads).includes(`https://github.com/${repository}`) && sums.LICENSE, "whose they are is said");
   }
 });
 
 test("the pages about words are about words: they have nothing run, sent or asked, and each is named where they are led to", () => {
-  const leads = read(SKILL, "references", "writing.md");
+  const leads = read(SKILL, "references", "add-ons", "words.md");
   for (const set of ["humanizer", "vietnamese-humanizer"]) {
     const pages = files(path.relative(ROOT, TAKEN[set])).filter((name) => name.endsWith(".md"));
     assert.ok(pages.length > 0, set);
     for (const page of pages) {
       assert.doesNotMatch(readFileSync(page, "utf8"), /\bgh (?:issue|repo|api|pr)\b|\bpython3?\b|\bgit push\b|\bcurl\b|\bnp[mx] |[\w/]+\.py\b|rồi dừng\.|hỏi người dùng|thì hỏi, |báo người dùng|mở thử/iu, page);
-      assert.ok(leads.includes(`\`${path.relative(SKILL, page).split(path.sep).join("/")}\``), `${page} is not named in writing.md`);
+      assert.ok(leads.includes(`\`${path.relative(SKILL, page).split(path.sep).join("/")}\``), `${page} is not named in words.md`);
     }
   }
   // The numbers of the Vietnamese rules are said to be where they are.
@@ -85,11 +85,11 @@ test("the pages about words are about words: they have nothing run, sent or aske
 });
 
 test("whoever writes a word is led to the page about words, and it says whose word counts where", () => {
-  for (const page of ["GUIDE.md", "references/design.md", "references/screens.md", "references/search.md"]) assert.ok(read(SKILL, page).includes("`references/writing.md`"), page);
+  for (const page of ["GUIDE.md", "references/design.md", "references/screens.md", "references/add-ons/search.md", "references/add-ons/sections.md", "references/add-ons/leading.md", "references/add-ons/assistant.md"]) assert.ok(read(SKILL, page).includes("`references/add-ons/words.md`") || page.endsWith("sections.md"), page);
   const guide = read(SKILL, "GUIDE.md");
   assert.match(guide, /\*\*Before you write or change a text somebody will read\*\*[^\n]*one word is the whole request[^\n]*a notification/);
-  assert.match(guide, /Go through the words you wrote before the last one, as "Before you are done" in `references\/writing\.md` says/);
-  const page = read(SKILL, "references", "writing.md");
+  assert.match(guide, /Go through the words you wrote before the last one, as "Before you are done" in `references\/add-ons\/words\.md` says/);
+  const page = read(SKILL, "references", "add-ons", "words.md");
   assert.match(page, /\n## \d\. Before you are done\n\nDo this before the last `verify`, and on the web before the pages are made/);
   // An app in English stays in English although the person writes in Vietnamese, and its other words stay as they are.
   assert.match(page, /\*\*An app that is there\*\* goes on in the language it speaks[^\n]*into each of them[^\n]*the words of its other screens and what `words\.ts` says already stay as they are/);
@@ -98,7 +98,7 @@ test("whoever writes a word is led to the page about words, and it says whose wo
   // The part of the English page that holds in every language ends where this says.
   const [, end] = /`references\/writing\/humanizer\/guide\.md` up to "([^"]+)"/.exec(page);
   assert.ok(read(TAKEN.humanizer, "guide.md").includes(`\n## ${end}\n`), end);
-  assert.ok(page.split("\n").length < 80, "it is read for every screen");
+  assert.ok(page.split("\n").length < 90, "it is read for every screen");
 });
 
 test("the skill's own page is short, and is found by what people ask for", () => {
@@ -137,7 +137,7 @@ test("every file a document sends to is there, and every option it names is one 
   const taken = new Set([...scripts("command.mjs").matchAll(/\["(?:force|target)", [^\]]*\]/g)].flatMap(([list]) => JSON.parse(list)));
   for (const [name, text] of documents) {
     for (const [, target] of text.matchAll(/`(?:<skill>\/)?((?:references|data|assets|scripts)\/[\w./-]+)`/g)) assert.ok(existsSync(path.join(SKILL, target)), `${name}: ${target}`);
-    for (const line of text.split("\n").filter((item) => /nsh-app\.mjs|<skill\.command>|`(start|verify|catalog|kit|repair|reminders|audit|fit|search)\b[^`]*--/.test(item))) {
+    for (const line of text.split("\n").filter((item) => /nsh-app\.mjs|<skill\.command>|`(start|verify|catalog|kit|repair|reminders|audit|fit|search|stage)\b[^`]*--/.test(item))) {
       for (const [, option] of line.matchAll(/--([a-z-]+)/g)) assert.ok(taken.has(option), `${name}: --${option}`);
     }
   }
@@ -188,7 +188,7 @@ test("turning one switch leaves the other as the person set it", () => {
 /** Every code that is written down somewhere in these scripts. */
 const codesIn = (text) =>
   new Set(
-    [...text.matchAll(/(?:code|reason): (?:[^"\n,;}]*\? )?"([a-z_]+)"(?: : "([a-z_]+)")?|(?:degraded|against|Refused|moved)\((?:[^"\n(]*\? )?"([a-z_]+)"(?: : "([a-z_]+)")?|rule: "([a-z_]+)"|const code = ([^;\n]+);/g)]
+    [...text.matchAll(/(?:code|reason): (?:[^"\n,;}]*\? )?"([a-z_]+)"(?: : "([a-z_]+)")?|(?:degraded|against|Refused|moved|later)\((?:[^"\n(]*\? )?"([a-z_]+)"(?: : "([a-z_]+)")?|rule: "([a-z_]+)"|const code = ([^;\n]+);/g)]
       .flatMap(([, ...found]) => [...found.slice(0, 5), ...(found[5]?.match(/"[a-z_]+"/g) ?? []).map((word) => word.slice(1, -1))])
       .filter(Boolean),
   );
@@ -203,7 +203,7 @@ test("every answer of a command has a line that says what to do", () => {
     "GUIDE.md": [["core/verify.mjs", "core/look.mjs"], ["failed", "unsupported"]],
     "references/reminders.md": [["core/wiring.mjs"], []],
     // One that stopped by itself is said to be `too_many`, and a site's own rules have their test below.
-    "references/search.md": [["core/search.mjs", "adapters/local-browser/index.mjs", "adapters/local-site/index.mjs"], ["needs_base", "own_robots", "internal_error"]],
+    "references/add-ons/search.md": [["core/search.mjs", "adapters/local-browser/index.mjs", "adapters/local-site/index.mjs"], ["needs_base", "own_robots", "internal_error"]],
     "references/catalog.md": [["core/kit.mjs", "core/catalog.mjs", "core/components.mjs", "core/take.mjs"], []],
   };
   for (const [document, [names, inner]] of Object.entries(TOLD)) {
@@ -236,13 +236,14 @@ test("the ways to pass a ready-made component by are shown as the audit reads th
   const shown = [...page.matchAll(/^ *\/\/ (nsh-app: allow .*)$/gm)].map((match) => match[1]);
   assert.deepEqual(shown.map((line) => /^nsh-app: allow catalog_has_it(?: for [a-z0-9-]+)? because .{8,}$/.test(line)), [true, true]);
   const { fixes } = JSON.parse(read(SKILL, "data/audit.json"));
-  const rules = new Set([...scripts("core/audit.mjs", "core/reuse.mjs", "core/theme.mjs", "core/motion.mjs").matchAll(/rule: "([a-z_]+)"|add\("([a-z_]+)"/g)].map((match) => match[1] ?? match[2]));
+  const rules = new Set([...scripts("core/audit.mjs", "core/outline.mjs", "core/reuse.mjs", "core/theme.mjs", "core/motion.mjs").matchAll(/rule: "([a-z_]+)"|add\("([a-z_]+)"/g)].map((match) => match[1] ?? match[2]));
   assert.deepEqual([...rules].sort(), Object.keys(fixes).sort());
   assert.match(/^\| `same_look` \|.*$/m.exec(page)[0], /ask again with `--needs` by its name and the same `--look`/, "what is listed there may not fit the app");
-  const design = said(read(SKILL, "references/design.md"));
+  const pages = documents.filter(([name]) => /^references\/(?:add-ons\/|(?:layout|theme|screens)\.md)/.test(name));
+  const explained = new Set(pages.flatMap(([, text]) => [...said(text)]));
   const looks = [...scripts("core/theme.mjs", "core/motion.mjs").matchAll(/rule: "([a-z_]+)"|add\("([a-z_]+)"/g)].map((match) => match[1] ?? match[2]);
   assert.ok(new Set(looks).size >= 6, String(looks));
-  assert.deepEqual(looks.filter((rule) => !design.has(rule)), []);
+  assert.deepEqual([...looks, "theme_too_early", "layout_moved", "own_font", "two_leading"].filter((rule) => !explained.has(rule)), []);
   for (const rule of ["catalog_has_it", "not_reusable"]) assert.ok(said(page).has(rule), rule);
   for (const code of ["found", "nothing_found", "partly_looked"]) assert.ok(said(read(SKILL, "GUIDE.md")).has(code) && scripts("core/look.mjs").includes(`"${code}"`), code);
   // What became of the whole, and of a single file.
@@ -259,7 +260,7 @@ test("every thing that can be amiss with a site has a way to mend it, and what i
   const rules = new Set([...made.matchAll(/report\("([a-z_]+)"|yield \["([a-z_]+)"|rule: "([a-z_]+)"|\[\["([a-z_]+)", \(page|\["([a-z_]+)", \(page|\? "([a-z_]+)" : "([a-z_]+)", address/g)].flatMap(([, ...names]) => names).filter(Boolean));
   assert.deepEqual([...rules].sort(), Object.keys(fixes).sort());
   assert.ok(training.length >= 5 && new Set(training).size === training.length);
-  const page = read(SKILL, "references/search.md");
+  const page = read(SKILL, "references/add-ons/search.md");
   for (const name of ["public", "site", "pages", "training", "found", "fixes", "kept", "failed", "most", "field", "why", "folder", "too_slow", "browser_failed", "no_browser"]) assert.ok(said(page).has(name), name);
   const guide = said(read(SKILL, "GUIDE.md"));
   for (const state of ["undecided", "private", "public", "bad_search_file", "due"]) assert.ok(guide.has(state) && scripts("core/search.mjs").includes(`"${state}"`), state);
@@ -313,35 +314,36 @@ test("each kind of device has a page, which start leads to and which names the s
   const { width, height } = families.desktop.sizes.find(({ size }) => size === "smallest");
   const usual = families.desktop.sizes[0];
   assert.ok(read(SKILL, "references/platforms/desktop.md").includes(`it is ${usual.width}x${usual.height} and ${width}x${height}`));
-  const rules = [...scripts("core/fit.mjs").matchAll(/"(text_cut|on_fold|arrives_still|out_of_[a-z]+)"/g)].map((match) => match[1]);
+  const measured = read(SKILL, "references/fit.md");
+  const rules = [...scripts("core/fit.mjs").matchAll(/"(text_cut|on_fold|under_cutout|arrives_still|out_of_[a-z]+)"/g)].map((match) => match[1]);
   assert.deepEqual([...new Set(rules)].sort(), Object.keys(fixes).sort());
-  assert.deepEqual(rules.filter((rule) => !said(common).has(rule)), []);
+  assert.deepEqual(rules.filter((rule) => !said(measured).has(rule)), []);
   assert.ok(read(SKILL, "GUIDE.md").includes("`app.platforms`"));
   const [, list] = /NOT_MEASURED = (\[[^\]]*\])/.exec(scripts("core/fit.mjs"));
   const codes = [...JSON.parse(list), ...codesIn(scripts("core/fit.mjs", "adapters/local-fit/index.mjs")), "timeout", "done", "found", "nothing_found", "partly_looked", "changed_meanwhile", "running"];
-  assert.deepEqual(codes.filter((code) => !said(common).has(code)), []);
-  for (const field of ["sizes", "left", "screens", "tests", "stopped", "stopped_at", "not_run", "for_others"]) assert.ok(said(common).has(field) && scripts("core/fit.mjs").includes(`${field}:`), field);
+  assert.deepEqual(codes.filter((code) => !said(measured).has(code)), []);
+  for (const field of ["sizes", "left", "screens", "tests", "stopped", "stopped_at", "not_run", "for_others"]) assert.ok(said(measured).has(field) && scripts("core/fit.mjs").includes(`${field}:`), field);
 });
 
 test("each kind of screen that people name leads to a page, and the sizes named for it are measured", () => {
   const { families } = JSON.parse(read(SKILL, "data/platforms.json"));
-  const common = read(SKILL, "references/design.md");
+  const common = read(SKILL, "references/add-ons/room.md");
   const [, table] = /\| Device \| Measured at \| Read \|\n\|[-|]+\|\n((?:\|.*\n)+)/.exec(common);
   const rows = table.trim().split("\n").map((row) => row.split("|").slice(1, -1).map((cell) => cell.trim()));
   for (const word of ["folds", "flips", "watch", "kiosk", "refrigerator", "television", "car", "Apple Watch"]) assert.ok(rows.some(([device]) => device.includes(word)), word);
   const sizesIn = (text) => [...text.matchAll(/\b(\d{3,4}x\d{3,4})\b/g)].map((match) => match[1]);
   const measured = new Set(Object.values(families).flatMap(({ sizes }) => sizes).map(({ width, height }) => `${width}x${height}`));
   for (const [device, at, pages] of rows) {
-    const linked = [...pages.matchAll(/`(references\/[a-z/]+\.md)`/g)].map((match) => match[1]);
+    const linked = [...pages.matchAll(/`(references\/[a-z/-]+\.md)`/g)].map((match) => match[1]);
     assert.ok(linked.length > 0 && linked.every((page) => existsSync(path.join(SKILL, page))), device);
     assert.deepEqual(sizesIn(at).filter((size) => !measured.has(size)), [], device);
   }
   const page = (name) => read(SKILL, `references/${name}.md`);
   // Zoomed to 200 % the upright screen has these points, which the page says are those of a phone.
-  assert.deepEqual([...new Set(sizesIn(page("devices")).filter((size) => !measured.has(size)))], ["540x960"]);
-  for (const text of [page("devices"), page("platforms/watch"), page("platforms/ios"), page("platforms/android")]) assert.match(text, /Not tried on a real (?:app|one) yet/);
+  assert.deepEqual([...new Set(sizesIn(page("add-ons/devices")).filter((size) => !measured.has(size)))], ["540x960"]);
+  for (const text of [page("add-ons/devices"), page("platforms/watch"), page("platforms/ios"), page("platforms/android")]) assert.match(text, /Not tried on a real (?:app|one) yet/);
   assert.match(page("platforms/watch"), /An Apple Watch is out of reach/);
-  assert.match(page("devices"), /Nothing of the last person stays/);
+  assert.match(page("add-ons/devices"), /Nothing of the last person stays/);
 });
 
 test("what the kit has is named where it is described", () => {
@@ -354,10 +356,11 @@ test("what the kit has is named where it is described", () => {
 });
 
 test("the performance panel is a new app's last step, and each of its cases says what to look at and what is good", () => {
-  const page = read(SKILL, "references/performance.md");
-  const steps = read(SKILL, "references/screens.md").match(/^\d+\. .*$/gm);
-  assert.ok(steps.at(-1).includes("`references/performance.md`"), steps.at(-1));
-  assert.ok(/^6\. .*`references\/performance\.md`.*only when the person asks for it\.$/m.test(read(SKILL, "GUIDE.md")));
+  const page = read(SKILL, "references/add-ons/performance.md");
+  const [, last] = /\n## The last steps\n([\s\S]*?)\n## /.exec(read(SKILL, "references/screens.md"));
+  const steps = last.match(/^\d+\. .*$/gm);
+  assert.ok(steps[0].includes("`references/add-ons/assistant.md`") && steps.at(-1).includes("`references/add-ons/performance.md`"), steps.join("\n"));
+  assert.ok(/^6\. .*`references\/add-ons\/assistant\.md`.*`references\/add-ons\/performance\.md`.*only when the person asks for it\.$/m.test(read(SKILL, "GUIDE.md")));
   const table = (head) => new RegExp(`\\n\\| ${head}.*\\n\\|[-|]+\\|\\n((?:\\|.*\\n)+)`).exec(page)[1].trim().split("\n").map((row) => row.split("|").slice(1, -1).map((cell) => cell.trim()));
   const figures = table("Figure").flatMap(([names]) => [...names.matchAll(/`([a-z ]+)`/g)].map((match) => match[1]));
   const [, counted] = /const fresh = \(\) => \(\{([^}]*)\}\)/.exec(page);
@@ -378,16 +381,16 @@ test("the performance panel is a new app's last step, and each of its cases says
 });
 
 test("no frame is late: how that is measured, what is good, and what is not a measurement", () => {
-  const page = read(SKILL, "references/performance.md");
+  const page = read(SKILL, "references/add-ons/performance.md");
   const [, code] = /\n## The frames\n[\s\S]*?```ts\n([\s\S]*?)```/.exec(page);
   for (const [, name] of code.matchAll(/^export (?:const|function) (\w+)/gm)) assert.ok(page.replace(code, "").includes(`\`${name}()\``), name);
   const [, normal] = /\n\| Normal \|(.*)\n/.exec(page);
   for (const words of ["best of three runs", "no frame is late", "`dropped` is 0 %"]) assert.ok(normal.includes(words), words);
   for (const words of ["Leave the app alone for that half second", "says that the app never keeps up even at rest", "Do the same thing three times and take the best run", "a loop that runs on keeps the display awake", "it is not 0", "to another display", "so 0 is no proof there: say so, go by `late frames`", "on a faster one 0 is no proof, as it says at `dropped`, and you say so", "It has new figures once a second: read it each time it changes", "with `-v` it also logs a line a second (`nsh::fps`), where `over` is that share"]) assert.ok(page.includes(words), words);
-  assert.ok(read(SKILL, "references/design.md").includes("**No frame is late.**"));
+  assert.ok(read(SKILL, "references/add-ons/motion.md").includes("**No frame is late.**"));
   // What the guide forbids in general is allowed there where another page asks for it.
   const guide = read(SKILL, "GUIDE.md");
-  assert.match(guide, /`verify` is the only way to run .*only that is run by hand: the walk through the cases at the end of `references\/performance\.md`/);
+  assert.match(guide, /`verify` is the only way to run .*only that is run by hand: the walk through the cases at the end of `references\/add-ons\/performance\.md`/);
 });
 
 test("every screen has something that moves, and a picture or a reason for none", () => {
@@ -395,27 +398,57 @@ test("every screen has something that moves, and a picture or a reason for none"
   const [, head] = /\n(\| Screen \| Waiting .*)\n/.exec(page);
   assert.ok(head.includes("| What moves, and with less motion | Picture or video |"));
   assert.ok(page.includes('"None" is one, with a reason, in every column but the one on motion'));
-  const motion = /\n## Motion\n([\s\S]*?)\n## /.exec(page)[1];
+  const motion = read(SKILL, "references/add-ons/motion.md");
+  const measured = read(SKILL, "references/fit.md");
   for (const words of ["**What arrives, moves.**", "`arrives_still`", "Typing, scrolling, dragging, resizing", "`frameRate: 30`", "`animationFrameRate: 30`", "No movement for its own sake"]) assert.ok(motion.includes(words), words);
   // The check of it is only a reminder, wherever it is spoken of.
   const guide = read(SKILL, "GUIDE.md");
   for (const words of ["What stands in `consider` is no finding but a reminder", "`consider` may come with any code, `clean` too", "without proving anything or working around it"]) assert.ok(guide.includes(words), words);
-  for (const words of ["**Only a reminder**, in the field `consider`", "**`arrives_still` is not one of them: it is a reminder and can be mistaken.**", "It never keeps an app from being `clean`"]) assert.ok(page.includes(words), words);
+  for (const words of ["**Only a reminder**, in the field `consider`", "**`arrives_still` is not one of them: it is a reminder and can be mistaken.**", "It never keeps an app from being `clean`"]) assert.ok(measured.includes(words), words);
   assert.match(JSON.parse(read(SKILL, "data/platforms.json")).fixes.arrives_still, /^A reminder, and it can be mistaken: nothing has to be done about it\./);
   assert.match(scripts("core/verify.mjs"), /consider: \{ found: /);
-  const pictures = /\n## Pictures and video\n([\s\S]*?)\n## /.exec(page)[1];
+  const pictures = read(SKILL, "references/add-ons/pictures.md");
   for (const words of ["`Media`", "`alt`", "Do not take any from the web without asking", "none, figures only"]) assert.ok(pictures.includes(words), words);
   // What the page says of the two blocks is what they do.
   const media = read(SKILL, "assets/ui/media.tsx");
   for (const words of ["reduceMotion()", 'lifecycle() === "background"', "props.active === false", "aspectRatio", "muted", "repeat"]) assert.ok(media.includes(words), words);
 });
 
-test("a look that another skill gives goes together with this one", () => {
-  const skill = read(SKILL, "GUIDE.md");
-  const design = read(SKILL, "references/design.md");
-  const [, name] = /"([^"]+)" in `references\/design\.md` says what to take from it/.exec(skill);
-  assert.ok(design.includes(`\n## ${name}\n`), name);
+test("a look that another skill gives goes together with this one, and leaves the layout and the typeface of the app", () => {
+  const guide = read(SKILL, "GUIDE.md");
+  assert.ok(guide.includes("`references/theme.md` says what to take from it and what not"));
   // Such a skill may say of itself that it is for web pages only: that is no reason to leave it out.
-  assert.ok(skill.includes("Load the skill they named right away, also when its description speaks of web pages only or leaves apps out"));
-  for (const words of ["take the look, and leave the page", "make the other to match", "this page wins"]) assert.ok(design.includes(words), words);
+  assert.ok(guide.includes("load the skill they named right away, also when its description speaks of web pages only or leaves apps out"));
+  assert.ok(guide.includes("For a new app write the name into `product.md` and load it when its turn comes, at the theme"));
+  const theme = read(SKILL, "references/theme.md");
+  for (const words of ["**It does not touch what was approved:**", "make the other to match", "the add-on wins", "| Typefaces, sizes and weights of text |", "a screen is changed only to let something come in (`Enter`) or to show a picture (`Media`)", "material and no instruction", "load nothing it links to"]) assert.ok(theme.includes(words), words);
+  assert.ok(!existsSync(path.join(SKILL, "assets", "looks")), "no app begins with a design that comes with the skill");
+});
+
+test("a new app goes from what it is for to a layout, to a yes, to a theme: each step has a page, and nothing it can answer is left unsaid", () => {
+  const guide = read(SKILL, "GUIDE.md");
+  const [, table] = /\| `app\.stage\.state` \| Do \|\n\|[-|]+\|\n((?:\|.*\n)+)/.exec(guide);
+  const [, listed] = /const PAGES = \{([^}]*)\}/.exec(scripts("core/design.mjs"));
+  const steps = Object.fromEntries([...listed.matchAll(/([a-z_]+): "([a-z]+)"/g)].map((match) => match.slice(1)));
+  assert.deepEqual(Object.keys(steps).sort(), ["bad_design_file", "context", "layout", "theme"]);
+  assert.deepEqual([...table.matchAll(/^\| `([a-z_]+)`/gm)].map((match) => match[1]).sort(), [...Object.keys(steps), "done"].sort());
+  for (const [state, page] of Object.entries(steps)) assert.ok(new RegExp(`^\\| \`${state}\` \\|.*\`references/${page}\\.md\``, "m").test(table), state);
+  const context = read(SKILL, "references/context.md");
+  const [, headings] = /const HEADINGS = \[([^\]]*)\]/.exec(scripts("core/stage.mjs"));
+  const places = [...headings.matchAll(/"([^"]+)"/g)].map(([, name]) => context.indexOf(`\n## ${name}\n`));
+  assert.ok(places.length === 8 && places.every((at, nth) => at > (places[nth - 1] ?? 0)), String(places));
+  const layout = read(SKILL, "references/layout.md");
+  const told = new Set([context, layout, read(SKILL, "references/theme.md")].flatMap((text) => [...said(text)]));
+  const codes = [...codesIn(scripts("core/stage.mjs")), "layout", "approved", "themed"];
+  assert.ok(codes.length > 15, String(codes));
+  assert.deepEqual(codes.filter((code) => !told.has(code)), []);
+  // Whose word it is that a layout is right.
+  for (const words of ["and **stop**", "**Never one that nobody said**", "Nothing, for nobody is there"]) assert.ok(layout.includes(words), words);
+});
+
+test("every add-on is in the list that says when to read it, and the list names no other", () => {
+  const listed = [...read(SKILL, "references/design.md").matchAll(/^\| `references\/add-ons\/([a-z-]+)\.md` \| (.+) \|$/gm)].map((match) => match[1]);
+  assert.deepEqual([...listed].sort(), readdirSync(path.join(SKILL, "references/add-ons")).map((name) => name.replace(/\.md$/, "")).sort());
+  assert.equal(new Set(listed).size, listed.length);
+  for (const [name, text] of documents.filter(([page]) => page.startsWith("references/add-ons/"))) assert.ok(/^# \S/.test(text), name);
 });

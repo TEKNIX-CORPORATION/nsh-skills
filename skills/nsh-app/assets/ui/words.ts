@@ -4,6 +4,8 @@
  * file and nothing else.
  */
 export const WORDS = {
+  ai: "AI",
+  allow: "Allow",
   appearance: { label: "Appearance", system: "System", light: "Light", dark: "Dark" },
   busy: "Loading",
   cancel: "Cancel",
@@ -18,10 +20,20 @@ export const WORDS = {
   failed: "Something went wrong",
   hide: "Hide value",
   loadFailed: "Could not load",
+  refuse: "Don't allow",
   required: (label: string) => `${label} is required`,
   retry: "Retry",
   save: "Save",
   secret: "Secret",
   show: "Show value",
+  steps: {
+    waiting: "Waiting",
+    running: "Working",
+    asking: "Needs your answer",
+    done: "Done",
+    failed: "Did not work",
+    refused: "Not done",
+  },
   tones: { neutral: "Neutral", info: "Info", success: "Success", warning: "Warning", danger: "Danger" },
+  undo: "Undo",
 };

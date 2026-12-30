@@ -4,6 +4,7 @@
  */
 import { audit, readOwn, repeatable } from "./audit.mjs";
 import { noted, sourceKeys, sourcesFor } from "./catalog.mjs";
+import { designIn, stageLeft } from "./design.mjs";
 import { keepAll, owe, owedBy, packed, switchedOffOwn } from "./components.mjs";
 import { lostNote, noteName } from "./editions.mjs";
 import { fitStep, NOT_MEASURED, roomOf, unseenBy } from "./fit.mjs";
@@ -52,7 +53,8 @@ export async function auditStep(deps, root, { phase, note }) {
   const since = note?.written ?? null;
   // Before the work it is only noted what there is: nothing of it has to be otherwise.
   const everything = phase === "before" ? { all: null, shared: {} } : since;
-  const { findings, written, items, instead } = audit({ project, facts: read.value, repeats: found.ok ? found.value : [], rules: auditRules, known, since: everything, room: roomOf(project.design, sizing.families) });
+  const design = await designIn(apps, root);
+  const { findings, written, items, instead } = audit({ project, facts: read.value, repeats: found.ok ? found.value : [], rules: auditRules, known, since: everything, room: roomOf(project.design, sizing.families), design, keyOf: deps.keyOf });
   const { tokens = [] } = project;
   // What is kept has to be what was looked at, so it is put together from that and not read once more.
   const portable = items.filter((item) => !item.trouble);
@@ -352,18 +354,23 @@ export async function verify(deps, { target, phase, only, lease = null, job }) {
       if (phase === "before") await watch(deps, app.root, { lease: work });
     }
   }
-  return answer.code === "clean" ? { ...answer, ...(await toBeFound(deps, app)) } : answer;
+  return answer.code === "clean" ? { ...answer, ...(await left(deps, app)) } : answer;
 }
 
-/** What is left to do for an app that is as it should be and is published on the web. It says nothing of the app itself. */
-async function toBeFound(deps, app) {
-  try {
-    const search = await searchLeft(deps, app);
-    return search && { search };
-  } catch (error) {
-    deps.log.write("search", String(error?.stack ?? error));
-    return null;
+const UNDESIGNED = ["layout", "theme"];
+
+/** What is left to do for an app that is as it should be: the next step of its design, and what lets it be found on the web. It says nothing of the app itself. Pages are made of an app that has been designed. */
+async function left(deps, app) {
+  const found = {};
+  for (const [name, look] of [["stage", stageLeft], ["search", searchLeft]]) {
+    try {
+      const due = await look(deps, app);
+      if (due && !(due === "due" && UNDESIGNED.includes(found.stage?.state))) found[name] = due;
+    } catch (error) {
+      deps.log.write(name, String(error?.stack ?? error));
+    }
   }
+  return found;
 }
 
 /** How the screens of an app stand at other sizes. Nothing is noted or held, and nothing in the app can be written meanwhile. */

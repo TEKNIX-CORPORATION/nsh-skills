@@ -199,7 +199,7 @@ export function createFakeChecks(clock, files = new Map()) {
     results: { check: fine, test: fine, build: fine },
     /** What the reader finds, as the audit's own input: files and stretches found twice. */
     facts: new Map(),
-    plain: { complete: true, odd: false, links: [], loads: [], exports: [], imported: {}, parts: [], look: { tags: [], pressed: [], texts: [], joined: [], pairs: [], notes: [], codeFrom: 1 } },
+    plain: { complete: true, odd: false, links: [], loads: [], exports: [], imported: {}, parts: [], look: { tags: [], frames: [], cases: [], pressed: [], texts: [], joined: [], pairs: [], notes: [], codeFrom: 1 } },
     repeats: { ok: true, value: [] },
     /** What the app's tests bring to the screen: `screens` for each size, by its place in the request. */
     screens: () => [],
@@ -242,7 +242,7 @@ export function createFakeChecks(clock, files = new Map()) {
       },
     },
     sizing: { families: { desk: { names: ["desk"], window: true, sizes: [{ size: "default", width: 1000, height: 800, text: 1 }, { size: "smallest", width: 400, height: 300, text: 1 }, { size: "default", width: 1000, height: 800, text: 1.5 }] }, phone: { names: ["phone"], sizes: [{ width: 390, height: 800, text: 1 }, { width: 320, height: 600, text: 2 }] } }, fixes: { text_cut: "Let it wrap.", out_of_window: "Let it scroll.", out_of_box: "Let it grow.", arrives_still: "Let it come in." } },
-    auditRules: { ui: ["src/ui"], screens: ["src/screens"], platform: "tool", basics: {}, surfaces: [], fixes: { catalog_has_it: "Take that one.", not_reusable: "Pass it in.", unread_file: "Write it plainly.", exception_without_reason: "Say why." } },
+    auditRules: { ui: ["src/ui"], screens: ["src/screens"], platform: "tool", basics: {}, surfaces: [], drawing: { through: ["View", "If", "Each"], decor: ["Media"] }, leading: { controls: ["Button"], variants: ["primary"], areas: ["Section", "Card"] }, fonts: ["system-ui"], fixes: { theme_too_early: "Colours come later.", layout_moved: "Put it back.", own_font: "Take the system's.", two_leading: "One leads.", catalog_has_it: "Take that one.", not_reusable: "Pass it in.", unread_file: "Write it plainly.", exception_without_reason: "Say why." } },
   };
   return fake;
 }
@@ -362,7 +362,7 @@ export function createWorld(options = {}) {
       clock,
       processes,
       toolchains: [world.toolchain],
-      apps: { inspect: async (target) => ({ ...(world.at?.[target] ?? world.app) }), below: async () => world.below ?? [], around: (target) => [target], fingerprint: async () => ({ key: world.fingerprint, whole: world.whole }), written: async (root) => world.writtenAt?.[root] ?? world.fingerprint, source: async (root, besides = []) => ({ says: world.fingerprint, at: Math.max(0, ...Object.entries(world.changed ?? {}).filter(([name]) => !besides.includes(name.split("/")[0])).map(([, at]) => at)), names: [...(world.names ?? ["App.tsx"])] }), pins: async () => world.pins, lock: async () => world.lock, project: async () => world.project, ...filesOf(world) },
+      apps: { inspect: async (target) => ({ ...(world.at?.[target] ?? world.app) }), below: async () => world.below ?? [], around: (target) => [target], fingerprint: async () => ({ key: world.fingerprint, whole: world.whole }), written: async (root) => world.writtenAt?.[root] ?? world.fingerprint, source: async (root, besides = []) => ({ says: world.saysBesides?.(besides) ?? world.fingerprint, at: Math.max(0, ...Object.entries(world.changed ?? {}).filter(([name]) => !besides.includes(name.split("/")[0])).map(([, at]) => at)), names: [...(world.names ?? ["App.tsx"])] }), pins: async () => world.pins, lock: async () => world.lock, project: async () => world.project, ...filesOf(world) },
       lock: updates,
       updating: () => updates.holder() !== null,
       tried: world.tried,

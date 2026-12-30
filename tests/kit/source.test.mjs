@@ -53,6 +53,11 @@ test("what a picture or a clip has said of itself goes with that load of it", ()
   assert.match(text, /<Each of=\{\[clip\(\)\][^\n]*\{\(load\) => <Clip source=\{load\(\)\.source\}/);
 });
 
+// What a test reads of a style is where it ends, however it came there.
+test("a place that is shown lights up at once for people who asked for less motion", () => {
+  assert.match(read("places.tsx"), /transition-opacity duration-180 motion-reduce:transition-none \$\{lit\(\) \? "opacity-100" : "opacity-0"\}/);
+});
+
 test("the list of the kit's files is the folder, and each file carries the mark it is known by", () => {
   const { mark, files, bases } = JSON.parse(readFileSync(new URL("../../skills/nsh-app/data/kit.json", import.meta.url), "utf8"));
   assert.deepEqual([...files, ...bases.map((base) => base.file)].sort(), readdirSync(UI).sort());

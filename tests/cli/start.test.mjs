@@ -154,12 +154,12 @@ test("start leads to the pages of the devices an app is made for, and they are t
     assert.ok(pages.every((page) => path.isAbsolute(page) && existsSync(page)), pages.join("\n"));
     return pages.map((page) => path.basename(page, ".md"));
   };
-  assert.deepEqual(await pagesOf({ macos: {}, windows: {}, window: {} }), ["design", "writing", "desktop"]);
-  for (const only of ["ios", "android", "web"]) assert.deepEqual(await pagesOf({ [only]: {} }), ["design", "writing", only]);
-  assert.deepEqual(await pagesOf({ ios: {}, android: {} }), ["design", "writing", "ios", "android"]);
+  assert.deepEqual(await pagesOf({ macos: {}, windows: {}, window: {} }), ["design", "words", "desktop"]);
+  for (const only of ["ios", "android", "web"]) assert.deepEqual(await pagesOf({ [only]: {} }), ["design", "words", only]);
+  assert.deepEqual(await pagesOf({ ios: {}, android: {} }), ["design", "words", "ios", "android"]);
   const watch = { application: ['<meta-data android:name="com.google.android.wearable.standalone" android:value="true"/>'] };
-  assert.deepEqual(await pagesOf({ ios: {}, android: watch }), ["design", "writing", "ios", "watch"]);
-  assert.deepEqual(await pagesOf({}), ["design", "writing"]);
+  assert.deepEqual(await pagesOf({ ios: {}, android: watch }), ["design", "words", "ios", "watch"]);
+  assert.deepEqual(await pagesOf({}), ["design", "words"]);
 });
 
 test("reading writes nothing anywhere", async () => {

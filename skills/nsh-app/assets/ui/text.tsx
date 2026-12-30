@@ -43,7 +43,7 @@ function renderText(baseClass: string, props: TextBlockProps, isHeader: boolean)
 
 /** Screen or dialog heading. Uses generous line height for stacked diacritics. */
 export function Title(props: TextBlockProps) {
-  return renderText("text-xl font-semibold leading-8", props, true);
+  return renderText("text-2xl font-semibold leading-9", props, true);
 }
 
 /** Heading of a section inside a screen, between the screen's title and the labels in it. */

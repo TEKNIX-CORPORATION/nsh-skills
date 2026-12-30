@@ -32,7 +32,7 @@ Keeping people inside the app is the system's work and not the app's: lock task 
 
 ## Always on
 
-- It runs for weeks. Let every timer and listener go (`cleanup`), and go through the last case in `references/performance.md`.
+- It runs for weeks. Let every timer and listener go (`cleanup`), and go through the last case in `references/add-ons/performance.md`.
 - The connection goes and comes back by itself: what is there stays, and it tries again without anybody pressing.
 - A picture that stands still for days burns in. Let something move now and then on the screen it rests at, or make that dark.
 - After a crash or a power cut it opens at the first screen, without a question.

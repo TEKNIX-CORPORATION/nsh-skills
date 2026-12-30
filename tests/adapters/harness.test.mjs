@@ -123,15 +123,19 @@ test("harness: a fold comes from the size and not from the test, unless the test
   assert.deepEqual([given(again.calls), again.calls.map(([name]) => name), steps(again.said)], [FOLD, ["open", "setViewport", "setReservedRegions"], ["setViewport at 951,669", "setReservedRegions at 951,669"]]);
 });
 
-test("harness: where something can be pressed is told at a size with a fold, also of two with the same name, and nowhere else", { skip }, async () => {
+test("harness: where something can be pressed is told where a device keeps something of the screen, also of two with the same name, and nowhere else", { skip }, async () => {
   const frame = (x, more = {}) => ({ x, y: 0, width: 44.04, height: 44, hidden: false, clipped: false, ...more });
   const controls = [["button", frame(1)], ["button", frame(456)], ["tab", frame(3)], ["button", frame(9, { hidden: true })], ["header", frame(5)]];
-  const { said } = await opened({ regions: FOLD }, {}, null, { controls });
-  assert.deepEqual(said[0].controls, [[1, 0, 44, 44], [456, 0, 44, 44], [3, 0, 44, 44]]);
+  for (const kept of [{ regions: FOLD }, { safe: { top: 59, bottom: 34, left: 0, right: 0 } }]) {
+    const { said } = await opened(kept, {}, null, { controls });
+    assert.deepEqual(said[0].controls, [[1, 0, 44, 44], [456, 0, 44, 44], [3, 0, 44, 44]]);
+  }
   assert.equal("controls" in (await opened({}, {}, null, { controls })).said[0], false);
-  const again = await opened({ regions: FOLD, again: true }, {}, null, { controls });
-  await again.app.setViewport(500, 400);
-  assert.equal("controls" in again.said[0], false, "its window has no fold there");
+  for (const kept of [{ regions: FOLD }, { safe: { top: 59 } }]) {
+    const again = await opened({ ...kept, again: true }, {}, null, { controls });
+    await again.app.setViewport(500, 400);
+    assert.equal("controls" in again.said[0], false, "nobody knows what a window of that size keeps");
+  }
 });
 
 test("harness: a toolchain without folds shows nothing at such a size, and the test goes on", { skip }, async () => {

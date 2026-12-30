@@ -4,7 +4,7 @@ import nodeModule from "node:module";
 import { test } from "node:test";
 
 // The code an agent copies out of the page is run here as it stands there.
-const page = readFileSync(new URL("../../skills/nsh-app/references/performance.md", import.meta.url), "utf8");
+const page = readFileSync(new URL("../../skills/nsh-app/references/add-ons/performance.md", import.meta.url), "utf8");
 const [, typed] = /```ts\n([\s\S]*?)```/.exec(page);
 const strip = nodeModule.stripTypeScriptTypes;
 const skip = strip && AbortSignal.any ? false : "this Node cannot run TypeScript";

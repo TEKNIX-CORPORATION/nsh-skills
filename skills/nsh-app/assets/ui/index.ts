@@ -48,3 +48,15 @@ export type { DataSource, DataStateProps } from "./data-state";
 export { DataState } from "./data-state";
 export type { AppearanceChoice, ThemePickerProps } from "./appearance";
 export { keepAppearance, ThemePicker } from "./appearance";
+export type {
+  Places,
+  PlaceSpec,
+  PlacesTool,
+  Shown,
+  SpotProps,
+} from "./places";
+export { createPlaces, Spot } from "./places";
+export type { InsightProps } from "./insight";
+export { Insight } from "./insight";
+export type { ToolStepProps, ToolStepState } from "./tool-step";
+export { ToolStep } from "./tool-step";

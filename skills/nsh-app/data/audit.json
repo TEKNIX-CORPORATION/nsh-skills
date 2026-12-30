@@ -8,6 +8,16 @@
     "nsh/base": { "except": ["DockArea", "NavPage", "NavStack", "ResizablePanel", "ResizablePanelGroup", "SplitView", "createNavStack"] },
     "nsh/mobile": { "only": ["Icon"] }
   },
+  "drawing": {
+    "through": ["View", "Scroll", "Animated.*", "Fragment", "If", "Each", "Enter"],
+    "decor": ["Media", "Image", "Svg", "Canvas", "Shader", "Video", "LinearGradient", "RadialGradient"]
+  },
+  "leading": {
+    "controls": ["Button"],
+    "variants": ["primary", "default", "solid", "filled", "cta", "brand"],
+    "areas": ["Section", "Card", "Panel", "Dialog", "Modal", "Sheet", "Drawer", "Popover", "Menu", "PageHeader", "Header", "Footer", "Toolbar", "Banner", "Alert", "Toast", "EmptyState", "ErrorState", "Insight", "ToolStep"]
+  },
+  "fonts": ["system-ui", "sans-serif", "ui-sans-serif", "-apple-system", "blinkmacsystemfont", "serif", "ui-serif", "monospace", "ui-monospace", "ui-rounded"],
   "surfaces": ["View", "Animated.View", "Scroll", "Text", "Animated.Text", "Image"],
   "fixes": {
     "library_in_screen": "Export the component from the shared folder and import it from there.",
@@ -19,6 +29,10 @@
     "raw_text_style": "Use the shared text block for this role instead of a size, weight or font written here.",
     "homemade_control": "Use the shared button, row or field. Add a variant when none fits.",
     "repeated_block": "Make it one shared block and pass in what differs.",
+    "own_font": "Text is set in the system's own typeface: take the family out, or name system-ui, ui-serif or ui-monospace. When the person has asked for this one, put what they said into design.json: {\"own_font\": \"<their words>\"}.",
+    "two_leading": "One button leads in each area, the one people came for. Make the others secondary or ghost, or put them into a menu.",
+    "theme_too_early": "The layout comes first, in neutral colours, and the theme after the person has said yes to it. Take the colours out of the theme until then; a name that a component needs may have a grey. No exception covers this.",
+    "layout_moved": "This screen is not as the person has approved it. A theme changes colours, corners, lines, shadows, pictures and movement, and nothing that stands on a screen. Take that change back, or begin with the layout anew: stage --to layout. No exception covers this: it is the person who says yes.",
     "raw_duration": "Give the time a name in the app's motion file (the kit's motion.ts) and use it: ms(\"base\") in code. A class cannot name one, so write there a number that the file has, such as duration-240.",
     "still_moves": "Some people have asked their system for less motion. Add motion-reduce:transition-none (or motion-reduce:active:scale-100, motion-safe: before animate-…) to the same class string; in code go straight to the end while reduceMotion() is true.",
     "one_sided_color": "Without it the other appearance uses the same value. Set it for light and dark, or in cssVars.theme when both are to be the same.",
@@ -26,7 +40,7 @@
     "load_without_states": "Draw it with the kit's DataState, which shows waiting, failure with a retry, nothing there, and the data. Or read its loading() and error() where it is shown.",
     "too_wide": "The narrowest window has no room for it. Make it w-full with a max-w-… of this width, or give it a prefix such as md: and another width below that.",
     "unreadable_class": "Write each class name out whole and pick between them, so that it can be checked.",
-    "catalog_has_it": "Take the one named here, or put this together from it. Only when the person turned that one down write above the component: nsh-app: allow catalog_has_it because <what they said>. When it belongs to a look of its own: nsh-app: allow catalog_has_it for <look> because <reason>.",
+    "catalog_has_it": "Take the one named here, or put this together from it. When it is drawn for a design the person named, or for another look of its own, keep it and write above the component: nsh-app: allow catalog_has_it for <look> because <reason>. When the person turned the ready-made one down: nsh-app: allow catalog_has_it because <what they said>.",
     "not_reusable": "A shared component is kept for other apps. Pass in what it takes from this one, import from the file a thing is in, and give it a file of its own, apart from the kit's and from what is to stay here. If it can only ever serve this app write above it: nsh-app: allow not_reusable because <reason>.",
     "exception_without_reason": "Write: nsh-app: allow <rule> because <reason>. Use a rule listed here and give a real reason.",
     "unread_file": "The file has syntax that could not be read, or switches the reader off. Write it plainly; no exception covers this."

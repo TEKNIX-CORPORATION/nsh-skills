@@ -266,6 +266,18 @@ function themeOf(root, manifest) {
   return { file: relativeTo(root, file), both: side("theme"), light: side("light"), dark: side("dark") };
 }
 
+/** Every typeface that the theme and the classes of an app name. */
+function fontsOf(root, manifest, theme) {
+  const themed = [theme.both, theme.light, theme.dark].flatMap((side) => Object.entries(side)).filter(([name]) => /^font-(?!weight|size|feature|variation|variant|style|stretch|smooth|kerning|synthesis)/.test(name));
+  const text = textOf(path.join(root, MANIFEST));
+  const lineOf = (name) => {
+    const at = text.indexOf(JSON.stringify(name), Math.max(0, text.indexOf('"fontFamily"')));
+    return at < 0 ? 1 : text.slice(0, at).split("\n").length;
+  };
+  const classes = entriesOf(Object(manifest.tailwind).fontFamily).map(([name, value]) => ({ file: MANIFEST, line: lineOf(name), name: `font-${name}`, value }));
+  return [...themed.map(([name, { value, line }]) => ({ file: theme.file, line, name, value })), ...classes];
+}
+
 /** The names an app has added to its theme, each with where it is defined and what it stands for. */
 function tokensOf(root, manifest) {
   const theme = typeof manifest.theme === "string" ? readJson(path.resolve(root, manifest.theme)) : manifest.theme;
@@ -422,7 +434,8 @@ export function createLocalApp({ most = MOST_FOLLOWED, linked = MOST_LINKED, put
       }
       const aliases = aliasesOf(root, manifest, path.dirname(path.join(root, entry)));
       // Nobody can say what lies in a folder that could not be opened.
-      const design = { ...madeFor(manifest), appearance: ["light", "dark"].includes(manifest.appearance) ? manifest.appearance : null, theme: themeOf(root, manifest) };
+      const theme = themeOf(root, manifest);
+      const design = { ...madeFor(manifest), appearance: ["light", "dark"].includes(manifest.appearance) ? manifest.appearance : null, theme, fonts: fontsOf(root, manifest, theme) };
       return { files: [...names, ...closed].sort(), tests: tests.sort(), large: [...large, ...closed], outside, entry, aliases, tokens: tokensOf(root, manifest), design };
     },
 

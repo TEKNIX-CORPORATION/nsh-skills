@@ -12,6 +12,8 @@ const LONGEST_TEXT = 80;
 const PARTS = ["clock", "keyboard", "host"];
 /** What this size keeps of the screen. A run for the sizes that the tests give has only what they say themselves. */
 const FOLD = RUN.again ? null : RUN.regions;
+/** Where something of the screen is the device's own, it is asked what can be pressed there. */
+const TAKEN = Boolean(FOLD) || (!RUN.again && Boolean(RUN.safe));
 const DURING: Record<string, unknown> = { width: RUN.width, height: RUN.height, fontScale: RUN.text, ...(RUN.safe ? { safeArea: RUN.safe } : {}), ...(FOLD ? { reservedRegions: FOLD } : {}) };
 /** What a finger or a pointer is meant for, by the names screen readers have for it. Fields are known by their type. */
 const PRESSED = ["button", "imagebutton", "link", "checkbox", "radio", "switch", "tab", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "combobox", "spinbutton", "adjustable"];
@@ -26,7 +28,7 @@ const tenth = (value: number) => Math.round(value * 10) / 10;
 const flags = (node: any) => (node.hidden ? 1 : 0) + (node.clipped ? 2 : 0);
 const short = (node: any): unknown[] => [node.type, node.testID ?? 0, tenth(node.frame.x), tenth(node.frame.y), tenth(node.frame.width), tenth(node.frame.height), flags(node), (node.children ?? []).map(short)];
 
-/** Where everything lies that can be pressed: only asked for where something of the screen is taken. */
+/** Where everything lies that can be pressed. */
 function pressed(app: any): unknown[] {
   return PRESSED.flatMap((role) =>
     Array.from({ length: Math.min(app.count(`role:${role}`), MOST_PRESSED) }, (_, index) => app.layout(`role:${role} >> nth=${index}`))
@@ -42,7 +44,7 @@ function look(app: any, step: string, at: unknown[] | null) {
   try {
     const tree = JSON.stringify(app.layoutTree().map(short));
     // The same picture may have something to press in it that was not there before.
-    const controls = FOLD ? { controls: pressed(app) } : {};
+    const controls = TAKEN ? { controls: pressed(app) } : {};
     const key = `${at} ${tree} ${JSON.stringify(controls)}`;
     if (known.has(key)) return;
     known.add(key);

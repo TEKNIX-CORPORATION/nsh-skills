@@ -3,6 +3,7 @@ import type { EnterProps } from "../../../skills/nsh-app/assets/ui/enter";
 import type { MediaProps } from "../../../skills/nsh-app/assets/ui/media";
 import type { AppearanceChoice, ThemePickerProps } from "../../../skills/nsh-app/assets/ui/appearance";
 import type { MotionToken } from "../../../skills/nsh-app/assets/ui/motion";
+import type { Places, PlaceSpec, SpotProps } from "../../../skills/nsh-app/assets/ui/places";
 import type {
   ButtonProps,
   DialogProps,
@@ -99,4 +100,26 @@ export interface KitUi {
   Enter: Component<EnterProps>;
   Media: Component<MediaProps>;
   PRESS: string;
+  createPlaces: (specs: readonly PlaceSpec[]) => Places;
+  Spot: Component<SpotProps>;
+  Insight: Component<{
+    title: string;
+    figure?: string;
+    source?: string;
+    at?: string;
+    action?: { label: string; onPress: () => void };
+    onDismiss?: () => void;
+    testID?: string;
+  }>;
+  ToolStep: Component<{
+    state: "waiting" | "running" | "asking" | "done" | "failed" | "refused";
+    title: string;
+    detail?: string;
+    onAllow?: () => void | Promise<void>;
+    onRefuse?: () => void;
+    allowLabel?: string;
+    onRetry?: () => void;
+    onUndo?: () => void;
+    testID?: string;
+  }>;
 }

@@ -31,6 +31,10 @@ const NARROWEST = 360;
 const MARGINS = 32;
 /** So much of what is pressed has to lie free on one side of a fold: less is no place for a finger. */
 const FINGER = 44;
+/** A line of small print, the least of a text that somebody can read. */
+const LINE = 12;
+/** What a device keeps each of its edges for. */
+const EDGES = { top: "the clock and the camera", bottom: "its own bar", left: "the camera", right: "the camera" };
 /** So many new texts are something new on the screen, where they are at least this share of all that is there. */
 const FEWEST_NEW = 3;
 const LEAST_SHARE = 1 / 3;
@@ -162,6 +166,13 @@ const shorter = (given) => {
   return text.length > LONGEST_EXCERPT ? `${text.slice(0, LONGEST_EXCERPT - 1)}…` : text;
 };
 const seen = ({ hidden, width, height }) => !hidden && width > 0 && height > 0;
+/** What two frames have in common. */
+const meet = (one, other) => {
+  const [x, y] = [Math.max(one.x, other.x), Math.max(one.y, other.y)];
+  return { x, y, width: Math.max(0, Math.min(one.x + one.width, other.x + other.width) - x), height: Math.max(0, Math.min(one.y + one.height, other.y + other.height) - y) };
+};
+/** What shows for certain of something that is cut off. Nobody says by what: at worst by all that is around it, the `room` it has. */
+const showing = (node, room) => (node.clipped ? meet(node, room) : node);
 const apartFrom = (one, other) => one.x >= other.x + other.width || one.y >= other.y + other.height || one.x + one.width <= other.x || one.y + one.height <= other.y;
 
 /** How far one frame leaves another, by side; only what is more than nobody sees. */
@@ -246,6 +257,45 @@ export function leaving({ tree, texts, window }) {
   return { found, inView };
 }
 
+/** What a person would know each part of a screen by: the first of its words, where it is known which text is which. */
+function wordsIn(tree, texts, window) {
+  const inside = (node, around) => {
+    const room = APART.has(node.type) ? window : around;
+    if (node.type !== "text" || node.hidden) return node.children.flatMap((child) => inside(child, meet(room, node)));
+    const may = seen(node) && !apartFrom(node, window);
+    return [{ node, may, does: may && seen(showing(node, room)) }];
+  };
+  const all = tree.flatMap((node) => inside(node, window));
+  // The screen says the words of what shows: not of what has no size, lies outside the window, or is cut off as a whole. An older one says them all.
+  // There are at least as many as show for certain and at most as many as may, so that either number leaves no doubt which they are.
+  const said = [all.filter(({ does }) => does), all.filter(({ may }) => may), all].find((list) => list.length === texts.length)?.map(({ node }) => node) ?? [];
+  const saying = new Map(said.map((node, index) => [node, texts[index].replace(/\s+/g, " ").trim()]));
+  const within = (node) => (saying.has(node) ? [saying.get(node)] : node.children.flatMap(within)).filter(Boolean).slice(0, MOST_NAMED);
+  return { within, isEmpty: (node) => saying.get(node) === "" };
+}
+
+const frameOf = (node) => [node.x, node.y, node.width, node.height].join(" ");
+/** Around a control there may be something of just its size: of all these the innermost with a name is the one meant. */
+const wraps = (node) => node.children.some((child) => !child.hidden && child.type !== "text" && frameOf(child) === frameOf(node) && (child.id !== null || wraps(child)));
+/** Whether something in it goes further than it does itself. */
+const past = (node, start, length) => node.children.some((child) => !child.hidden && (child[start] < node[start] - SPARE || child[start] + child[length] > node[start] + node[length] + SPARE));
+/** Which way it moves nobody says. What is too long as well moves up and down, and something in it is just too wide. */
+const movesSideways = (node) => MOVES.has(node.type) && past(node, "x", "width") && !past(node, "y", "height");
+const windowOf = (size) => ({ x: 0, y: 0, width: size.width, height: size.height });
+
+/** Goes through what shows on a screen, with the place of each part. `look` says what holds for all that is in it, or null where there is no need to go on. */
+function through(tree, first, look) {
+  const walk = (node, ids, kinds, listed, given) => {
+    if (node.hidden) return;
+    const path = node.id === null ? ids : [...ids, nameIn(node.id, listed)];
+    const below = node.id === null ? [...kinds, node.type] : [node.type];
+    const inside = look(node, { place: [...path, ...(path.length > 0 ? below.slice(1) : below), `(${node.type})`].join("/"), path }, given);
+    if (inside === null) return;
+    for (const child of node.children) walk(child, path, node.id === null ? below : [], listed || MOVES.has(node.type), inside);
+  };
+  for (const node of tree) walk(node, [], [], false, first);
+}
+
 /**
  * What is there to be pressed or typed into and lies on a fold, with too
  * little of it on either side. What is longer than that is pressed beside the
@@ -255,34 +305,121 @@ function onFold({ tree, texts, controls, size }) {
   const folds = (size.regions ?? []).filter(({ kind }) => kind === "division").map(({ bounds: { origin, size: { width, height } } }) => ({ ...origin, width, height }));
   if (folds.length === 0 || !controls) return [];
   const pressed = new Set(controls.map((frame) => frame.join(" ")));
-  const window = { x: 0, y: 0, width: size.width, height: size.height };
+  const window = windowOf(size);
   const free = (node, fold) => (fold.height > fold.width ? Math.max(fold.x - node.x, node.x + node.width - fold.x - fold.width) : Math.max(fold.y - node.y, node.y + node.height - fold.y - fold.height));
   const covers = (node, fold) => Math.min(node.x + node.width, fold.x + fold.width) - Math.max(node.x, fold.x) > SPARE && Math.min(node.y + node.height, fold.y + fold.height) - Math.max(node.y, fold.y) > SPARE;
-  const all = tree.flatMap(function inside(node) {
-    return node.type === "text" && !node.hidden ? [node] : node.children.flatMap(inside);
-  });
-  const saying = new Map(all.length === texts.length ? all.map((node, index) => [node, texts[index].replace(/\s+/g, " ").trim()]) : []);
-  const within = (node) => (saying.has(node) ? [saying.get(node)] : node.children.flatMap(within)).filter(Boolean).slice(0, MOST_NAMED);
-  const frameOf = (node) => [node.x, node.y, node.width, node.height].join(" ");
-  /** Around a control there may be something of just its size: of all these the innermost with a name is the one meant. */
-  const wraps = (node) => node.children.some((child) => !child.hidden && child.type !== "text" && frameOf(child) === frameOf(node) && (child.id !== null || wraps(child)));
-  const past = (node, start, length) => node.children.some((child) => !child.hidden && (child[start] < node[start] - SPARE || child[start] + child[length] > node[start] + node[length] + SPARE));
+  const { within } = wordsIn(tree, texts, window);
   const found = [];
-  const walk = (node, ids, kinds, listed) => {
-    if (node.hidden) return;
-    const path = node.id === null ? ids : [...ids, nameIn(node.id, listed)];
-    const below = node.id === null ? [...kinds, node.type] : [node.type];
+  through(tree, true, (node, where) => {
     const control = node.type === "input" || pressed.has(frameOf(node));
     if (control && !wraps(node) && !apartFrom(node, window) && folds.some((fold) => covers(node, fold) && free(node, fold) < FINGER)) {
-      found.push({ place: [...path, ...(path.length > 0 ? below.slice(1) : below), `(${node.type})`].join("/"), path, words: within(node) });
-      return;
+      found.push({ ...where, words: within(node) });
+      return null;
     }
-    const moves = MOVES.has(node.type);
-    // Which way it moves nobody says. What is too long as well moves up and down, and something in it is just too wide.
-    if (moves && past(node, "x", "width") && !past(node, "y", "height")) return;
-    for (const child of node.children) walk(child, path, node.id === null ? below : [], listed || moves);
-  };
-  for (const node of tree) walk(node, [], [], false);
+    return movesSideways(node) ? null : true;
+  });
+  return found;
+}
+
+/** What a part has beneath one edge that the device keeps for itself, and what is left of it beside that. */
+function partsAt(side, node, size, kept) {
+  const [start, length] = side === "top" || side === "bottom" ? ["y", "height"] : ["x", "width"];
+  const near = side === "top" || side === "left";
+  // As if the edge were the one above: how far away from it the part begins and ends.
+  const from = near ? node[start] : size[length] - node[start] - node[length];
+  const to = from + node[length];
+  return { from, under: Math.min(to, kept) - Math.max(from, 0), free: to - Math.max(from, kept) };
+}
+
+/**
+ * Whether the words of a text lie there. Its frame says less than that: it is
+ * as wide as the row and as high, has the room in it that the text keeps
+ * around itself, and nobody says whether the words are in its middle. So only
+ * what cannot be otherwise counts. `shown` is what shows of it for certain.
+ */
+function readThere(side, node, shown, size, kept) {
+  const { from, free } = partsAt(side, node, size, kept);
+  const { under } = partsAt(side, shown, size, kept);
+  if (under <= (side === "top" || side === "bottom" ? SPARE_BELOW_TEXT : SPARE)) return false;
+  if (free < LINE) return true;
+  // Words begin above and to the left.
+  if (side === "bottom") return false;
+  if (side === "right") return free < under;
+  const centred = side === "left" && Math.abs(node.x - (size.width - node.x - node.width)) <= SPARE;
+  return from > SPARE && !centred;
+}
+
+/** Whether too little of a control is left to be pressed. One that goes up to the edge itself may keep that room on purpose. */
+function pressedThere(side, node, shown, size, kept) {
+  const { from, free } = partsAt(side, node, size, kept);
+  const { under } = partsAt(side, shown, size, kept);
+  return under > SPARE && free < (from > SPARE ? FINGER : FINGER / 2);
+}
+
+/** Where the content of what moves up and down begins and ends, and the part it begins with. What waits to be used again has no size. */
+function contentOf(node) {
+  if (!MOVES.has(node.type) || movesSideways(node)) return null;
+  const inside = node.children.filter(seen);
+  if (inside.length === 0) return null;
+  const first = inside.reduce((one, other) => (other.y < one.y ? other : one));
+  return { first, top: first.y, bottom: Math.max(...inside.map(({ y, height }) => y + height)) };
+}
+/** The same content at the same size, wherever it has been moved to. */
+const contentName = (size, { place }, { first }, within) => JSON.stringify([size.name, place, Math.round(first.height), within(first)]);
+
+/** How far down each content has been seen: where it lies when nobody has moved it. */
+function restingAt(screens) {
+  const lowest = new Map();
+  for (const { size, tree, texts, controls } of screens) {
+    if (!size.safe || !controls) continue;
+    const { within } = wordsIn(tree, texts, windowOf(size));
+    through(tree, true, (node, where) => {
+      const content = contentOf(node);
+      if (!content) return true;
+      const name = contentName(size, where, content, within);
+      lowest.set(name, Math.max(lowest.get(name) ?? -Infinity, content.top));
+      return true;
+    });
+  }
+  return lowest;
+}
+
+/**
+ * What is there to be read or pressed and lies where the device has a camera,
+ * a clock or a bar of its own. What moves away from there is as it should be:
+ * content that has been moved up, or can still be, and what moves sideways.
+ */
+function underCutout({ tree, texts, controls, size }, lowest) {
+  // At a size that a test has given the window itself nobody knows what is kept there.
+  if (!size.safe || !controls) return [];
+  const pressed = new Set(controls.map((frame) => frame.join(" ")));
+  const window = windowOf(size);
+  const kept = Object.keys(EDGES).filter((side) => size.safe[side] > 0);
+  const { within, isEmpty } = wordsIn(tree, texts, window);
+  const found = [];
+  through(tree, { sides: kept, around: window }, (node, where, given) => {
+    if (PICTURES.has(node.type)) return null;
+    // What lies on top of everything does not move with what it is written in, nor is it cut off by that.
+    const { sides, around } = APART.has(node.type) ? { sides: kept, around: window } : given;
+    const shown = showing(node, around);
+    const inside = (left) => ({ sides: left, around: meet(around, node) });
+    const text = node.type === "text";
+    const control = node.type === "input" || (pressed.has(frameOf(node)) && !wraps(node));
+    if ((text ? !isEmpty(node) : control) && seen(shown) && !apartFrom(node, window)) {
+      const side = sides.find((one) => (text ? readThere : pressedThere)(one, node, shown, size, size.safe[one]));
+      if (side) {
+        found.push({ ...where, text, words: within(node), side });
+        return null;
+      }
+    }
+    if (movesSideways(node)) return inside(sides.filter((side) => side === "top" || side === "bottom"));
+    const content = contentOf(node);
+    if (!content) return inside(sides);
+    const rests = content.top >= node.y - SPARE && content.top >= lowest.get(contentName(size, where, content, within)) - SPARE;
+    // It has come to its end, or there is no more of it than has room. What lies above the edge then is the room it keeps below itself.
+    const ends = content.bottom <= node.y + node.height + SPARE;
+    return inside(sides.filter((side) => (side === "top" ? rests : side === "bottom" ? ends : true)));
+  });
   return found;
 }
 
@@ -309,15 +446,21 @@ function sentence({ item, sizes, screen, level }) {
  */
 export function judged(screens, before = []) {
   const places = new Map();
-  const folded = new Map();
+  /** What lies where a device has something else, each place once however many sizes and steps show it. */
+  const taken = new Map();
+  const lowest = restingAt(screens);
   const view = new Set();
   for (const screen of screens) {
     const { size } = screen;
     const told = leaving({ ...screen, window: { x: 0, y: 0, width: size.width, height: size.height } });
     if (size.usual) for (const place of told.inView) view.add(`${size.device} ${place}`);
     for (const item of onFold(screen)) {
-      const key = `${size.device} ${item.place}`;
-      if (!folded.has(key)) folded.set(key, { rule: "on_fold", severity: "error", file: null, line: null, text: `${partOf(item)} lies on the fold at ${size.name}, with less than ${FINGER} pt of it beside the fold. Seen in ${screen.file} after ${screen.step}`, key: `${key} fold` });
+      const key = `${size.device} ${item.place} fold`;
+      if (!taken.has(key)) taken.set(key, { rule: "on_fold", severity: "error", file: null, line: null, text: `${partOf(item)} lies on the fold at ${size.name}, with less than ${FINGER} pt of it beside the fold. Seen in ${screen.file} after ${screen.step}`, key });
+    }
+    for (const item of underCutout(screen, lowest)) {
+      const key = `${size.device} ${item.place} ${item.side} edge`;
+      if (!taken.has(key)) taken.set(key, { rule: "under_cutout", severity: "error", file: null, line: null, text: `${partOf(item)} lies in the ${size.safe[item.side]} pt at the ${item.side} that the device keeps for ${EDGES[item.side]}, at ${size.name}. Seen in ${screen.file} after ${screen.step}`, key });
     }
     for (const item of told.found) {
       const key = `${size.device} ${item.place}`;
@@ -345,7 +488,7 @@ export function judged(screens, before = []) {
     const rule = found.level !== "gone" && found.item.text ? "text_cut" : found.item.of === "window" ? "out_of_window" : "out_of_box";
     return [{ rule, severity: "error", file: null, line: null, text: sentence(found), key: `${key} ${found.level}`, size: found.screen.size, same: sameness(rule, found) }];
   });
-  return { findings: [...together(findings), ...folded.values()], view: [...view] };
+  return { findings: [...together(findings), ...taken.values()], view: [...view] };
 }
 
 const placeOf = ({ width, height, text }) => nameOf({ width, height, text });
@@ -532,7 +675,7 @@ function sizeAt(size, at, { sizes, design, families }) {
   const [width, height] = at.map(points);
   const least = windowed ? leastOf(design) : {};
   if (!width || !height || width < (least.width ?? 0) || height < (least.height ?? 0)) return null;
-  const own = { ...size, width, height, regions: null, usual: false };
+  const own = { ...size, width, height, safe: null, regions: null, usual: false };
   // One with a fold is another screen: a test that only gives the size has none.
   return sizes.find((other) => other.as === size.as && !other.regions && other.width === width && other.height === height && other.text === size.text) ?? { ...own, name: nameOf(own) };
 }
@@ -574,7 +717,9 @@ export async function fitStep(deps, { path, root, job, untouched = false, before
   const { sizes, left } = chosen(apart(families.map((family) => sizesFor(family, design, sizing.families))), read.copies.length);
   const asked = sizes.map((size) => ({ ...size, names: namesFor(size, sizes, sizing.families) }));
   const seenAt = await fit.measure({ toolchain: path, root, job, tests: read.copies, sizes: asked, untouched, motion: true, onChild });
-  const screens = seenAt.screens.flatMap(({ size: index, test, at = null, ...screen }) => {
+  // The runs of all sizes are told as they come. What is wrong at several is told of the most telling one.
+  const inOrder = [...seenAt.screens].sort((one, other) => one.size - other.size);
+  const screens = inOrder.flatMap(({ size: index, test, at = null, ...screen }) => {
     const size = sizeAt(sizes[index], at, { sizes, design, families: sizing.families });
     return size ? [{ ...screen, size, file: read.copies[test].name }] : [];
   });

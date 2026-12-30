@@ -38,7 +38,7 @@ test("a finding is told once, with its lines, and a long list is cut", async () 
   world.fingerprint = "f2";
   world.checks.results.check = says(...Array.from({ length: 12 }, (_, at) => problem("same", { line: at + 1 })), ...Array.from({ length: 40 }, (_, at) => problem(`other ${at}`)));
   world.project.files.push("src/screens/a.tsx");
-  world.checks.facts = new Map([["src/screens/a.tsx", { complete: false, odd: false, links: [], exports: [], imported: {}, parts: [], look: { tags: [], pressed: [], texts: [], joined: [], pairs: [], notes: [], codeFrom: 1 } }]]);
+  world.checks.facts = new Map([["src/screens/a.tsx", { complete: false, odd: false, links: [], loads: [], exports: [], imported: {}, parts: [], look: { tags: [], frames: [], cases: [], pressed: [], texts: [], joined: [], pairs: [], notes: [], codeFrom: 1 } }]]);
   const { new: list, more, fixes } = await ask(world, "after");
   assert.deepEqual([list[0].count, list[0].lines.length, list.length, more], [12, 8, 30, 12]);
   assert.deepEqual(fixes, { unread_file: "Write it plainly." });
