@@ -30,19 +30,22 @@ const tsxBaseFixtureDir = path.join(kitDir, "tsx-base");
 const tsxBaseManifestPath = path.join(tsxBaseFixtureDir, "nsh.json");
 const tsxBaseDir = process.env.TSX_BASE_DIR;
 
-if (tsxBaseDir) {
-  const relPath = path.relative(tsxBaseFixtureDir, path.resolve(tsxBaseDir)).split(path.sep).join("/");
-  const manifest = {
-    name: "kit-tsx-base",
-    id: "com.example.kit.tsxbase",
-    version: "1.0.0",
-    build: 1,
-    nsh: ">=0.11, <0.13",
-    dependencies: {
-      "tyray-nsh-ui": { path: relPath },
-    },
-  };
-  fs.writeFileSync(tsxBaseManifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-} else if (!fs.existsSync(tsxBaseManifestPath)) {
-  throw new Error("TSX_BASE_DIR must be set to generate tests/kit/tsx-base/nsh.json");
+/** Where the library lies: as given, or as it was given the last time. */
+function libraryPath() {
+  if (tsxBaseDir) return path.relative(tsxBaseFixtureDir, path.resolve(tsxBaseDir)).split(path.sep).join("/");
+  if (!fs.existsSync(tsxBaseManifestPath)) throw new Error("TSX_BASE_DIR must be set to generate tests/kit/tsx-base/nsh.json");
+  return JSON.parse(fs.readFileSync(tsxBaseManifestPath, "utf8")).dependencies["tyray-nsh-ui"].path;
 }
+
+// Written every time: the tests know this version by heart, and one from an earlier run would not be it.
+const manifest = {
+  name: "kit-tsx-base",
+  id: "com.example.kit.tsxbase",
+  version: "5.0.3-beta.2",
+  build: 118,
+  nsh: ">=0.11, <0.13",
+  dependencies: {
+    "tyray-nsh-ui": { path: libraryPath() },
+  },
+};
+fs.writeFileSync(tsxBaseManifestPath, `${JSON.stringify(manifest, null, 2)}\n`);

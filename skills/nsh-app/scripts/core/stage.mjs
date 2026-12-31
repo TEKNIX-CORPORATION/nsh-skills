@@ -16,7 +16,9 @@ import { beingRepaired, checkingLock, lastCheck } from "./verify.mjs";
 
 export const STEPS = ["layout", "approved", "themed", "finished"];
 /** What has to be known before the first screen, as the headings of that file. */
-export const HEADINGS = ["Who uses it", "Where and on what", "What they come to do", "How much there is", "Where the data lives", "What must not go wrong", "Words of the trade", "What follows for the screens", "Guessed"];
+export const HEADINGS = ["Who uses it", "Where and on what", "How people get it", "What they come to do", "How much there is", "Where the data lives", "What must not go wrong", "Words of the trade", "What follows for the screens", "Guessed"];
+/** Asked for only since there were apps that had been finished without it. */
+const ASKED_LATER = ["How people get it"];
 const WAIT_MS = 10_000;
 const POLL_MS = 200;
 /** What somebody has said may be long; what it is kept for is not. */
@@ -29,13 +31,16 @@ const EXAMPLES = /(?:^|\/)examples?(?:\/|\.(?:tsx?|json)$)/;
 /** What measures an app while it runs, as whoever draws it calls it. */
 const PANEL = "PerformancePanel";
 
-/** The headings that are not there, or have nothing below them. */
+/** The headings that are not there, or have nothing below them that somebody can read. */
 export function missingIn(text) {
   const below = new Map();
   let at = null;
   let fenced = false;
-  for (const line of text.split(/\r?\n/)) {
-    if (/^\s*(?:```|~~~)/.test(line)) fenced = !fenced;
+  for (const line of text.replace(/<!--[\s\S]*?-->/g, "").split(/\r?\n/)) {
+    if (/^\s*(?:```|~~~)/.test(line)) {
+      fenced = !fenced;
+      continue;
+    }
     const [, heading] = (!fenced && /^#{1,6}\s+(.+?)\s*#*\s*$/.exec(line)) || [];
     if (heading) at = heading.toLowerCase();
     else if (line.trim() !== "") below.set(at, true);
@@ -50,8 +55,8 @@ const later = (code, facts = {}) => ({ answer: { status: "degraded", code, ...fa
 const contextIn = async (apps, root) => (await apps.read(root, [CONTEXT_FILE]).catch(() => new Map())).get(CONTEXT_FILE) ?? "";
 
 /** What keeps an app from being built by what it says it is for, or null. */
-function amissIn(context) {
-  const missing = missingIn(context);
+function amissIn(context, spared = []) {
+  const missing = missingIn(context).filter((heading) => !spared.includes(heading));
   if (missing.length > 0) return later("no_context", { missing });
   const lines = privateLines(context);
   return lines.length > 0 ? later("private_in_context", { lines: lines.slice(0, MOST_NAMED) }) : null;
@@ -163,7 +168,7 @@ async function toFinished(deps, { root, design, context, said, without, measured
   if (without !== null && isBlank(said)) return later("no_answer");
   if ([without !== null && said, measured].some((words) => words && privateLines(words).length > 0)) return later("private_in_answer");
   if (!["finish", "done"].includes(design.state)) return later("not_yet", { stage: stageFor(deps, design) ?? { state: "none" } });
-  const amiss = amissIn(context);
+  const amiss = amissIn(context, design.state === "done" ? ASKED_LATER : []);
   if (amiss) return amiss;
   const { answer, app, project } = await readApp(deps, root);
   if (answer) return { answer };

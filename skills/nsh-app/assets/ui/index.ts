@@ -60,3 +60,7 @@ export type { InsightProps } from "./insight";
 export { Insight } from "./insight";
 export type { ToolStepProps, ToolStepState } from "./tool-step";
 export { ToolStep } from "./tool-step";
+export type { UpdateAnswer, Updates } from "./updates";
+export { updates } from "./updates";
+export type { VersionRowProps } from "./version";
+export { VersionRow } from "./version";

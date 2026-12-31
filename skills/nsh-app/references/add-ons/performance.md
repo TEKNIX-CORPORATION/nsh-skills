@@ -32,7 +32,7 @@ Ask first with `catalog --target <app> --needs "PerformancePanel"`. Written once
 - `PerformanceRow` is a row with a switch, which changes that and stores it.
 - `PerformancePanel` sets everything back to normal when it is made, on or not, and draws the overlay while it is on.
 
-All three ask `appInfo().development` themselves, first of all, and do nothing without it: no row, no panel, nothing read from `Storage`, `fetch` left alone. An app without Settings gets a page with this one row, in development builds only, opened from where its other choices are, such as its menu.
+All three ask `appInfo().development` themselves, first of all, and do nothing without it: no row, no panel, nothing read from `Storage`, `fetch` left alone. An app without Settings has a place for its version, as `references/ship.md` says: the row goes there, below it. One that has not even that gets a page with this one row, in development builds only, opened from where its other choices are, such as its menu.
 
 ## The connection
 

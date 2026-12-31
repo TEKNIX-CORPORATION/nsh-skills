@@ -8,7 +8,7 @@ What is found out here goes into `product.md` beside `nsh.json`. Every later ste
 
 Take what the person has said, what they gave you, and what lies in the folder. Then look at what is still open.
 
-**Ask only where the answer changes the layout or where the data has to live, and at most three questions, all at once.** Everything else you decide, and write it down as a guess. Good questions are about their work and not about the app:
+**Ask only where the answer changes the layout, where the data has to live or how the app reaches people, and at most three questions, all at once.** Everything else you decide, and write it down as a guess. Good questions are about their work and not about the app:
 
 | Ask | Do not ask |
 |---|---|
@@ -16,8 +16,9 @@ Take what the person has said, what they gave you, and what lies in the folder. 
 | "How many orders are open at the same time on a busy day?" | "Should the list be paginated?" |
 | "What is the worst thing somebody could press by mistake?" | "Which colours do you like?" |
 | "When one of them changes something, do the others have to see it?" | "Do you need a database?" |
+| "Who installs it, and from where: a store, a link, a file you send them?" | "Which certificate shall I use?" |
 
-The last one is worth a question whenever more than one person or device is spoken of. A yes means a server, and no layout makes up for one that nobody has thought of.
+Whether others have to see it is worth a question whenever more than one person or device is spoken of. A yes means a server, and no layout makes up for one that nobody has thought of.
 
 Where nobody can be asked, go on with your guesses and say at the end which of them the layout stands on.
 
@@ -33,6 +34,10 @@ Cashiers, two or three to a shift, trained in ten minutes. They stand. One hand 
 
 ## Where and on what
 An 11-inch tablet on the counter, lying at a slant, bright light, unsteady Wi-Fi.
+
+## How people get it
+- The cashiers, on Android tablets: Google Play, for the staff only.
+- The office, on Windows: not decided yet.
 
 ## What they come to do
 1. Take an order and get it paid, in under 30 seconds, some 200 times a day.
@@ -64,8 +69,9 @@ Taking a wrong amount. Cancelling an order that is paid.
 ```
 
 - **"Where the data lives" says three things:** where each kind of data is kept, who sees the same, and what is not there yet. "On this device only" is an answer, and has to be one that somebody would give who knows that the colleague at the next desk sees nothing of it.
+- **"How people get it" has a line for each way to somebody:** who installs it, on which platform, and through which channel, such as a store, a direct download, the web or what their company hands out apps with. Keep what they have said and write "Not decided yet" for what is open, or for all of it. That is a full answer, and a guess is none: do not choose a channel for them. The kind of channel will do, without an account, a number that a store or a team has, or a key. `stage` does not know all of these when it sees one.
 - **An app with AI in it** says so under "What they come to do", with what people ask it for, in their words. The layout needs a place for it.
-- **"What follows for the screens" is where the first seven turn into an app.** Each entry has a reason in the lines above it. If you could have written the same table without them, go back: it is the table of any app.
+- **"What follows for the screens" is where those before it turn into an app.** Each entry has a reason in the lines above it. If you could have written the same table without them, go back: it is the table of any app.
 - **One leading action for each screen**, the one that serves the first line of "What they come to do" there.
 - **Dense or calm** comes from how often and how long: somebody who works in it all day wants more on the screen and shorter ways, somebody who looks in once a day wants one thing.
 - **Nothing personal and nothing secret:** no names, addresses, telephone numbers, customers' data or keys. The file goes into the app's repository. `stage` refuses one in which it finds such a thing (`private_in_context`). Long numbers count as well, so describe a code and do not copy one: "a barcode of 13 digits".

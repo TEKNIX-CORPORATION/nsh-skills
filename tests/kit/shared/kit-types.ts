@@ -4,6 +4,8 @@ import type { MediaProps } from "../../../skills/nsh-app/assets/ui/media";
 import type { AppearanceChoice, ThemePickerProps } from "../../../skills/nsh-app/assets/ui/appearance";
 import type { MotionToken } from "../../../skills/nsh-app/assets/ui/motion";
 import type { Places, PlaceSpec, SpotProps } from "../../../skills/nsh-app/assets/ui/places";
+import type { Updates } from "../../../skills/nsh-app/assets/ui/updates";
+import type { VersionRowProps } from "../../../skills/nsh-app/assets/ui/version";
 import type {
   ButtonProps,
   DialogProps,
@@ -122,4 +124,6 @@ export interface KitUi {
     onUndo?: () => void;
     testID?: string;
   }>;
+  VersionRow: Component<VersionRowProps>;
+  updates: Updates;
 }

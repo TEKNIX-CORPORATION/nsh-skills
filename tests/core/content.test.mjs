@@ -357,7 +357,7 @@ test("what the kit has is named where it is described", () => {
 
 test("the performance panel is a new app's last step, and each of its cases says what to look at and what is good", () => {
   const page = read(SKILL, "references/add-ons/performance.md");
-  const places = ["## 1. Data of its own", "## 2. AI that takes people there", "`references/add-ons/assistant.md`", "## 3. The panel that measures it", "`references/add-ons/performance.md`", "## 4. Say that it is finished", "4. `stage --target <app> --to finished --measured"].map((words) => read(SKILL, "references/finish.md").indexOf(words));
+  const places = ["## 1. Data of its own", "## 2. AI that takes people there", "`references/add-ons/assistant.md`", "## 3. How it reaches people", "## 4. The panel that measures it", "`references/add-ons/performance.md`", "## 5. Say that it is finished", "4. `stage --target <app> --to finished --measured"].map((words) => read(SKILL, "references/finish.md").indexOf(words));
   assert.ok(places.every((at, nth) => at > (places[nth - 1] ?? 0)), String(places));
   assert.ok(/^6\. .*`references\/finish\.md`.*`references\/add-ons\/assistant\.md`.*`references\/add-ons\/performance\.md`.*only when the person asks for it\.$/m.test(read(SKILL, "GUIDE.md")));
   const table = (head) => new RegExp(`\\n\\| ${head}.*\\n\\|[-|]+\\|\\n((?:\\|.*\\n)+)`).exec(page)[1].trim().split("\n").map((row) => row.split("|").slice(1, -1).map((cell) => cell.trim()));
@@ -434,8 +434,16 @@ test("a new app goes from what it is for to a layout, to a yes, to a theme: each
   for (const [state, page] of Object.entries(steps)) assert.ok(new RegExp(`^\\| \`${state}\` \\|.*\`references/${page}\\.md\``, "m").test(table), state);
   const context = read(SKILL, "references/context.md");
   const [, headings] = /const HEADINGS = \[([^\]]*)\]/.exec(scripts("core/stage.mjs"));
-  const places = [...headings.matchAll(/"([^"]+)"/g)].map(([, name]) => context.indexOf(`\n## ${name}\n`));
-  assert.ok(places.length === 9 && places.every((at, nth) => at > (places[nth - 1] ?? 0)), String(places));
+  // How people get the app is one of the few things worth a question, and nobody makes up an answer to it.
+  assert.match(context, /Ask only where the answer changes the layout, where the data has to live or how the app reaches people, and at most three questions/);
+  assert.match(context, /\n\| "Who installs it, and from where: [^|]*" \|/);
+  assert.match(context, /Keep what they have said and write "Not decided yet" for what is open, or for all of it\./);
+  assert.match(context, /do not choose a channel for them/);
+  assert.match(context, /without an account, a number that a store or a team has, or a key\. `stage` does not know all of these/);
+  assert.match(read(SKILL, "references/finish.md"), /\n\| `no_context` \| [^\n]*"Where the data lives" or "How people get it"/);
+  // The page shows the file as it is to be, with these headings and no others, in this order.
+  const [, sample] = /```markdown\n([\s\S]*?)```/.exec(context);
+  assert.deepEqual([...sample.matchAll(/^## (.+)$/gm)].map((match) => match[1]), [...headings.matchAll(/"([^"]+)"/g)].map((match) => match[1]));
   const layout = read(SKILL, "references/layout.md");
   const told = new Set([context, layout, read(SKILL, "references/theme.md"), read(SKILL, "references/finish.md")].flatMap((text) => [...said(text)]));
   const codes = [...codesIn(scripts("core/stage.mjs")), "layout", "approved", "themed", "finished"];

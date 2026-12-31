@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { addKit } from "../../skills/nsh-app/scripts/core/kit.mjs";
 import { createWorld } from "../fakes/world.mjs";
@@ -150,4 +151,36 @@ test("cut short, it says what is there by now, and the same command again adds t
   world.addCode = undefined;
   const again = await world.addKit();
   assert.deepEqual([again.code, again.added, again.library.module, world.files.get("src/ui/types.ts")], ["added", ["controls.tsx"], "plain-kit", "// kit; and more by somebody"]);
+});
+
+/** The kit as it is handed out, and an app that got it before it could tell its version. */
+const SKILL = new URL("../../skills/nsh-app/", import.meta.url);
+function olderApp(files = {}) {
+  const given = JSON.parse(readFileSync(new URL("data/kit.json", SKILL), "utf8"));
+  const text = (name) => (name.startsWith("for-") ? `${given.mark}\n` : readFileSync(new URL(`assets/ui/${name}`, SKILL), "utf8"));
+  const before = Object.fromEntries(given.files.filter((name) => !["updates.ts", "version.tsx"].includes(name)).map((name) => [`src/ui/${name}`, text(name)]));
+  before["src/ui/words.ts"] = before["src/ui/words.ts"].replace('  version: "Version",\n', "").replace('undo: "Undo"', 'undo: "Rückgängig"');
+  before["src/ui/index.ts"] = before["src/ui/index.ts"].replace(/^export .*"\.\/(?:updates|version)";\n/gm, "");
+  before["src/ui/primitives.tsx"] = `${given.mark}\nimport "plain-kit";\n`;
+  const world = worldWith({ ...before, ...files });
+  world.kit = { mark: given.mark, files: given.files, controls: given.controls, bases: [{ id: 1, file: "for-native" }, { id: 2, file: "for-plain" }], text };
+  return { world, before };
+}
+
+test("an app with an older kit gets the version and the updates beside its own words, and hears what to bring over", async () => {
+  const { world, before } = olderApp();
+  const { code, place, added, lacks } = await world.addKit();
+  assert.deepEqual([code, place, added], ["added", "src/ui", ["updates.ts", "version.tsx"]]);
+  assert.deepEqual(lacks, { "words.ts": ["version"], "index.ts": ["UpdateAnswer", "Updates", "updates", "VersionRowProps", "VersionRow"] });
+  for (const [name, text] of Object.entries(before)) assert.equal(world.files.get(name), text, name);
+  assert.match(world.files.get("src/ui/words.ts"), /Rückgängig/);
+});
+
+// What `ship.md` warns of: the answer names a second kit, which is not the one the screens of this app stand on.
+test("where the app has an `updates.ts` of its own in its older kit, that one stays and a whole kit goes beside it", async () => {
+  const { world, before } = olderApp({ "src/ui/updates.ts": "export const updates = theirs;\n" });
+  const { code, place, lacks } = await world.addKit();
+  assert.deepEqual([code, place, lacks], ["added", "src/ui/kit", {}]);
+  assert.equal(world.files.get("src/ui/updates.ts"), "export const updates = theirs;\n");
+  for (const [name, text] of Object.entries(before)) assert.equal(world.files.get(name), text, name);
 });

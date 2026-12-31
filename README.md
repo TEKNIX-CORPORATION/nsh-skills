@@ -12,12 +12,14 @@ Your agent decides when to read a skill. Large models did so for every request w
 
 ## How a new app comes about
 
-1. **What it is for.** You say what you know about the app. Your agent writes down who uses it, where, what for, how much there is of everything, where the data lives and what the people there call it, and asks at most three questions. A till for a counter and a stock list for an office come out as different apps, not as the same one in two colours.
+1. **What it is for.** You say what you know about the app. Your agent writes down who uses it, where, how they get it, what for, how much there is of everything, where the data lives and what the people there call it, and asks at most three questions. A till for a counter and a stock list for an office come out as different apps, not as the same one in two colours.
 2. **The layout, which you approve.** You get pictures of an app that runs, in black, white and grey, from ready-made components, with as few words as it takes to understand it. Nothing goes on before you have said yes.
 3. **The theme.** From a design you name, your brand's colours, or one your agent proposes, for example from [HyperFrames](https://github.com/heygen-com/hyperframes) or a design skill you have installed. It changes colours, corners, shadows, pictures and movement. The layout you approved stays, and so does the system's own typeface; an audit sees to both.
 4. **The last steps.** The examples it was built with make way for data of its own: what people enter is kept, and is there the next day. Where several people have to see the same and there is no server yet, your agent says so instead of calling the app finished. An app with AI in it learns to take people to the place they ask for. Then the app is measured on a weak machine and a poor connection.
 
 The app is called finished only when it runs without examples, has the panel that measures it and a test that opens it, and its last check was clean. Until then every session is told what is left, also one that begins next week. You can do without your own data or the measuring; your words for that are kept with the app.
+
+Finished does not mean ready to release. The app shows its version in Settings, and there is a place for its icon and for updates, with nothing in it yet: it does not update itself, and shows no button for it. Your agent tells you that, and what each platform and store will ask of you. It signs and publishes nothing.
 
 An app you have already is not sent through these steps.
 

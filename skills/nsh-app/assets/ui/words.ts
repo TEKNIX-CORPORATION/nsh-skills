@@ -36,4 +36,5 @@ export const WORDS = {
   },
   tones: { neutral: "Neutral", info: "Info", success: "Success", warning: "Warning", danger: "Danger" },
   undo: "Undo",
+  version: "Version",
 };

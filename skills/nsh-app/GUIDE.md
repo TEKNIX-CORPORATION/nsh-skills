@@ -69,11 +69,13 @@ For a skill that `guides.skills` does not name, do as for `missing`. Where they 
 | `context` | Nobody has written down yet what the app is for. `references/context.md`: write `product.md` before any screen, then run `stage --target <app> --to layout` |
 | `layout` | The layout is being made or waits for a yes. `references/layout.md`: build it, show it, and **stop there until the person has answered**. Then `stage --target <app> --to approved --said "<their words>"` |
 | `theme` | They have said yes. `references/theme.md`, then `stage --target <app> --to themed --theme <name>` |
-| `finish` | It looks right and is not finished: it shows examples, and nobody has measured it. `references/finish.md`: data of its own, AI that leads to the place, the performance panel, then `stage --target <app> --to finished --measured "<its figures>"` |
+| `finish` | It looks right and is not finished: it shows examples, and nobody has measured it. `references/finish.md`: data of its own, AI that leads to the place, how it reaches people, the performance panel, then `stage --target <app> --to finished --measured "<its figures>"` |
 | `done` | Nothing: from here on it is an app like any other |
 | `bad_design_file` | `design.json` cannot be used, and `field` says where. `references/layout.md` says what to do |
 
 **A new app is not finished before `done`, and you do not call it that.** When the person stops before, or something is missing that is theirs to decide, say what is left. An app without `app.stage` was there before and is not sent through these steps. "An app that is there" in `references/context.md` says how to find out what it is for. **A `clean` from `verify` that has a `stage` ends the check and not the work:** go on with its `page`.
+
+**`references/ship.md`** is due before a new app is finished, and whenever the person speaks of an icon, a version, an installer, a store, signing or updates. `done` does not mean that an app is ready to release.
 
 1. **`verify --target <app> --phase before`**, before the first edit. It notes what is already wrong, so that later only your own errors count. For a new app, run `reminders --target <app>` right after `nsh init`, and then this; `references/reminders.md` says what that puts there. The answer names your piece of work in `lease`: add `--lease <lease>` to **every** later `verify` until one is `clean`. Without it nobody can say whose work it is: errors that were there before may be called new, and your lease stays open, while NSH is not updated. Other sessions have leases of their own.
 2. **Look at the size of the work.** Two screens or more, or a new app: read `references/screens.md` and follow it. A change inside one screen: read only "Where things go" there.
@@ -151,7 +153,7 @@ A `clean` from `verify` has a field `search` as long as something is left to do:
 
 ## 4. At the end
 
-Say in the person's language what changed on the screen, which libraries were added (repository and commit), which components were written in place of a ready-made one, which are kept for their other apps, whether NSH was updated or the app repaired, what the layout of a new app rests on that you only guessed, where its data is kept and what is not there yet, how the app does on a weak machine and a poor connection where you went through that, how many addresses have a page of their own to be found by, and what could not be checked. Leave out names of steps and codes.
+Say in the person's language what changed on the screen, which libraries were added (repository and commit), which components were written in place of a ready-made one, which are kept for their other apps, whether NSH was updated or the app repaired, what the layout of a new app rests on that you only guessed, where its data is kept and what is not there yet, what `references/ship.md` says about updates where that page was due, how the app does on a weak machine and a poor connection where you went through that, how many addresses have a page of their own to be found by, and what could not be checked. Leave out names of steps and codes.
 
 ## Limits
 

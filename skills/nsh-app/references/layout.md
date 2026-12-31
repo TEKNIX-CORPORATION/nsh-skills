@@ -64,9 +64,10 @@ Then show the person the pictures, with one line for each screen: what stands fi
 | `layout_moved` | A theme is being put on, and `screens` no longer show what the person said yes to. Run `--to layout` first, and ask them about the change |
 | `no_answer` | `--said` is missing or says nothing. Without their yes there is none |
 | `private_in_answer` | There is an address, a number or a key in it. Leave that part out |
-| `no_screens` | There is nothing to say yes to yet. Where all of the screens are written in Rust there never will be: these steps read screens in TSX. Delete `design.json`, go on as with an app that is there, and tell the person that nothing compares its layout |
+| `no_screens` | There is nothing to say yes to yet. Where all of the screens are written in Rust there never will be: these steps read screens in TSX. Do first what `references/ship.md` says, for nothing sends you there later. Delete `design.json` after that, go on as with an app that is there, and tell the person that nothing compares its layout |
 | `no_tests` | No test opens the app, so nobody has measured these screens at other sizes. Write one for each, run `verify` until it is `clean`, and then the same command with the same words. Where something moved for it, show it again first |
 | `not_yet` | It is another step's turn, named in `stage` |
+| `no_context`, `private_in_context` | Said by `--to layout`: `product.md` lacks something, or has something in it that must not be there. `references/context.md` |
 | `unread_file` | `files` cannot be read, so nobody knows what is in them. `verify --only audit` says more |
 | `changed_meanwhile`, `busy` | Somebody works on the app, or on this very step. The same command again, once |
 | `not_an_app` | `--target` is not the folder of the app itself, the one `nsh.json` lies in. Not a folder in it, nor one around it |

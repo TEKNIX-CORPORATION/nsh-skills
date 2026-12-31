@@ -451,6 +451,47 @@ test("what an app is for is asked for once more before it is finished", async ()
   assert.deepEqual([(await world.stage("finished")).code, world.saved().finished], ["changed_meanwhile", undefined], "gone while the app was read");
 });
 
+const PEOPLE = "## How people get it\nSomething about it.\n";
+const without = (...headings) => headings.reduce((text, heading) => text.replace(`## ${heading}\nSomething about it.\n`, ""), CONTEXT);
+
+test("how people get the app is asked for before its layout and its end, and that nobody has decided yet is an answer", async () => {
+  assert.equal(HEADINGS.indexOf("How people get it"), HEADINGS.indexOf("Where and on what") + 1);
+  assert.ok(CONTEXT.includes(PEOPLE));
+  assert.deepEqual((await worldWith({ context: without("How people get it") }).stage("layout")).missing, ["How people get it"]);
+  const open = CONTEXT.replace(PEOPLE, "## How people get it\nNot decided yet\n");
+  assert.equal((await worldWith({ context: open }).stage("layout")).code, "layout");
+  assert.equal((await (await themed({ context: open })).stage("finished")).code, "finished");
+  // What nobody sees on the page is no answer.
+  for (const hidden of ["<!-- TODO: ask the owner -->", "<!-- TODO:\nask -->", "```\n```", "```md\n\n```"]) {
+    const { code, missing } = await worldWith({ context: CONTEXT.replace(PEOPLE, `## How people get it\n${hidden}\n`) }).stage("layout");
+    assert.deepEqual([code, missing], ["no_context", ["How people get it"]], hidden);
+  }
+  assert.deepEqual(missingIn(CONTEXT.replace(PEOPLE, "## How people get it <!-- asked -->\n```\nGoogle Play\n```\n")), []);
+  // One that was begun before anybody asked for this goes on, and hears of it at its end, together with what else is missing.
+  const world = worldWith();
+  await world.stage("layout");
+  world.files.set("product.md", without("How people get it", "Where the data lives"));
+  assert.equal((await world.stage("approved", { said: "ok" })).code, "approved");
+  assert.equal((await world.stage("themed", { theme: "coral" })).code, "themed");
+  const told = await world.stage("finished");
+  assert.deepEqual([told.code, told.missing], ["no_context", ["How people get it", "Where the data lives"]]);
+});
+
+test("an app that is finished is not held to what was asked for later, and to all the rest it is", async () => {
+  const world = await themed();
+  assert.equal((await world.stage("finished")).code, "finished");
+  world.files.set("product.md", without("How people get it"));
+  await world.check();
+  assert.deepEqual([(await world.stage("finished", { measured: "Normal: 1 frame late" })).code, world.saved().measured], ["finished", "Normal: 1 frame late"]);
+  assert.equal((await world.start()).state, "done");
+  world.files.set("product.md", without("How people get it", "Where the data lives"));
+  assert.deepEqual((await world.stage("finished")).missing, ["Where the data lives"], "only the one that is new");
+  world.files.set("product.md", `${without("How people get it")}\nThe account is ${["an", "shop.vn"].join("@")}\n`);
+  assert.equal((await world.stage("finished")).code, "private_in_context");
+  world.files.set("product.md", without("How people get it"));
+  assert.deepEqual((await world.stage("layout")).missing, ["How people get it"], "laid out anew it is asked for everything");
+});
+
 test("a yes and an end need a test that opens the app", async () => {
   const world = worldWith({ design: { layout: "draft", theme: null } });
   world.project.tests = [];
