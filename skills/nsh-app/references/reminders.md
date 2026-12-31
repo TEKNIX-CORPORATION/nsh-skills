@@ -41,7 +41,7 @@ Do it without asking in an app you have just made, before the first `verify --ph
 | `still_used` | Something in the agents' settings still runs it, so it stays |
 | `outside`, `denied`, `failed` | A link leads out of the app, or the file may not or cannot be written |
 
-`hooks_run` is false where the copy of this skill that you work with lies in a project: hooks run only one that is installed for all of the person's projects, since a copy in a project can be changed by whatever runs there. The line in `AGENTS.md` helps all the same. Tell the person once that `npx skills add louishihi/nsh-skills -g` brings the reminder as well, and do not run it by yourself.
+`hooks_run` is false where the copy of this skill that you work with lies in a project: hooks run only one that is installed for all of the person's projects, since a copy in a project can be changed by whatever runs there. The line in `AGENTS.md` helps all the same. Tell the person once that `npx skills add TEKNIX-CORPORATION/nsh-skills -g` brings the reminder as well, and do not run it by yourself.
 
 `trust` says what the person has to do before their agents run the hook. Tell them once, for the agents they use. A hook that was just added works from the next conversation on.
 

@@ -343,12 +343,12 @@ test("neither a hook of this machine nor where git was called from changes what 
 test("the server is given a file, whose length it can be told, and nothing of it stays behind", { skip: process.platform === "win32" && "it is a shell script that stands in" }, () =>
   boxed(async (box) => {
     const command = path.join(box, "gh");
-    writeFileSync(command, `#!/bin/sh\nif [ "$1" = "auth" ]; then echo secret; exit 0; fi\necho "$*" > "${box}/words"\nfor last; do :; done\necho "$last" > "${box}/file"\ncp "$last" "${box}/kept"\necho "$GH_TOKEN" > "${box}/token"\n`);
+    writeFileSync(command, `#!/bin/sh\nif [ "$1" = "auth" ]; then [ "$4" = "keeper" ] && echo secret; exit 0; fi\necho "$*" > "${box}/words"\nfor last; do :; done\necho "$last" > "${box}/file"\ncp "$last" "${box}/kept"\necho "$GH_TOKEN" > "${box}/token"\n`);
     chmodSync(command, 0o755);
     const before = process.env.GH_TOKEN;
     delete process.env.GH_TOKEN;
     try {
-      await createGithubHub({ repository: "acme/tool", command }).put({ id: 7 }, "a b.gz", Buffer.from([1, 0, 255]));
+      await createGithubHub({ repository: "acme/tool", account: "keeper", command }).put({ id: 7 }, "a b.gz", Buffer.from([1, 0, 255]));
     } finally {
       if (before !== undefined) process.env.GH_TOKEN = before;
     }
@@ -410,7 +410,7 @@ test("a tag is followed to its commit, and a branch of that name is none", { ski
     const command = path.join(box, "gh");
     writeFileSync(command, `#!/bin/sh\ncase "$*" in "auth "*) echo t;; "api repos/acme/tool/git/ref/tags/v1.0.0") echo '{"object":{"type":"tag","sha":"a1"}}';; "api repos/acme/tool/git/tags/a1") echo '{"object":{"type":"commit","sha":"c1"}}';; *) echo "HTTP 404" >&2; exit 1;; esac\n`);
     chmodSync(command, 0o755);
-    const hub = createGithubHub({ repository: "acme/tool", command });
+    const hub = createGithubHub({ repository: "acme/tool", account: "keeper", command });
     assert.equal(await hub.commitOf("v1.0.0"), "c1");
     await assert.rejects(hub.commitOf("v1.0.1"), /404/);
   }));

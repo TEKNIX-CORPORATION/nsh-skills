@@ -24,6 +24,8 @@ import { byFolderOnly, createRepository } from "./release/repository.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FOLDER = "skills/nsh-app";
+/** Who brings versions out, as `gh` knows them. */
+const ACCOUNT = "teknixglobal";
 const SKILL = path.join(ROOT, FOLDER);
 
 function wish(words) {
@@ -51,7 +53,7 @@ async function main() {
     const result = await release(asked, {
       say,
       repo,
-      hub: createGithubHub({ repository: source }),
+      hub: createGithubHub({ repository: source, account: ACCOUNT }),
       skill: { files: (commit) => repo.filesAt(commit, FOLDER), write: (values) => writeWhole(path.join(SKILL, DATA), `${JSON.stringify({ ...data(), ...values }, null, 2)}\n`) },
       checks: createChecks({ folder: FOLDER, say, notes: repo.aside("nsh-skills-checked") }),
       packages: {

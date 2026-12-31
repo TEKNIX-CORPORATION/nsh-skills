@@ -2,8 +2,8 @@
   "version": "2.2.0",
   "installed": "1.0.0",
   "tried": "0.12.0",
-  "source": "louishihi/nsh-skills",
-  "reinstall": "npx -y skills add louishihi/nsh-skills -g -y",
+  "source": "TEKNIX-CORPORATION/nsh-skills",
+  "reinstall": "npx -y skills add TEKNIX-CORPORATION/nsh-skills -g -y",
   "root": "5vCPuol4FuYZSRwoNdutUmcLgw4daoLR3OAvkChQTSU=",
   "grant": {
     "text": "{\"serial\":1,\"keys\":[\"vbBqBrzaoEAE3qJBBOJsbniI1rk3haS0nHV3qRRs6Lw=\"]}",

@@ -3,7 +3,7 @@
 An agent skill for building apps with [Native Shell (NSH)](https://github.com/longbridge/nsh). You ask for your app in your own words; the skill decides the rest.
 
 ```sh
-npx skills add louishihi/nsh-skills -g
+npx skills add TEKNIX-CORPORATION/nsh-skills -g
 ```
 
 That is all there is to install, for all your projects. It works in Claude Code, Codex, Cursor and other agents that read `SKILL.md`, and brings the official NSH skills along by itself. An agent that keeps its commands in a sandbox, as Codex does, will ask you to let this skill's commands run outside it: they keep their notes in `~/.local/state/nsh-skills` and the programs they use in `~/.local/share/nsh-skills`, not in your app.

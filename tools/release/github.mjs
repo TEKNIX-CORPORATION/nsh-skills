@@ -1,4 +1,4 @@
-/** Releases on GitHub, with the account that owns the repository. What installed copies see is asked for as they ask: without any account. */
+/** Releases on GitHub, with an account that may write there: an organization owns the repository, and nobody signs in as one. What installed copies see is asked for as they ask: without any account. */
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,12 +8,11 @@ import { compare, isNumber, Stop } from "./core.mjs";
 
 const TAG = /^v(\d+\.\d+\.\d+)$/;
 
-export function createGithubHub({ repository, command = "gh", request = fetch }) {
-  const owner = repository.split("/")[0];
+export function createGithubHub({ repository, account, command = "gh", request = fetch }) {
   let token = process.env.GH_TOKEN ?? null;
   const call = (args, input) => {
-    token ??= spawnSync(command, ["auth", "token", "-u", owner], { encoding: "utf8" }).stdout?.trim() || null;
-    if (!token) throw new Stop(`nobody is signed in as ${owner}: gh auth login`);
+    token ??= spawnSync(command, ["auth", "token", "-u", account], { encoding: "utf8" }).stdout?.trim() || null;
+    if (!token) throw new Stop(`nobody is signed in as ${account}: gh auth login`);
     const { status, stdout, stderr } = spawnSync(command, ["api", ...args], { env: { ...process.env, GH_TOKEN: token }, input, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
     if (status !== 0) throw new Stop(`GitHub: ${stderr.trim().slice(0, 500)}`);
     return stdout.trim() === "" ? null : JSON.parse(stdout);

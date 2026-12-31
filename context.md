@@ -36,7 +36,7 @@ Một skill mã nguồn mở giúp agent dựng app Native Shell: luôn ở bả
 - Chữ trong app phải đọc như người bản ngữ viết. Lõi là `blader/humanizer` cho tiếng Anh và `anhnx000/viet-nhu-nguoi` cho tiếng Việt, bản tiếng Việt mang tên `vietnamese-humanizer` trong skill (anh chốt 30/12/2026).
 - Skill tự lên bản mới trong phiên: bản cài là vỏ mỏng, bản mới có chữ ký nằm trong thư mục chương trình (`~/.local/share/nsh-skills`), việc đang mở xong bằng bản đã bắt đầu (anh chốt 29/12/2026).
 - NSH lên minor mới mà bản skill đang chạy chưa thử với nó thì giữ NSH cũ tối đa 7 ngày rồi lên. App gãy và mọi khuyết điểm khác do phần tự sửa trong cùng skill xử lý (anh chốt 29/12/2026, thay luật "lên luôn" ngày 28/12).
-- Phát hành công khai ở `louishihi/nsh-skills`, theo tag, có chữ ký (anh chốt 29/12/2026).
+- Phát hành công khai ở `TEKNIX-CORPORATION/nsh-skills`, theo tag, có chữ ký (anh chốt 29/12/2026; anh chốt 31/12/2026 tạo mới ở tổ chức thay `louishihi/nsh-skills`; máy cài từ địa chỉ cũ phải cài lại một lần).
 
 Chi tiết: [plans/nsh-skills/README.md](plans/nsh-skills/README.md), [plans/official-guides/README.md](plans/official-guides/README.md), [plans/own-catalog/README.md](plans/own-catalog/README.md), [plans/reminders/README.md](plans/reminders/README.md), [plans/design-rules/README.md](plans/design-rules/README.md), [plans/performance-panel/README.md](plans/performance-panel/README.md), [plans/self-update/README.md](plans/self-update/README.md), [plans/motion-and-frames/README.md](plans/motion-and-frames/README.md), [plans/search-and-answers/README.md](plans/search-and-answers/README.md), [plans/humanizer/README.md](plans/humanizer/README.md), [plans/skill-v2/README.md](plans/skill-v2/README.md), [plans/finish-line/README.md](plans/finish-line/README.md).
 

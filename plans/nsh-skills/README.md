@@ -4,7 +4,7 @@ Trạng thái: bước 1 đến 5 xong 28/12/2026, đang ở bước 6. Bản 3:
 
 ## 1. Mục tiêu
 
-Một skill mã nguồn mở, ai cũng cài được bằng `npx skills add louishihi/nsh-skills -g`, giúp agent dựng app Native Shell (NSH) tốt hơn khi chỉ có skill chính thức. Người dùng chỉ nói việc muốn làm; skill tự xem app đang ở tình trạng nào rồi tự chọn việc phải làm.
+Một skill mã nguồn mở, ai cũng cài được bằng `npx skills add TEKNIX-CORPORATION/nsh-skills -g`, giúp agent dựng app Native Shell (NSH) tốt hơn khi chỉ có skill chính thức. Người dùng chỉ nói việc muốn làm; skill tự xem app đang ở tình trạng nào rồi tự chọn việc phải làm.
 
 1. **Luôn ở bản mới (P1).** Cập nhật NSH một lần mỗi ngày. Người dùng nhắc cập nhật thì chạy lại ngay.
 2. **Catalog tự lớn.** Cũng lúc đó, tìm repo UI mới cho NSH. Repo nào qua cổng kiểm thì dùng luôn.
