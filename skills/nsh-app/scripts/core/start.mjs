@@ -1,5 +1,5 @@
 import { ensureDiscovery } from "./discovery.mjs";
-import { stageOf } from "./design.mjs";
+import { CONTEXT_FILE, stageOf } from "./design.mjs";
 import { decide, INTENTS, mayUpdate } from "./decide.mjs";
 import { familiesOf } from "./fit.mjs";
 import { buildAt, ensureGuides } from "./guides.mjs";
@@ -24,6 +24,13 @@ async function newAt(apps, target) {
   const app = await apps.inspect(target);
   return app.root === null || apps.around(target)[0] === app.root ? app : NO_APP;
 }
+
+/** Where an app says what it is for, when it does. */
+const contextOf = async (apps, { root }) => {
+  if (root === null) return [];
+  const text = await apps.read(root, [CONTEXT_FILE]).then((read) => read.get(CONTEXT_FILE), () => null);
+  return typeof text === "string" ? [`${root}/${CONTEXT_FILE}`] : [];
+};
 
 /** The first step of every piece of work. It reads the app and never writes to it or runs it. With `still`, NSH stays as it is as well. After `until` nothing more is asked of the network. */
 export async function start(deps, { target, intent, force, still = false, job, until }) {
@@ -105,8 +112,8 @@ export async function start(deps, { target, intent, force, still = false, job, u
       range: app.rangeInvalid ? null : app.range,
       fits: toolchain && app.range !== null && !app.rangeInvalid ? satisfies(app.range, toolchain.version) : null,
       platforms,
-      // What to read about its screens: the common page, the one about the words on them, and for each kind of device the one on what is different there.
-      pages: app.root !== null || intent === "create" ? ["design", "add-ons/words", ...platforms.map((family) => `platforms/${family}`)].map(deps.pageOf) : [],
+      // What to read about its screens: the common page, the one about the words on them, for each kind of device the one on what is different there, and what the app itself says it is for.
+      pages: app.root !== null || intent === "create" ? [...["design", "add-ons/words", ...platforms.map((family) => `platforms/${family}`)].map(deps.pageOf), ...(await contextOf(apps, app))] : [],
       // How far its design has come, where it goes step by step, and the page about the step that is due.
       ...(stage && { stage }),
       // Only of an app that is published on the web: whether it is to be found there, and what to read about it.

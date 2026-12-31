@@ -77,6 +77,26 @@ export function origin(library, file, name, { visited = new Set(), stop = () => 
   return null;
 }
 
+/**
+ * What runs with an app: its entry, whatever that loads, at once or later, and
+ * what no code is, such as a file of data. What is asked for its types alone is
+ * not loaded.
+ */
+export function loadedBy(app, entry) {
+  const found = new Set([entry]);
+  const leaves = new Set();
+  // Whoever is added on the way is gone through as well.
+  for (const file of found) {
+    const { links = [], loads = [] } = app.files.get(file) ?? {};
+    for (const { from } of [...links.filter(({ typeOnly }) => !typeOnly), ...loads]) {
+      const to = lead(app, file, from);
+      if (to.file) found.add(to.file);
+      if (to.leaf) leaves.add(to.leaf);
+    }
+  }
+  return { files: [...found].filter((file) => app.files.has(file)), leaves: [...leaves] };
+}
+
 /** What a text gives out under a name of its own, types as well, where nobody has read it more closely. */
 export function givenIn(text) {
   const declared = [...text.matchAll(/^export\s+(?:default\s+)?(?:async\s+)?(?:function|const|let|class|interface|type|enum)\s+(\w+)/gm)].map((match) => match[1]);

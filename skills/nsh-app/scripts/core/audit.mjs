@@ -76,8 +76,8 @@ export function layoutOf(names, { ui, screens }, entry) {
 
 /**
  * Reads the files that make up the app: those beside its entry or in one of its
- * places, and whatever these import. Other code may lie in the same project,
- * and what is wrong with that is none of the app's business.
+ * places, and whatever these load, at once or later. Other code may lie in the
+ * same project, and what is wrong with that is none of the app's business.
  */
 export async function readOwn({ project, rules, look }) {
   const { files, entry, aliases } = project;
@@ -93,7 +93,7 @@ export async function readOwn({ project, rules, look }) {
     const read = readable.length > 0 ? await look(readable) : { ok: true, value: new Map() };
     if (!read.ok) return read;
     for (const file of next) facts.set(file, read.value.get(file) ?? UNREAD);
-    const imported = next.flatMap((file) => facts.get(file).links.map((link) => lead(names, file, link.from).file));
+    const imported = next.flatMap((file) => [...facts.get(file).links, ...(facts.get(file).loads ?? [])].map(({ from }) => lead(names, file, from).file));
     next = [...new Set(imported)].filter((file) => file && !facts.has(file));
   }
   return { ok: true, value: facts };
@@ -188,8 +188,9 @@ function layerFindings(app, rules, file, uses, drawnModules) {
   const found = [];
   const add = (rule, lines, detail) => found.push(...(lines.length > 0 ? lines : [1]).map((line) => ({ rule, line, detail })));
   if (kind === "ui") {
-    for (const link of app.files.get(file).links) {
-      const to = lead(app, file, link.from);
+    const { links, loads = [] } = app.files.get(file);
+    for (const { from } of [...links, ...loads]) {
+      const to = lead(app, file, from);
       if (to.file && app.kindOf(to.file).kind !== "ui") add("ui_knows_app", [], to.file);
     }
   }

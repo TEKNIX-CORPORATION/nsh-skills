@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, userInfo } from "node:os";
 import path from "node:path";
 
 const SANDBOX = "/usr/bin/sandbox-exec";
@@ -13,24 +13,41 @@ export function canConfine() {
   return confines;
 }
 
+/** The home directory this process was told of, and that of the account: a run may have been given one of its own. */
+function homes() {
+  const found = [homedir()];
+  try {
+    found.push(userInfo().homedir);
+  } catch {
+    // An account without an entry has no other one.
+  }
+  return [...new Set(found.map(placeOf))];
+}
+
 const quoted = (file) => `"${file.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 
 /**
  * The command wrapped so that it has no network, writes only below `write`,
- * and reads nothing of the user's home except `read` and `write`.
+ * and reads nothing of the user's home except `read` and `write`. What is to be
+ * read is let through by the very operation that is denied: a wider one, such
+ * as `file-read*`, does not undo it.
  */
 export function confined(command, args, { read = [], write = [] }) {
   if (!canConfine()) throw new Error("this machine cannot confine a command");
-  const real = (file) => realpathSync(file);
-  const writes = write.map(real);
+  const writes = write.map((file) => realpathSync(file));
+  const reads = [...read.map((file) => realpathSync(file)), ...writes];
+  const closed = homes();
+  const below = (files) => files.map((file) => `(subpath ${quoted(file)})`).join(" ");
+  const open = reads.find((file) => closed.some((home) => `${home}/`.startsWith(file === "/" ? file : `${file}/`)));
+  if (open !== undefined) throw new Error(`the home directory lies in ${open}`);
   const profile = [
     "(version 1)",
     "(allow default)",
     "(deny network*)",
     "(deny file-write*)",
-    `(allow file-write* (literal "/dev/null") ${writes.map((file) => `(subpath ${quoted(file)})`).join(" ")})`,
-    `(deny file-read-data (subpath ${quoted(real(homedir()))}))`,
-    `(allow file-read* ${[...read.map(real), ...writes].map((file) => `(subpath ${quoted(file)})`).join(" ")})`,
+    `(allow file-write* (literal "/dev/null") ${below(writes)})`,
+    `(deny file-read-data ${below(closed)})`,
+    ...(reads.length > 0 ? [`(allow file-read-data ${below(reads)})`] : []),
   ].join("\n");
   return [SANDBOX, ["-p", profile, command, ...args]];
 }

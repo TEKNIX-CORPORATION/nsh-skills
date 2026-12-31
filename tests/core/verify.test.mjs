@@ -353,6 +353,60 @@ test("a job whose question was replaced by another does nothing", async () => {
   assert.deepEqual([world.checks.calls, world.store.read("verify-workappa").job], [[], "new"]);
 });
 
+test("a job that slept before it began does nothing where another has answered since", async () => {
+  const world = createWorld();
+  assert.equal((await ask(world, "after")).code, "clean");
+  const mark = world.store.read("checked-workappa");
+  world.checks.results.test = says(problem("found by the old one"));
+  world.checks.calls.length = 0;
+  for (const record of [{ job: "new", done: true, taken: true }, { job: "old", done: true }, null]) {
+    record ? world.store.write("verify-workappa", { ...world.store.read("verify-workappa"), ...record }) : world.store.remove("verify-workappa");
+    const answered = world.store.read("verify-workappa");
+    assert.equal((await runVerify(world.as(100), { job: "old", app: "workappa" })).code, "superseded");
+    assert.deepEqual([world.checks.calls, world.store.read("verify-workappa"), world.store.read("checked-workappa")], [[], answered, mark]);
+  }
+});
+
+test("while a job reads what it was asked nobody asks for something else, and the other way round", async () => {
+  const world = createWorld();
+  await ask(world, "after");
+  world.store.write("verify-workappa", { ...world.store.read("verify-workappa"), job: "old", done: false });
+  // A session that is just about to ask anew, for the job has not come up for so long.
+  const gate = world.as(200).lockFor("ask-verify-workappa");
+  assert.ok(gate.acquire("new"));
+  const old = runVerify(world.as(100), { job: "old", app: "workappa" });
+  await world.clock.sleep(2000);
+  world.store.write("verify-workappa", { ...world.store.read("verify-workappa"), job: "new" });
+  gate.release("new");
+  world.checks.calls.length = 0;
+  assert.equal((await old).code, "superseded");
+  assert.deepEqual([world.checks.calls, world.store.read("verify-workappa").job], [[], "new"]);
+  assert.equal(world.as(300).lockFor("verify-workappa", { expires: false }).holder(), null, "and it holds nobody up");
+});
+
+test("a job that finds somebody at the app who only writes something down waits for that, and nobody asks in vain", async () => {
+  const world = createWorld();
+  await ask(world, "after");
+  world.store.write("verify-workappa", { ...world.store.read("verify-workappa"), job: "mine", done: false });
+  const stage = world.as(200).lockFor("verify-workappa", { expires: false });
+  assert.ok(stage.acquire("a step"));
+  const mine = runVerify(world.as(100), { job: "mine", app: "workappa" });
+  await world.clock.sleep(1500);
+  stage.release("a step");
+  assert.equal((await mine).code, "clean");
+  assert.deepEqual([world.store.read("verify-workappa").job, world.store.read("verify-workappa").done], ["mine", true]);
+});
+
+test("an app that says something else after it was read, at the same size and time, is not called clean", async () => {
+  const world = createWorld();
+  world.writtenAt = { "/work/app-a": "w1" };
+  world.checks.during = (step) => {
+    if (step === "build") world.writtenAt["/work/app-a"] = "w2";
+  };
+  assert.equal((await ask(world, "after")).code, "changed_meanwhile");
+  assert.equal(world.store.read("checked-workappa"), null);
+});
+
 test("another toolchain makes the note useless, and says so", async () => {
   const world = createWorld();
   world.checks.results.check = says(problem("old one"));

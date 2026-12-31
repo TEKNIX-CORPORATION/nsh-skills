@@ -24,6 +24,13 @@ export function makerOf(app, file, name) {
   return from && { ...from, name: [from.name, ...more].join(".") };
 }
 
+/** What a file gives as its default may have a name of its own there, right where it is given or further up. */
+export function ownName(app, { file, name }) {
+  if (name !== "default") return name;
+  const given = app.files.get(file).parts.find(({ names }) => names.includes("default"));
+  return given?.gives ?? given?.names.find((one) => one !== "default") ?? name;
+}
+
 /** What a file belongs to: a screen with all of its files, or itself where it lies in none. Shared blocks belong to nobody: a theme is made there. */
 export function screenOf(app, file) {
   const { kind, name } = app.kindOf(file);
@@ -65,9 +72,7 @@ function outlineOf(app, files, { through, decor }, mark) {
     const to = lead(app, file, imported.from).file;
     const found = to && files.includes(to) ? origin(app, to, imported.original) : null;
     if (!found?.file) return null;
-    // What a file gives as its default may be written further up in it, under a name of its own.
-    const given = found.name === "default" ? app.files.get(found.file).parts.find(({ names }) => names.includes("default"))?.gives : null;
-    return parts.find((part) => part.file === found.file && part.names.includes(given ?? found.name)) ?? null;
+    return parts.find((part) => part.file === found.file && part.names.includes(ownName(app, found))) ?? null;
   };
   const drawn = new Set();
   const read = (part, above) => {

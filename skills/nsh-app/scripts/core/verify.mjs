@@ -26,6 +26,8 @@ export const PHASES = ["before", "after"];
 export const STEPS = ["check", "test", "build", "audit", "fit"];
 /** Told of for themselves: a repair has nothing to do with either. */
 const OURS = ["audit", "fit"];
+/** An app that fails at one of these does not work, whoever has made it so and whenever. */
+const WORKS = ["check", "test", "build"];
 /** For whoever only wants to know how the screens stand. */
 const LOOK = "look";
 const MOST_LISTED = 100;
@@ -222,15 +224,34 @@ function toKeep({ store }, appKey, { items, bundles, keeps }, note) {
   });
 }
 
+/** Held for as long as an app is checked, and by whoever must have no check end meanwhile. */
+export const checkingLock = (deps, appKey) => deps.lockFor(`verify-${appKey}`, { expires: false });
+const askingGate = (deps, appKey) => deps.lockFor(`ask-verify-${appKey}`);
+
 /** The background job: everything is run, compared and written down. */
 export async function runVerify(deps, { job, app: appKey }) {
   const { store, clock, leases, log } = deps;
-  const lock = deps.lockFor(`verify-${appKey}`, { expires: false });
-  const asked = store.read(`verify-${appKey}`);
-  if (!asked || asked.job !== job) return { code: "superseded" };
-  // What it would find is told as the finding of the one that asked.
-  if (asked.edition !== deps.edition) return { code: "other_version" };
-  if (!lock.acquire(job)) return { code: "joined" };
+  const lock = checkingLock(deps, appKey);
+  const gate = askingGate(deps, appKey);
+  let asked = null;
+  /** Takes the work on, or says what is against it. Whoever asks anew does so behind this gate as well: what was asked cannot change between reading it and beginning. */
+  const claim = () => {
+    if (!gate.acquire(job)) return "joined";
+    try {
+      asked = store.read(`verify-${appKey}`);
+      // It may have slept for long, and somebody else have asked and been answered.
+      if (!asked || asked.job !== job || asked.done) return "superseded";
+      // What it would find is told as the finding of the one that asked.
+      if (asked.edition !== deps.edition) return "other_version";
+      return lock.acquire(job) ? null : "joined";
+    } finally {
+      gate.release(job);
+    }
+  };
+  let refused = claim();
+  // Nobody is sent to an app that is being checked: whoever is there now only writes something down.
+  for (const until = clock.now() + BOOT_MS; refused === "joined" && clock.now() < until; refused = claim()) await clock.sleep(POLL_MS);
+  if (refused) return { code: refused };
   let seen = null;
   let written = null;
   const finish = (result, noted = null) => {
@@ -261,6 +282,7 @@ export async function runVerify(deps, { job, app: appKey }) {
     // Not the path that was written down with the request: anybody may have written there.
     const { path } = toolchain;
     const before = await deps.apps.fingerprint(root);
+    const read = await deps.apps.written(root);
     const lockBefore = await deps.apps.lock(root);
     const outcome = await runSteps(deps, { job, root, path, only, phase, note, onChild: (pid) => lock.attachChild(job, pid), beat });
     const reused = outcome.audit?.reused ?? null;
@@ -268,7 +290,7 @@ export async function runVerify(deps, { job, app: appKey }) {
     const now = await deps.apps.fingerprint(root);
     const texts = await deps.apps.read(root, [...(reused?.texts.keys() ?? [])]);
     // Size and time of a file may be what they were although it says something else.
-    const moved = now.key !== before.key || [...texts].some(([name, text]) => text !== reused.texts.get(name));
+    const moved = now.key !== before.key || written !== read || [...texts].some(([name, text]) => text !== reused.texts.get(name));
     // Also when it changed meanwhile: what came in then would be old news to the next check.
     if (now.whole) seen = now.key;
     const findings = Object.entries(outcome).flatMap(([step, { findings: list }]) => list.map((finding) => ({ ...finding, step })));
@@ -285,8 +307,14 @@ export async function runVerify(deps, { job, app: appKey }) {
       return finish({ status: moved || !outcome.fit.ran ? "degraded" : "ok", code, ...facts });
     }
 
+    const failing = WORKS.filter((step) => outcome[step]?.findings.some(({ severity }) => severity === "error"));
+    /** Whoever hears of it, or nobody: from here on this is how the app stands. What was found while somebody wrote is true of no app there is. */
+    const nowChecked = (clean) => {
+      if (!moved) noteCheck(deps, appKey, { build, key: now.key, whole: now.whole, written, clean, failing });
+    };
     const noted = { at: clock.now(), build, edition: deps.edition, findings: counted(findings), steps: Object.entries(outcome).filter(counts).map(([step]) => step), tests: outcome.test?.passed ?? [], view: outcome.fit?.view ?? [], lock: lockNow, ...(reused && { written: reused.written, sources: reused.sources }) };
     if (phase === "before") {
+      if (weighed(findings)[0].length > 0) nowChecked(false);
       const facts = summary(deps, { outcome, findings, fresh: [], compared: false });
       // Half of an edit must not be taken for what was there before it.
       if (moved) return finish({ status: "degraded", code: "changed_meanwhile", ...facts, unchecked: uncheckedIn(deps, lockNow, lockBefore) });
@@ -304,6 +332,8 @@ export async function runVerify(deps, { job, app: appKey }) {
     const fine = weighed(fresh)[0].length === 0;
     // One step says nothing of the others.
     const code = moved ? "changed_meanwhile" : !fine ? "new_problems" : !whole ? "partly_checked" : only !== null ? "step_clean" : gone.length > 0 ? "tests_gone" : "clean";
+    // One step can only find that something is wrong, never that nothing is.
+    if (only === null || !fine || failing.length > 0) nowChecked(code === "clean");
     if (code === "clean") {
       const errors = findings.filter((finding) => finding.severity === "error" && !OURS.includes(finding.step));
       changeRecord(store, appKey, { clean: { build, version: asked.version, known: counted(errors), tests: noted.tests } });
@@ -354,23 +384,54 @@ export async function verify(deps, { target, phase, only, lease = null, job }) {
       if (phase === "before") await watch(deps, app.root, { lease: work });
     }
   }
-  return answer.code === "clean" ? { ...answer, ...(await left(deps, app)) } : answer;
+  if (answer.code !== "clean") return answer;
+  const { status, code, ...facts } = answer;
+  const { stage, search } = await left(deps, app);
+  // Many read no more than the beginning of an answer, and "clean" alone sounds like the end.
+  return { status, code, ...(stage && { stage }), ...facts, ...(search && { search }) };
 }
 
-const UNDESIGNED = ["layout", "theme"];
-
-/** What is left to do for an app that is as it should be: the next step of its design, and what lets it be found on the web. It says nothing of the app itself. Pages are made of an app that has been designed. */
+/** What is left to do for an app that is as it should be: its next step where it is a new one, and what lets it be found on the web. It says nothing of the app itself. Pages are made of an app that is finished, and never of examples. */
 async function left(deps, app) {
-  const found = {};
-  for (const [name, look] of [["stage", stageLeft], ["search", searchLeft]]) {
+  const quietly = async (name, look) => {
     try {
-      const due = await look(deps, app);
-      if (due && !(due === "due" && UNDESIGNED.includes(found.stage?.state))) found[name] = due;
+      return await look(deps, app);
     } catch (error) {
       deps.log.write(name, String(error?.stack ?? error));
+      return null;
     }
-  }
-  return found;
+  };
+  const stage = await quietly("stage", stageLeft);
+  const search = await quietly("search", searchLeft);
+  return { ...(stage?.due && { stage: stage.due }), ...(search && !(search === "due" && stage?.shows === false) && { search }) };
+}
+
+const checkedName = (appKey) => `checked-${appKey}`;
+/** For how long a check counts where there is more than anybody can look at, so that nobody sees whether it has changed. */
+const UNSEEN_MS = 10 * 60_000;
+
+/**
+ * Writes down what a check has found, and of what: the app with all that lies
+ * in its folder and is installed for it (`key`), what its files say (`written`),
+ * for not every change is to be seen from outside, and the `build` it was
+ * checked with.
+ */
+export function noteCheck({ store, clock }, appKey, { build, key, whole, written, clean, failing }) {
+  store.write(checkedName(appKey), { at: clock.now(), build, key, whole, written, clean, failing });
+}
+
+/**
+ * What the last check has found, where nothing at all is otherwise `now`:
+ * whether all of it was `clean`, and what of it is `failing`, also where that
+ * was so before the work began. Null otherwise, and where nobody can read what
+ * stands there: anybody may have written it, and it is told to an agent.
+ */
+export function lastCheck({ store, clock }, appKey, now) {
+  const last = Object(store.read(checkedName(appKey)));
+  const sound = Number.isFinite(last.at) && [last.whole, last.clean].every((value) => typeof value === "boolean") && Array.isArray(last.failing) && last.failing.every((step) => WORKS.includes(step));
+  const same = ["build", "key", "written"].every((name) => typeof last[name] === "string" && last[name] === now[name]);
+  if (!sound || !same || (!last.whole && Math.abs(clock.now() - last.at) > UNSEEN_MS)) return null;
+  return { clean: last.clean, failing: last.failing };
 }
 
 /** How the screens of an app stand at other sizes. Nothing is noted or held, and nothing in the app can be written meanwhile. */
@@ -399,7 +460,7 @@ async function answerFor(deps, { app, appKey, phase, only, work, begun, job }) {
   const { path, build, version } = toolchain;
 
   const name = `verify-${appKey}`;
-  const lock = deps.lockFor(name, { expires: false });
+  const lock = checkingLock(deps, appKey);
   const others = () => notesOf(deps, appKey, build).filter((item) => item.work !== work);
   const lost = phase === LOOK ? null : lostNote(deps, appKey, work, build);
   // Noted again in the middle of the work, the work's own mistakes would pass for old ones.
@@ -411,7 +472,7 @@ async function answerFor(deps, { app, appKey, phase, only, work, begun, job }) {
   const measure = measureOf(deps, note);
 
   // One session after the other looks and begins: two that begin at once would each undo what the other has asked for.
-  const gate = deps.lockFor(`ask-${name}`);
+  const gate = askingGate(deps, appKey);
   const same = (record) => record !== null && record.phase === phase && record.only === only && record.build === build && record.edition === edition && record.measure === measure;
   const answerOf = (record) => {
     // Somebody who forgot the lease begins like a newcomer: what the others did not find when they began is told to either.
@@ -424,7 +485,7 @@ async function answerFor(deps, { app, appKey, phase, only, work, begun, job }) {
       }
       // From here on this is what was there before; of tests that are gone it has been said by now.
       if (record.noted && ["clean", "tests_gone"].includes(record.result.code)) remember(deps, appKey, work, record.noted);
-      if (record.result.code === "clean") return settle(deps, app.root, record.written);
+      return record.result.code === "clean" ? settle(deps, app.root, record.written) : undefined;
     });
     return { ...record.result, ...(parted && { note_lost: parted }), toolchain: { path } };
   };

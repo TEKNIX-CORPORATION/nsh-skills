@@ -9,10 +9,10 @@ Work through them in order. Each one has a result the next one needs.
 1. **Take stock.** List every screen with its states (empty, loading, error, filled), and every element on it. Count on how many screens each element appears. Which screens there are, and what stands first on each, comes from `product.md`. Write the list to `ui-map.md` beside `nsh.json`, in the table below, and under it the one from `references/design.md`: what each screen shows while it waits, when that failed and when there is nothing, what moves, and what gives way in a narrow window. Write no screen before both are complete.
 2. **Name a source for each element**: a block already in the app's shared folder, and for everything else what `catalog --needs "Name,Name"` answers, asked once for the whole list. Written new is only what it has nothing for, what the person turned down, and what belongs to a look of its own; the row says which.
 3. **Build the shared blocks first.** Run `kit`, install the library it names, bring what was written before with `catalog --take "Name,Name"`, write what is still missing, and put all of them on one gallery screen. Look at a screenshot in light and in dark before going on.
-4. **Build the hardest screen first.** It shows which blocks are missing. Run `verify --phase after --lease <lease>` until it is `clean`. That ends the lease, so run `verify --phase before` again and use the new one from here on: it notes this state, and holds NSH still for the screens to come.
-5. **Build the others.** A screen that needs a new block gets it in the shared folder first. Run `verify --phase after --only audit --lease <lease>` after each screen until it is `step_clean`, and at the end the whole `verify --phase after --lease <lease>` until it is `clean`.
+4. **Build the hardest screen first, and with it the test that opens it,** in each state it has. `fit` measures only what a test opens, and says nothing of the rest. This screen shows which blocks are missing. Run `verify --phase after --lease <lease>` until it is `clean`. That ends the lease, so run `verify --phase before` again and use the new one from here on: it notes this state, and holds NSH still for the screens to come.
+5. **Build the others, each with its test.** A screen that needs a new block gets it in the shared folder first. Run `verify --phase after --only audit --lease <lease>` after each screen until it is `step_clean`, and at the end the whole `verify --phase after --lease <lease>` until it is `clean`.
 6. **Look for repeats once more** over the whole app. `repeated_block` names both places.
-7. **In a new app the layout is shown now**, and the theme comes after the yes to it: "Show it" in `references/layout.md`, then `references/theme.md`. What is left after that is under "The last steps".
+7. **In a new app the layout is shown now**, and the theme comes after the yes to it: "Show it" in `references/layout.md`, then `references/theme.md`, then `references/finish.md`.
 
 ```markdown
 | Element | Screens | Source | Notes |
@@ -23,15 +23,6 @@ Work through them in order. Each one has a result the next one needs.
 | Ticket | Booking, Orders | written before, `Ticket` | `catalog --take` |
 | Seat plan | Booking | new, in `src/ui` | catalog: no match for SeatPlan, near: none |
 ```
-
-## The last steps
-
-They come once the theme of a new app is on (`themed`), in this order. An app that is there gets them only when the person asks for it.
-
-1. **Where the app has AI, it takes people to the place they ask for.** "Where do I change the size of the text?" opens that page and points at the row, and does not explain the way. `references/add-ons/assistant.md` has the list of places, the block that shows one, and the tests. An app without AI has nothing to do here; the same list also serves a field to find commands, where there is one.
-2. **The performance panel comes last:** `references/add-ons/performance.md`. It is a row in the Settings the app has, and adds no screen that people get to see.
-
-Then `verify` until it is `clean` once more, also where there was nothing to do here. For an app that everyone may find on the web it says since the theme that its pages are due (`search`): make them now, when nothing in it changes any more.
 
 ## Where things go
 

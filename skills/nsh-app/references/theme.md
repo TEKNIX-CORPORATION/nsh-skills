@@ -75,7 +75,7 @@ Where the design and an add-on disagree on what can be read, reached or used, th
 
 | `stage` says | Do |
 |---|---|
-| `themed` | The last step comes next: "The last steps" in `references/screens.md` |
+| `themed` | The app looks right and still shows examples. Go on with `references/finish.md` |
 | `layout_moved` | `screens` names those that do not show what was approved, in the same order. Take that back, or ask the person and go through `references/layout.md` again |
 | `not_yet` | The layout has not been approved |
 | `bad_theme_name` | A short name in small letters, digits and hyphens, or `none` |

@@ -357,10 +357,9 @@ test("what the kit has is named where it is described", () => {
 
 test("the performance panel is a new app's last step, and each of its cases says what to look at and what is good", () => {
   const page = read(SKILL, "references/add-ons/performance.md");
-  const [, last] = /\n## The last steps\n([\s\S]*?)\n## /.exec(read(SKILL, "references/screens.md"));
-  const steps = last.match(/^\d+\. .*$/gm);
-  assert.ok(steps[0].includes("`references/add-ons/assistant.md`") && steps.at(-1).includes("`references/add-ons/performance.md`"), steps.join("\n"));
-  assert.ok(/^6\. .*`references\/add-ons\/assistant\.md`.*`references\/add-ons\/performance\.md`.*only when the person asks for it\.$/m.test(read(SKILL, "GUIDE.md")));
+  const places = ["## 1. Data of its own", "## 2. AI that takes people there", "`references/add-ons/assistant.md`", "## 3. The panel that measures it", "`references/add-ons/performance.md`", "## 4. Say that it is finished", "4. `stage --target <app> --to finished --measured"].map((words) => read(SKILL, "references/finish.md").indexOf(words));
+  assert.ok(places.every((at, nth) => at > (places[nth - 1] ?? 0)), String(places));
+  assert.ok(/^6\. .*`references\/finish\.md`.*`references\/add-ons\/assistant\.md`.*`references\/add-ons\/performance\.md`.*only when the person asks for it\.$/m.test(read(SKILL, "GUIDE.md")));
   const table = (head) => new RegExp(`\\n\\| ${head}.*\\n\\|[-|]+\\|\\n((?:\\|.*\\n)+)`).exec(page)[1].trim().split("\n").map((row) => row.split("|").slice(1, -1).map((cell) => cell.trim()));
   const figures = table("Figure").flatMap(([names]) => [...names.matchAll(/`([a-z ]+)`/g)].map((match) => match[1]));
   const [, counted] = /const fresh = \(\) => \(\{([^}]*)\}\)/.exec(page);
@@ -430,20 +429,51 @@ test("a new app goes from what it is for to a layout, to a yes, to a theme: each
   const [, table] = /\| `app\.stage\.state` \| Do \|\n\|[-|]+\|\n((?:\|.*\n)+)/.exec(guide);
   const [, listed] = /const PAGES = \{([^}]*)\}/.exec(scripts("core/design.mjs"));
   const steps = Object.fromEntries([...listed.matchAll(/([a-z_]+): "([a-z]+)"/g)].map((match) => match.slice(1)));
-  assert.deepEqual(Object.keys(steps).sort(), ["bad_design_file", "context", "layout", "theme"]);
+  assert.deepEqual(Object.keys(steps).sort(), ["bad_design_file", "context", "finish", "layout", "theme"]);
   assert.deepEqual([...table.matchAll(/^\| `([a-z_]+)`/gm)].map((match) => match[1]).sort(), [...Object.keys(steps), "done"].sort());
   for (const [state, page] of Object.entries(steps)) assert.ok(new RegExp(`^\\| \`${state}\` \\|.*\`references/${page}\\.md\``, "m").test(table), state);
   const context = read(SKILL, "references/context.md");
   const [, headings] = /const HEADINGS = \[([^\]]*)\]/.exec(scripts("core/stage.mjs"));
   const places = [...headings.matchAll(/"([^"]+)"/g)].map(([, name]) => context.indexOf(`\n## ${name}\n`));
-  assert.ok(places.length === 8 && places.every((at, nth) => at > (places[nth - 1] ?? 0)), String(places));
+  assert.ok(places.length === 9 && places.every((at, nth) => at > (places[nth - 1] ?? 0)), String(places));
   const layout = read(SKILL, "references/layout.md");
-  const told = new Set([context, layout, read(SKILL, "references/theme.md")].flatMap((text) => [...said(text)]));
-  const codes = [...codesIn(scripts("core/stage.mjs")), "layout", "approved", "themed"];
+  const told = new Set([context, layout, read(SKILL, "references/theme.md"), read(SKILL, "references/finish.md")].flatMap((text) => [...said(text)]));
+  const codes = [...codesIn(scripts("core/stage.mjs")), "layout", "approved", "themed", "finished"];
   assert.ok(codes.length > 15, String(codes));
   assert.deepEqual(codes.filter((code) => !told.has(code)), []);
   // Whose word it is that a layout is right.
   for (const words of ["and **stop**", "**Never one that nobody said**", "Nothing, for nobody is there"]) assert.ok(layout.includes(words), words);
+});
+
+test("a new app is built on examples that are found again, and is finished only with data of its own", () => {
+  const [finish, layout, context, screens, guide] = ["references/finish.md", "references/layout.md", "references/context.md", "references/screens.md", "GUIDE.md"].map((page) => read(SKILL, page));
+  // Where the examples lie is one and the same place for whoever writes, whoever takes them out, and the machine.
+  const [, pattern] = /const EXAMPLES = \/(.*)\/;/.exec(scripts("core/stage.mjs"));
+  for (const [name, text] of [["finish", finish], ["layout", layout], ["assistant", read(SKILL, "references/add-ons/assistant.md")]]) {
+    const named = [...text.matchAll(/`(src\/data\/examples[\w./]*)`/g)].map((match) => match[1]);
+    assert.ok(named.length > 0 && named.every((file) => new RegExp(pattern).test(file)), `${name}: ${named}`);
+  }
+  // What may be left out is what the command takes, and each says when.
+  const [, list] = /export const LEFT_OUT = \[([^\]]*)\]/.exec(scripts("core/design.mjs"));
+  for (const [, name] of list.matchAll(/"([a-z]+)"/g)) assert.match(finish, new RegExp(`^- \`${name}\`: `, "m"), name);
+  for (const words of ["Nothing on the device replaces it", "No key in the app", "Then it is not finished, and nobody is told that it is", "Do not rent, sign up for or set up anything by yourself", "only what somebody has said, never your own opinion", "Look at the app with nothing in it", "close the app, open it again"]) assert.ok(finish.includes(words), words);
+  // Measured, mended, checked, and only then said to be finished.
+  const order = ["Go through the cases at the end of", "3. `verify --phase after", "4. `stage --target <app> --to finished --measured"].map((words) => finish.indexOf(words));
+  assert.ok(order.every((at, nth) => at > (order[nth - 1] ?? 0)), String(order));
+  // One rule for a frame that stays late, wherever it is said, and nobody is sent round in a circle.
+  for (const words of ["Where a frame still comes late after that, the app is not finished", "Only when they have heard the figures and say that it will do", "begin nothing anew"]) assert.ok(finish.includes(words), words);
+  assert.ok(!/late.*`finished` only says/.test(finish));
+  assert.ok(guide.includes("no frame is late,** or the person has heard the figures and says that it will do"));
+  assert.ok(read(SKILL, "GUIDE.md").includes("`stage --target <app> --to finished --measured") && finish.includes("where nobody has told you their figures, do it yourself"));
+  assert.match(finish, /--without data --said .*Where the panel is there, `--measured` belongs to it/);
+  assert.match(layout, /^\| `no_screens` \| .*written in Rust.*Delete `design\.json`/m);
+  assert.match(finish, /^\| `not_checked` although .*earlier version of this skill.*`verify --phase before`/m);
+  assert.ok(guide.includes("**A new app is not finished before `done`, and you do not call it that.**"));
+  // Whoever reads "clean" and "Done" in one row stops there.
+  assert.match(guide, /^\| `clean`, and there is a `stage` \| .*\*\*not finished\*\*.*go on/m);
+  assert.match(guide, /^\| `clean` without one \| .*Done\./m);
+  assert.ok(context.includes('"When one of them changes something, do the others have to see it?"') && context.includes("## Keep it true"));
+  for (const [name, text] of [["layout", layout], ["screens", screens]]) assert.match(text, /test (?:for each screen that|that) opens it/, name);
 });
 
 test("every add-on is in the list that says when to read it, and the list names no other", () => {

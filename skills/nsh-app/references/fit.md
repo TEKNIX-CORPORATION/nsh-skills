@@ -44,7 +44,7 @@ What became of the step stands in `steps`, or in `fit` when you asked for that a
 | Code | Do |
 |---|---|
 | `done` | Everything was measured, as far as the tests go |
-| `no_tests`, `no_screens` | No test opens the app. `verify` can be `clean` all the same; say that nobody measured, and write a test for each screen you made |
+| `no_tests`, `no_screens` | No test opens the app. `verify` can be `clean` all the same; say that nobody measured, and write a test for each screen you made. A new app cannot be approved or finished without one |
 | `no_platform` | The app does not say what it is made for. See above |
 | `unsupported` | This NSH or this machine cannot do it, or `.nsh` in the app is a link that leads elsewhere. Say so, and make the window narrow in a screenshot instead |
 | `too_large`, `timeout`, `failed`, `denied` | It was not done, or not to its end. `too_large` is also a single test file that opens thousands of screens: split it. With `denied` a tool wanted to write where only looking at an app does not allow it, such as a `target` folder that is a link. `verify` is not `clean` then. Run `verify --only test` to see whether the tests run at all, then the same command again, once; after that say so |

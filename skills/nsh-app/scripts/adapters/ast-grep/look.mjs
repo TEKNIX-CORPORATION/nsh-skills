@@ -1,3 +1,4 @@
+import { isImport } from "./parse.mjs";
 import { any, quietly, ruleText } from "./rules.mjs";
 
 /** What an interface is written with: the tags it uses, its strings, its comments. */
@@ -130,7 +131,7 @@ export function lookOf(matches) {
     ...of("template").filter((match) => FINISHED_LATER.test(fixedText(match.text))),
     ...of("jsx-sum").filter((match) => SUMMED.test(match.text)),
   ];
-  const lastImport = of("part").filter((match) => /^import\b/.test(match.text)).pop();
+  const lastImport = of("part").filter(isImport).pop();
   return {
     tags: of("jsx-tag").map(({ text, line }) => ({ name: text, line })),
     frames: framesOf(of("jsx-frame"), of("jsx-variant")),

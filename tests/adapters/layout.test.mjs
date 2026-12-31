@@ -7,8 +7,9 @@ import { fileURLToPath } from "node:url";
 import { createAstGrep } from "../../skills/nsh-app/scripts/adapters/ast-grep/index.mjs";
 import { createLocalApp } from "../../skills/nsh-app/scripts/adapters/local-app/index.mjs";
 import { keyOf } from "../../skills/nsh-app/scripts/hook-composition.mjs";
-import { stage } from "../../skills/nsh-app/scripts/core/stage.mjs";
-import { auditStep } from "../../skills/nsh-app/scripts/core/verify.mjs";
+import { HEADINGS, stage } from "../../skills/nsh-app/scripts/core/stage.mjs";
+import { toolchainFor } from "../../skills/nsh-app/scripts/core/record.mjs";
+import { auditStep, noteCheck } from "../../skills/nsh-app/scripts/core/verify.mjs";
 import { createWorld } from "../fakes/world.mjs";
 
 /** The rules about a layout, its leading buttons and its typeface, on small apps that the real tools read. */
@@ -48,13 +49,20 @@ function appWith(files) {
       const { findings } = await auditStep(app.deps, root, { phase: "after", note: null });
       return findings.filter(({ rule }) => rules.includes(rule)).map(({ rule, file, line, text }) => [rule, `${file}:${line}`, text]);
     },
-    stage: (to, facts = {}) => stage(app.deps, { target: root, to, job: `job-${(made += 1)}`, ...facts }),
+    stage: (to, facts = {}) => stage(app.deps, { target: root, to, job: `job-${(made += 1)}`, ...(to === "finished" && { measured: "Normal: no frame late" }), ...facts }),
   };
   mkdirSync(path.join(root, "src/ui"), { recursive: true });
   for (const file of readdirSync(KIT).filter((name) => !name.startsWith("primitives."))) cpSync(path.join(KIT, file), path.join(root, "src/ui", file));
   cpSync(path.join(KIT, "primitives.nsh-ui.tsx"), path.join(root, "src/ui/primitives.tsx"));
-  app.put({ "nsh.json": '{ "name": "a" }', ...files });
+  app.put({ "nsh.json": '{ "name": "a" }', "tests/app.test.tsx": 'import { test } from "nsh/test";\ntest("opens", async () => {});\n', ...files });
   return app;
+}
+
+/** As a check writes it down that has found the app clean. */
+async function foundClean({ root, deps }) {
+  const { key, whole } = await apps.fingerprint(root);
+  const { build } = await toolchainFor(deps, keyOf(root), null);
+  noteCheck(deps, keyOf(root), { build, key, whole, written: await apps.written(root), clean: true, failing: [] });
 }
 
 const screen = (body, head = "", rest = "") => `import { Animated, Scroll, View } from "nsh";
@@ -242,4 +250,118 @@ test("design.json that leads out of the app is not written", { skip }, async () 
   writeFileSync(away, DRAFT["design.json"]);
   symlinkSync(away, path.join(app.root, "design.json"));
   assert.deepEqual([(await app.stage("approved", { said: "ok" })).code, readFileSync(away, "utf8")], ["outside", DRAFT["design.json"]]);
+});
+
+test("what an app runs on is followed through every way there is to load it, and types and tests load nothing", { skip }, async () => {
+  const CONTEXT = `# A\n\n${HEADINGS.map((heading) => `## ${heading}\nSomething.\n`).join("\n")}`;
+  const design = { layout: "approved", approved: "2026-03-01", said: "ok", screens: {}, theme: "none" };
+  const PANEL = 'import { View } from "nsh";\nexport function PerformancePanel() {\n  return <View />;\n}\n';
+  const entry = (head, tag = "PerformancePanel") => `import { PerformancePanel } from "./ui/performance-panel";\nimport { Home } from "./screens/home/Home";\n${head}\nexport const App = () => <><Home rows={[]} open /><${tag} /></>;\n`;
+  const app = appWith({
+    "nsh.json": '{ "name": "a", "entry": "src/App.tsx" }',
+    "tsconfig.json": '{ "extends": "./.nsh/tsconfig.json", "compilerOptions": { "paths": { "@/*": ["./src/*"] } } }',
+    "product.md": CONTEXT,
+    "design.json": JSON.stringify(design),
+    [HOME]: drawn(LAYOUT),
+    "src/App.tsx": entry(""),
+    "src/ui/performance-panel.tsx": PANEL,
+    "src/data/index.ts": "export const goods = async () => [];\n",
+    "src/data/examples.ts": "export type Good = { name: string };\nexport const GOODS: Good[] = [];\n",
+    "src/data/examples.json": "[]",
+    "tests/app.test.tsx": 'import { test } from "nsh/test";\nimport { GOODS } from "../src/data/examples";\ntest("opens", async () => void GOODS);\n',
+  });
+  const ends = async (files) => {
+    app.put({ ...files, "design.json": JSON.stringify(design) });
+    await foundClean(app);
+    const { code, files: named } = await app.stage("finished");
+    return [code, ...(named ?? [])];
+  };
+  const EXAMPLE = ["example_data", "src/data/examples.ts"];
+  for (const [index, expected] of Object.entries({
+    'import { GOODS } from "./examples";\nexport const goods = async () => GOODS;\n': EXAMPLE,
+    'export * from "./examples";\n': EXAMPLE,
+    'export { GOODS as goods } from "./examples";\n': EXAMPLE,
+    'import "./examples";\nexport const goods = 1;\n': EXAMPLE,
+    'export const goods = async () => (await import("./examples")).GOODS;\n': EXAMPLE,
+    'import { GOODS } from "@/data/examples";\nexport const goods = GOODS;\n': EXAMPLE,
+    'import goods from "./examples.json";\nexport { goods };\n': ["example_data", "src/data/examples.json"],
+    'import type { Good } from "./examples";\nexport const goods = async (): Promise<Good[]> => [];\n': ["finished"],
+    'export type { Good } from "./examples";\nexport const goods = async () => [];\n': ["finished"],
+    'export const goods = async () => "./examples";\n': ["finished"],
+  })) assert.deepEqual(await ends({ "src/App.tsx": entry('import { goods } from "./data";\nvoid goods;'), "src/data/index.ts": index }), expected, index);
+  app.put({ "src/data/index.ts": "export const goods = async () => [];\n" });
+  assert.deepEqual(await ends({ "src/App.tsx": entry("", "View").replace("import { Performance", 'import { View } from "nsh";\nimport { Performance') }), ["no_panel"], "asked for and not drawn");
+  assert.deepEqual(await ends({ "src/App.tsx": entry("", "Figures").replace("{ PerformancePanel }", "{ PerformancePanel as Figures }") }), ["finished"]);
+  assert.deepEqual(await ends({ "src/App.tsx": entry("", "Panels.PerformancePanel").replace("{ PerformancePanel }", "* as Panels") }), ["finished"]);
+  assert.deepEqual(await ends({ "src/App.tsx": entry("").replace("<PerformancePanel />", "{/* <PerformancePanel /> */}") }), ["no_panel"], "taken out for a while");
+  // By the name it is given on the way, however often that changes.
+  const listed = (head) => entry("", "Metrics").replace('import { PerformancePanel } from "./ui/performance-panel";', head);
+  const inside = 'import { View } from "nsh";\n';
+  app.put({ "src/ui/shown.ts": 'export { PerformancePanel as Metrics, Other as Rest } from "./performance-panel";\n', "src/ui/shown-as.ts": 'export * as Panels from "./shown";\n' });
+  for (const [panel, list, head, tag] of [
+    [PANEL, 'export { PerformancePanel as Metrics } from "./performance-panel";\n', 'import { Metrics } from "./ui/list";'],
+    [PANEL, 'export { PerformancePanel as Shown } from "./performance-panel";\n', 'import { Shown as Metrics } from "./ui/list";'],
+    [`${inside}export default function PerformancePanel() {\n  return <View />;\n}\n`, 'export { default as Metrics } from "./performance-panel";\n', 'import { Metrics } from "./ui/list";'],
+    [PANEL, 'export * as Panels from "./performance-panel";\n', 'import { Panels } from "./ui/list";', "Panels.PerformancePanel"],
+    [PANEL, 'import { PerformancePanel as Shown } from "./performance-panel";\nexport default Shown;\n', 'import Metrics from "./ui/list";'],
+    [PANEL, 'import { Metrics as Shown } from "./shown";\nexport { Shown };\n', 'import { Shown as Metrics } from "./ui/list";'],
+    [PANEL, 'export * as Panels from "./shown";\n', 'import { Panels } from "./ui/list";', "Panels.Metrics"],
+    [PANEL, 'export * from "./shown";\n', 'import * as Panels from "./ui/list";', "Panels.Metrics"],
+    [PANEL, 'export * as All from "./shown-as";\n', 'import { All } from "./ui/list";', "All.Panels.Metrics"],
+    [`${inside}function PerformancePanel() {\n  return <View />;\n}\nexport default PerformancePanel;\n`, 'export { default } from "./performance-panel";\n', 'import Metrics from "./ui/list";'],
+  ]) assert.deepEqual(await ends({ "src/ui/performance-panel.tsx": panel, "src/ui/list.ts": list, "src/App.tsx": tag ? listed(head).replace("<Metrics />", `<${tag} />`) : listed(head) }), ["finished"], `${list}${head}`);
+  const other = { "src/ui/performance-panel.tsx": `${PANEL}export const Other = () => <View />;\n`, "src/ui/list.ts": 'export { Other as PerformancePanel } from "./performance-panel";\n', "src/App.tsx": entry("").replace("./ui/performance-panel", "./ui/list") };
+  assert.deepEqual(await ends(other), ["no_panel"], "another one under its name");
+  const beside = { ...other, "src/ui/list.ts": 'export * as Panels from "./shown";\n', "src/App.tsx": entry("", "Panels.Rest").replace('import { PerformancePanel } from "./ui/performance-panel";', 'import { Panels } from "./ui/list";') };
+  assert.deepEqual(await ends(beside), ["no_panel"], "what lies beside it");
+  app.put({ "src/ui/performance-panel.tsx": PANEL, "src/ui/list.ts": null, "src/ui/shown.ts": null, "src/ui/shown-as.ts": null });
+  app.put({ "src/App.tsx": entry(""), "design.json": JSON.stringify(design) });
+  app.put({ "src/data/index.ts": "export const goods = async () => [1];\n" });
+  assert.deepEqual((await app.stage("finished")).code, "not_checked", "saved since the check");
+  app.put({ "node_modules/a/index.js": "1" });
+  assert.deepEqual(await ends({}), ["finished"]);
+  // A picture says nothing of the app's code, and is a part of it all the same.
+  assert.deepEqual(await ends({ "src/assets/logo.png": "1", "src/App.tsx": entry('import logo from "./assets/logo.png";\nvoid logo;') }), ["finished"]);
+  app.put({ "design.json": JSON.stringify(design), "src/assets/logo.png": null });
+  assert.deepEqual((await app.stage("finished")).code, "not_checked", "gone since the check, and still asked for");
+  assert.deepEqual(await ends({ "src/App.tsx": entry("") }), ["finished"]);
+  app.put({ "design.json": JSON.stringify(design), "node_modules/a/index.js": "of another version" });
+  assert.deepEqual((await app.stage("finished")).code, "not_checked", "with another library than the one it was checked with");
+  assert.deepEqual(await ends({ "tests/app.test.tsx": null }), ["no_tests"]);
+});
+
+test("a screen that is loaded later is read like any other, on every step of a new app, and what nobody can tell is not", { skip }, async () => {
+  const CONTEXT = `# A\n\n${HEADINGS.map((heading) => `## ${heading}\nSomething.\n`).join("\n")}`;
+  const PANEL = 'import { View } from "nsh";\nexport function PerformancePanel() {\n  return <View />;\n}\n';
+  const entry = (what) => `import { PerformancePanel } from "./ui/performance-panel";\nconst home = () => import(${what});\nexport const App = () => <PerformancePanel onOpen={home} />;\n`;
+  const app = appWith({
+    ...DRAFT,
+    "nsh.json": '{ "name": "a", "entry": "src/App.tsx" }',
+    "product.md": CONTEXT,
+    "src/App.tsx": entry('"./screens/home/Home"'),
+    "src/ui/performance-panel.tsx": PANEL,
+    [HOME]: drawn(LAYOUT),
+  });
+  assert.deepEqual(await app.finds("unread_file"), []);
+  const yes = await app.stage("approved", { said: "ok" });
+  assert.deepEqual([yes.code, yes.screens], ["approved", ["src/App.tsx", "src/screens/home"]]);
+  assert.equal((await app.stage("themed", { theme: "none" })).code, "themed");
+  const checked = () => foundClean(app);
+  // Beside the folder of the entry, where only this leads to.
+  app.put({ "src/App.tsx": entry('"../data/load"'), "data/load.ts": 'import { ROWS } from "./examples";\nexport const load = async () => ROWS;\n', "data/examples.ts": "export const ROWS = [];\n" });
+  await checked();
+  const told = await app.stage("finished");
+  assert.deepEqual([told.code, told.files], ["example_data", ["data/examples.ts"]]);
+  app.put({ "data/load.ts": "export const load = async () => [];\n" });
+  await checked();
+  assert.equal((await app.stage("finished")).code, "finished");
+  // Fetched ahead, in a line of its own.
+  app.put({ "src/App.tsx": `${entry('"../data/load"')}import("./screens/home/Home").then(() => {});\n` });
+  assert.deepEqual(await app.finds("unread_file"), []);
+  await checked();
+  assert.equal((await app.stage("finished")).code, "finished");
+  for (const what of ["`./screens/${name}`", "name", '"./screens/" + name']) {
+    app.put({ "src/App.tsx": entry(what) });
+    assert.deepEqual((await app.finds("unread_file")).map(([, at]) => at), ["src/App.tsx:1"], what);
+  }
 });

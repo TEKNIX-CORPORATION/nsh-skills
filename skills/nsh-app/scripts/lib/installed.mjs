@@ -23,7 +23,7 @@ function under(at) {
 
 /**
  * Changes when any file below these places does, and with `follow` also when one
- * does in a package that is a link to another place; `linked` are directories
+ * does in a package that is a link to another place; a place that is a link itself is always followed. `linked` are directories
  * that such links are known to lead to. A file's number on the disk tells of one
  * that was replaced by its equal in size and date. The time of its last change
  * of any kind is left out: where all projects share one store, that moves when
@@ -55,7 +55,7 @@ export function installedIn(root, places, { follow = false, linked = [], most = 
     }
     hash.update(`${real}\0`);
     // One that leads to the app itself adds nothing: that is looked at for its own sake.
-    if (follow && real !== null && !inside(real, root)) waiting.push(real);
+    if ((follow || homes.includes(at)) && real !== null && !inside(real, root)) waiting.push(real);
   }
   return { key: hash.digest("hex"), whole: true };
 }

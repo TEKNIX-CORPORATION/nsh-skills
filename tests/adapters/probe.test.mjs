@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { homedir, tmpdir } from "node:os";
+import { homedir, tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
+import { createAstGrep } from "../../skills/nsh-app/scripts/adapters/ast-grep/index.mjs";
 import { createLocalProbe } from "../../skills/nsh-app/scripts/adapters/local-probe/index.mjs";
 import { canConfine, confined } from "../../skills/nsh-app/scripts/lib/confine.mjs";
 
@@ -22,6 +23,8 @@ function toolchain() {
   }
 }
 const real = toolchain();
+const pin = JSON.parse(readFileSync(new URL("../../skills/nsh-app/data/tools.json", import.meta.url), "utf8")).scanner;
+const programs = path.join(tmpdir(), "nsh-skills-test-tools");
 const skip = !canConfine() ? "this machine cannot confine a command" : !real ? "no toolchain here" : false;
 
 test("a confined command has no network, writes nowhere else, and cannot read the home directory", { skip: !canConfine() }, async () => {
@@ -44,6 +47,60 @@ test("a confined command has no network, writes nowhere else, and cannot read th
   } finally {
     server.close();
   }
+});
+
+/** With another home for as long as `work` lasts, as a run in a home of its own has it. */
+async function livingIn(home, work) {
+  const { HOME } = process.env;
+  process.env.HOME = home;
+  try {
+    return await work();
+  } finally {
+    process.env.HOME = HOME;
+  }
+}
+
+test("a confined command reads what it is given in the home directory, and nothing beside it", { skip: !canConfine() }, async () => {
+  const home = path.join(box, 'the "home" of one');
+  const given = path.join(home, "a lib");
+  for (const [file, text] of [["a lib/deep/in.ts", "given"], ["a lib-secret/key", "secret"], ["key", "secret"]]) {
+    mkdirSync(path.dirname(path.join(home, file)), { recursive: true });
+    writeFileSync(path.join(home, file), text);
+  }
+  symlinkSync(path.join(home, "key"), path.join(given, "link"));
+  symlinkSync(path.join(home, "a lib-secret"), path.join(given, "folder"));
+  await livingIn(home, () => {
+    const read = (file, places) => {
+      const [command, args] = confined("/bin/cat", [path.join(given, file)], places);
+      return spawnSync(command, args, { encoding: "utf8" }).stdout;
+    };
+    for (const places of [{ read: [given] }, { write: [given] }]) {
+      assert.equal(read("deep/in.ts", places), "given", JSON.stringify(places));
+      for (const file of ["link", "folder/key", "../key", "../a lib-secret/key"]) assert.equal(read(file, places), "", file);
+    }
+    assert.equal(read("deep/in.ts", {}), "");
+    for (const all of [home, path.dirname(home), "/"]) for (const places of [{ read: [all] }, { write: [given, all] }]) assert.throws(() => confined("/bin/cat", [], places), /home/, all);
+  });
+});
+
+test("the home of the account stays closed while a command has another one", { skip: !canConfine() }, async () => {
+  const other = path.join(box, "other home");
+  mkdirSync(path.join(other, "given"), { recursive: true });
+  await livingIn(other, () => {
+    const [command, args] = confined("/bin/ls", [userInfo().homedir], { read: [path.join(other, "given")] });
+    assert.equal(spawnSync(command, args, { encoding: "utf8" }).stdout, "");
+    assert.throws(() => confined("/bin/ls", [], { read: [userInfo().homedir] }), /home/);
+  });
+});
+
+test("a home directory that is written in other letters is the same one", { skip: !canConfine() || !existsSync(box.toUpperCase()) }, async () => {
+  const home = path.join(box, "Letters");
+  mkdirSync(home);
+  writeFileSync(path.join(home, "key"), "secret");
+  await livingIn(path.join(box, "lETTERS"), () => {
+    const [command, args] = confined("/bin/cat", [path.join(home, "key")], {});
+    assert.equal(spawnSync(command, args, { encoding: "utf8" }).stdout, "");
+  });
 });
 
 function library(name, files) {
@@ -78,6 +135,43 @@ for (const [what, [files, names, expected]] of Object.entries(CASES)) {
     assert.deepEqual(readdirSync(directory).filter((name) => name.startsWith("box-")), []);
   });
 }
+
+test("a library, the toolchain and what they keep may all lie in the home directory, and what is beside them stays closed", { skip }, async () => {
+  const home = path.join(box, "lived in");
+  const work = path.join(home, "work");
+  mkdirSync(path.join(work, "bin"), { recursive: true });
+  // Its folder's folder holds other projects as well.
+  const file = path.join(work, "bin", "nsh");
+  copyFileSync(real.path, file);
+  mkdirSync(path.join(work, "other project"));
+  writeFileSync(path.join(work, "other project", "secret.ts"), "export const secret = 1;\n");
+  const root = library("lived in/state/snapshot", { "good.tsx": good, "index.ts": 'export * from "./good";\n' });
+  const reaching = library("lived in/state/reaching", { "good.tsx": good, "index.ts": 'export * from "./good";\nexport { secret } from "../../work/other project/secret";\n' });
+  const own = path.join(home, "state", "probe");
+  await livingIn(home, async () => {
+    const inHome = createLocalProbe({ directory: own, log: { write: (topic, text) => logged.push(`${topic}: ${text}`) } });
+    const ask = (place) => inHome.probe({ root: place, name: "lib", components: [{ name: "Good", specifier: "lib" }], toolchain: { path: file, root: work } });
+    const tried = await ask(root);
+    assert.deepEqual([tried.code, tried.value?.checks, tried.value?.builds], [undefined, true, true], logged.at(-1));
+    const reached = await ask(reaching);
+    assert.equal(reached.value?.builds ?? false, false, "a file of another project would be in what it built");
+  });
+});
+
+test("a library in the home directory is read by the scanner as well", { skip: !canConfine() }, async () => {
+  const home = path.join(box, "read in");
+  const root = library("read in/state/snapshot", { "good.tsx": good });
+  await livingIn(home, async () => {
+    // The program lies in the home directory, too.
+    await createAstGrep({ directory: programs, workDir: path.join(box, "work"), pin, log: { write() {} } }).look(root, ["good.tsx"]);
+    // Only the program: other tests put things there and take them away meanwhile.
+    mkdirSync(path.join(home, "programs"));
+    for (const name of readdirSync(programs).filter((item) => [`scanner-${pin.version}`, `scanner-${pin.version}.exe`].includes(item))) copyFileSync(path.join(programs, name), path.join(home, "programs", name));
+    const scanner = createAstGrep({ directory: path.join(home, "programs"), workDir: path.join(home, "state", "work"), pin, log: { write: (topic, text) => logged.push(`${topic}: ${text}`) } });
+    const read = await scanner.scan(root, ["good.tsx"]);
+    assert.deepEqual([read.code, read.value?.get("good.tsx")?.complete], [undefined, true], logged.at(-1));
+  });
+});
 
 test("a library does not run while it is tried out", { skip }, async () => {
   const mark = path.join(box, "ran");

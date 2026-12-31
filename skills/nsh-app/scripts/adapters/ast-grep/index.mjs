@@ -5,7 +5,7 @@ import { canConfine, confined } from "../../lib/confine.mjs";
 import { pinnedProgram } from "../../lib/pinned.mjs";
 import { run } from "../../lib/run.mjs";
 import { lookOf, lookText } from "./look.mjs";
-import { calleeOf, plain, readExport, readImport } from "./parse.mjs";
+import { calleeOf, isImport, plain, readExport, readImport } from "./parse.mjs";
 import { ruleText } from "./rules.mjs";
 
 const UNFILTERED = ["hidden", "dot", "vcs", "exclude", "global", "parent"].flatMap((kind) => ["--no-ignore", kind]);
@@ -93,18 +93,20 @@ export function factsOf(matches, source, named = []) {
   const before = lengths(source);
   // A file can switch the scanner off for a line, so one that tries is not read at all.
   facts.complete = of("file").length === 1 && !source.includes("ast-grep-ignore") && covers(parts, source);
-  facts.odd = ["odd", "dynamic", "escaped"].some((id) => of(id).length > 0);
+  facts.odd = ["odd", "escaped"].some((id) => of(id).length > 0);
 
   for (const match of of("dynamic")) {
     const [, start, , from] = LATER.exec(match.text) ?? [];
     if (from) facts.loads.push({ from, at: before(match) + start.length });
+    // Nobody can say what is loaded there.
+    else facts.odd = true;
   }
   // Written outside a type it would load the module, so it counts as a load.
   for (const from of new Set(named)) facts.links.push({ from, names: [], types: [], whole: false, typeOnly: false, exportsAll: false });
-  for (const part of parts.filter(({ text }) => text.startsWith("import"))) {
+  for (const part of parts.filter(isImport)) {
     const read = readImport(part.text);
     if (!read) {
-      if (/^import\b/.test(part.text)) facts.odd = true;
+      facts.odd = true;
       continue;
     }
     const { from, names, types, whole, typeOnly, locals, pairs = [] } = read;
@@ -115,7 +117,7 @@ export function factsOf(matches, source, named = []) {
   }
 
   for (const part of parts) {
-    if (/^(import\b|\/[/*]|#!)/.test(part.text)) continue;
+    if (isImport(part) || /^(\/[/*]|#!)/.test(part.text)) continue;
     if (/^export\b/.test(part.text)) addExport(facts, facts.imported, part, before);
     const own = (id) => of(id).filter((match) => match.start >= part.start && match.end <= part.end).map((match) => match.text);
     const names = own("declared");

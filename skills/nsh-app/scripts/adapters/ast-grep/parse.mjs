@@ -14,6 +14,10 @@ function named(text) {
 
 /** Without its comments, and with all the rest in its place. */
 export const plain = (text) => text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (all) => " ".repeat(all.length)).trimEnd();
+/** What begins like an import and is a line of code that runs: `import("x")`, `import.meta`. */
+const RUNS = /^import\s*(?:\(|\.\s*meta\b)/;
+/** Whether a part of a file is an import of it. */
+export const isImport = ({ text }) => /^import\b/.test(text) && !RUNS.test(plain(text));
 /** Where a statement says what it loads, and what that is. */
 const source = (match) => match && { from: match[2], at: match.indices[2][0] };
 const onlyTypes = (names) => names.filter((item) => item.type).map((item) => item.original);

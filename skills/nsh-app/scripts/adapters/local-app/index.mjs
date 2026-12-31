@@ -609,7 +609,13 @@ export function createLocalApp({ most = MOST_FOLLOWED, linked = MOST_LINKED, put
           await add(file);
         }
       }
-      for (const at of above(root)) for (const name of ["Cargo.toml", "Cargo.lock"]) await add(path.join(at, name));
+      for (const at of above(root)) {
+        for (const name of ["Cargo.toml", "Cargo.lock"]) {
+          await add(path.join(at, name));
+          // `written` does not go up there, and size and time alone may be what they were.
+          hash.update(`${textOf(path.join(at, name))}\0`);
+        }
+      }
       const shared = above(root).flatMap((at) => INSTALLED.map((name) => path.relative(root, path.join(at, name))));
       const installed = [installedIn(root, INSTALLED, { follow: true, linked: linkedTo(root) }), installedIn(root, shared)];
       whole = whole && installed.every((item) => item.whole);

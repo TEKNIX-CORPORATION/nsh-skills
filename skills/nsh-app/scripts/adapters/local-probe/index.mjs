@@ -71,9 +71,10 @@ export function createLocalProbe({ directory, log }) {
         const app = path.join(box, "app");
         writeApp(app, { module, components });
         const closedIn = (command, cwd) => {
-          const read = [toolchain.root, cache, module.directory];
-          const [program, words] = confined(realpathSync(toolchain.path), [command], { read, write: [box] });
-          return run(program, words, { cwd, env: environment(box, cache), timeoutMs: 60_000, sink: path.join(box, `${command}.txt`), most: 16 * 1024 * 1024 });
+          // The program alone: what lies around it may be a folder of the person's with everything they work on.
+          const program = realpathSync(toolchain.path);
+          const [sandbox, words] = confined(program, [command], { read: [program, cache, module.directory], write: [box] });
+          return run(sandbox, words, { cwd, env: environment(box, cache), timeoutMs: 60_000, sink: path.join(box, `${command}.txt`), most: 16 * 1024 * 1024 });
         };
         const results = [];
         for (const command of ["check", "build"]) {

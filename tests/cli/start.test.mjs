@@ -160,6 +160,11 @@ test("start leads to the pages of the devices an app is made for, and they are t
   const watch = { application: ['<meta-data android:name="com.google.android.wearable.standalone" android:value="true"/>'] };
   assert.deepEqual(await pagesOf({ ios: {}, android: watch }), ["design", "words", "ios", "watch"]);
   assert.deepEqual(await pagesOf({}), ["design", "words"]);
+  writeFileSync(path.join(app, "product.md"), "# A till\n");
+  assert.deepEqual(await pagesOf({ ios: {} }), ["design", "words", "ios", "product"]);
+  rmSync(path.join(app, "product.md"));
+  mkdirSync(path.join(app, "product.md"));
+  assert.deepEqual(await pagesOf({ ios: {} }), ["design", "words", "ios"], "no text of that name");
 });
 
 test("reading writes nothing anywhere", async () => {
@@ -231,6 +236,17 @@ test("requests that make no sense are answered as such", async () => {
     assert.equal(result.status, "failed", words.join(" "));
   }
   assert.deepEqual(calls(), []);
+});
+
+test("the end of a new app is said with what the person does without, and with nothing else", async () => {
+  const end = async (...words) => (await call(["stage", "--target", app, "--to", "finished", ...words])).code;
+  assert.equal(await end(), "not_yet");
+  assert.equal(await end("--without", "data, panel"), "no_answer");
+  assert.equal(await end("--without", "data, panel", "--said", "a demo"), "not_yet");
+  for (const wrong of [["--without", "speed", "--said", "no"], ["--without", "", "--said", "no"], ["--said", "no"], ["--theme", "coral"], ["--measured"]]) assert.equal(await end(...wrong), "bad_request", wrong.join(" "));
+  assert.equal(await end("--measured", "Normal: 0 late"), "not_yet");
+  assert.equal(await end("--measured", "ask 0912 345 678"), "private_in_answer");
+  assert.equal(existsSync(path.join(app, "design.json")), false);
 });
 
 test("verify notes what is wrong, then tells only what is new, and leaves nothing in the app", async () => {

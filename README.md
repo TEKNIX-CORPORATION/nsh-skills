@@ -12,10 +12,12 @@ Your agent decides when to read a skill. Large models did so for every request w
 
 ## How a new app comes about
 
-1. **What it is for.** You say what you know about the app. Your agent writes down who uses it, where, what for, how much there is of everything and what the people there call it, and asks at most three questions. A till for a counter and a stock list for an office come out as different apps, not as the same one in two colours.
+1. **What it is for.** You say what you know about the app. Your agent writes down who uses it, where, what for, how much there is of everything, where the data lives and what the people there call it, and asks at most three questions. A till for a counter and a stock list for an office come out as different apps, not as the same one in two colours.
 2. **The layout, which you approve.** You get pictures of an app that runs, in black, white and grey, from ready-made components, with as few words as it takes to understand it. Nothing goes on before you have said yes.
 3. **The theme.** From a design you name, your brand's colours, or one your agent proposes, for example from [HyperFrames](https://github.com/heygen-com/hyperframes) or a design skill you have installed. It changes colours, corners, shadows, pictures and movement. The layout you approved stays, and so does the system's own typeface; an audit sees to both.
-4. **The last steps.** An app with AI in it learns to take people to the place they ask for. Then the app is measured on a weak machine and a poor connection.
+4. **The last steps.** The examples it was built with make way for data of its own: what people enter is kept, and is there the next day. Where several people have to see the same and there is no server yet, your agent says so instead of calling the app finished. An app with AI in it learns to take people to the place they ask for. Then the app is measured on a weak machine and a poor connection.
+
+The app is called finished only when it runs without examples, has the panel that measures it and a test that opens it, and its last check was clean. Until then every session is told what is left, also one that begins next week. You can do without your own data or the measuring; your words for that are kept with the app.
 
 An app you have already is not sent through these steps.
 
@@ -40,7 +42,7 @@ An app you have already is not sent through these steps.
 |---|---|
 | Your NSH | Updated the way it was installed: by its own installer, or by Homebrew. With other package managers it only tells you |
 | Your app | Changed by the work you ask for, and by a repair, once, at its end. `repair --undo` brings back every byte for 7 days |
-| Two files of a new app | `product.md`, what the app is for, and `design.json`, which layout you approved and when, with your words. Both belong into its repository. The skill refuses to go on with a `product.md` in which it finds an e-mail address, a telephone number or a key |
+| Two files of a new app | `product.md`, what the app is for, and `design.json`, which layout you approved and when, with your words, and whether the app is finished. Both belong into its repository. The skill refuses to go on with a `product.md` in which it finds an e-mail address, a telephone number or a key |
 | The website to publish | `.nsh/site/<name of the app>` in the app's folder: a copy of what `nsh package --target web` makes, with a file for each address, those for search engines, and what lies in `public` beside the app. It is made anew each time; one that you have changed by hand is kept beside the new one. Publishing stays with you |
 | Your app's settings for agents | One hook each in `.codex`, `.agents`, `.gemini`, `.grok` and `.cursor`, and one line in `AGENTS.md`: in new apps, and in others when you say yes. What is there stays as it is. `reminders --remove` takes all of it out again |
 | `~/.local/state/nsh-skills` | Its notes, the official skills, and copies during a repair. On Windows `%LOCALAPPDATA%\nsh-skills`. Safe to delete while no repair is open and no agent is at work on an app: what was wrong there before the work is noted here. For 7 days after a repair it also holds the way back, and copies with whatever was edited there and not brought over |

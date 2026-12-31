@@ -52,6 +52,7 @@ function reach(app, { rules, kit, packages, outside, staying }, file) {
     const facts = app.files.get(at);
     if (outside.includes(at)) return { trouble: `${at} lies outside the app` };
     if (!facts || !facts.complete || facts.odd) return { trouble: `${at} cannot be read` };
+    if (facts.loads?.length > 0) return { trouble: `${at} loads ${facts.loads[0].from} while it runs` };
     if (!isPlace(at)) return { trouble: `${at} has a name that not every system allows` };
     if (isOfKit(facts, at, kit)) return { trouble: `${at} is a file of the kit` };
     if (staying.has(at)) return { trouble: `${at} holds ${staying.get(at)}, which is to stay in this app` };

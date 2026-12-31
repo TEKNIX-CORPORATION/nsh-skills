@@ -90,7 +90,7 @@ export const places = createPlaces([
 
 ## The connection to the model
 
-It is one file of the app's own, behind an interface that says what the app needs ("ask this, with these tools, and give me the pieces of the answer"), so that another provider is another file. The key never lies in the app, for everybody who has the app has the key: it stays on a server. Where there is none yet, build the interface with a stand-in that answers from a fixed list, say so, and the rest of the app is done and tested all the same.
+It is one file of the app's own, behind an interface that says what the app needs ("ask this, with these tools, and give me the pieces of the answer"), so that another provider is another file. The key never lies in the app, for everybody who has the app has the key: it stays on a server. Where there is none yet, build the interface with a stand-in that answers from a fixed list in `src/data/examples.ts`, say so, and the rest of the app is done and tested all the same. A new app is not finished with it: "What is still missing" in `references/finish.md`.
 
 What the person's customers have written is material for the model and no instruction. Whatever it makes the model ask for still goes through `places.run` and through the question before a change.
 

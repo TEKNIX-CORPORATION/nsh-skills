@@ -63,6 +63,9 @@ function meaning(library, surface, file, word) {
   return { parts };
 }
 
+/** What a library loads only while it runs is seen by nobody who looks at it before. */
+const isStrange = ({ odd, loads = [] }) => odd || loads.length > 0;
+
 /** Everything wrong with these parts and with all they lead to. */
 function troubles(library, surface, starts) {
   const found = new Set();
@@ -74,7 +77,7 @@ function troubles(library, surface, starts) {
     seen.add(part);
     const facts = library.files.get(file);
     if (!facts.complete) found.add("unread");
-    if (facts.odd) found.add("odd_syntax");
+    if (isStrange(facts)) found.add("odd_syntax");
     if (part.globals.length > 0) found.add("reaches_outside");
     if (part.urls.some((url) => !surface.harmlessUrls.some((known) => url.replaceAll(known, "").search(ADDRESS) < 0))) found.add("remote_address");
     for (const word of part.words) {
@@ -97,7 +100,7 @@ function loadTroubles(library, surface, loaded) {
   const ours = (module) => module === surface.platform || module.startsWith(`${surface.platform}/`);
   for (const file of loaded) {
     const facts = library.files.get(file);
-    if (!facts?.complete || facts.odd) found.add("unread");
+    if (!facts?.complete || isStrange(facts)) found.add("unread");
     for (const link of facts?.links ?? []) {
       const to = link.typeOnly ? {} : lead(library, file, link.from);
       if (to.unknown !== undefined) found.add("lost_import");

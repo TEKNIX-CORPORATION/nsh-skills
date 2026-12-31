@@ -22,7 +22,7 @@ export function options(words) {
     if (!words[i].startsWith("--")) return null;
     const name = words[i].slice(2);
     if (["force", "no-update", "give-up", "undo", "settled", "remove"].includes(name)) named[name] = true;
-    else if (["target", "intent", "needs", "take", "forget", "look", "prefer", "phase", "only", "turn", "lease", "rule", "folder", "to", "said", "theme"].includes(name) && i + 1 < words.length) named[name] = words[(i += 1)];
+    else if (["target", "intent", "needs", "take", "forget", "look", "prefer", "phase", "only", "turn", "lease", "rule", "folder", "to", "said", "theme", "without", "measured"].includes(name) && i + 1 < words.length) named[name] = words[(i += 1)];
     else return null;
   }
   return named;
@@ -73,7 +73,8 @@ const COMMANDS = {
 
   async stage(deps, given) {
     const { stage } = await import("./core/stage.mjs");
-    return stage({ ...deps, ...deps.checking() }, { target: given.target, to: given.to, said: given.said ?? null, theme: given.theme ?? null, job: deps.newJob() });
+    const without = given.without === undefined ? null : given.without.split(",").map((name) => name.trim());
+    return stage({ ...deps, ...deps.checking() }, { target: given.target, to: given.to, said: given.said ?? null, theme: given.theme ?? null, without, measured: given.measured ?? null, job: deps.newJob() });
   },
 
   async search(deps, given) {

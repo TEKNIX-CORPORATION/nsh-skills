@@ -501,6 +501,38 @@ test("the fingerprint follows what was installed for the app, and the app's own 
   assert.equal(await key(), seen[7]);
 });
 
+test("the fingerprint follows what the workspace around an app says, also at the same size and time", async () => {
+  const apps = createLocalApp();
+  const root = path.join(box, "repo/apps/one");
+  const key = async () => (await apps.fingerprint(root)).key;
+  const date = new Date(1_700_000_000_000);
+  const said = (text) => {
+    place("repo/Cargo.toml", text);
+    utimesSync(path.join(box, "repo/Cargo.toml"), date, date);
+  };
+  place("repo/.git/HEAD", "");
+  place("repo/apps/one/nsh.json", "{}");
+  said("[profile.dev]\nopt-level = 0\n");
+  const first = await key();
+  assert.equal(await key(), first);
+  said("[profile.dev]\nopt-level = 3\n");
+  assert.notEqual(await key(), first);
+});
+
+test("the fingerprint follows what a whole repository has installed in a folder that is a link", async () => {
+  const apps = createLocalApp();
+  const root = path.join(box, "repo/apps/one");
+  const key = async () => (await apps.fingerprint(root)).key;
+  place("repo/.git/HEAD", "");
+  place("repo/apps/one/nsh.json", "{}");
+  place("store/plain/index.js", "1");
+  symlinkSync("../store", path.join(box, "repo/node_modules"));
+  const first = await key();
+  assert.equal(await key(), first);
+  place("store/plain/index.js", "written over");
+  assert.notEqual(await key(), first);
+});
+
 test("the fingerprint follows a package that is a link, and one installed for the whole repository, and not the projects that share it", async () => {
   const apps = createLocalApp();
   const root = path.join(box, "repo/apps/one");

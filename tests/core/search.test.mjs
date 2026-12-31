@@ -717,8 +717,12 @@ test("no pages are asked for while an app is still being designed", async () => 
   const yes = { layout: "approved", approved: "2026-03-10", said: "ok", screens: {}, theme: null };
   assert.deepEqual(await checked({ layout: "draft", theme: null }), ["clean", "layout", undefined]);
   assert.deepEqual(await checked(yes), ["clean", "theme", undefined]);
-  assert.deepEqual(await checked({ ...yes, theme: "none" }), ["clean", undefined, "due"]);
-  assert.deepEqual(await checked({ layout: "no" }), ["clean", "bad_design_file", "due"], "nobody knows how far this one is");
+  assert.deepEqual(await checked({ ...yes, theme: "none" }), ["clean", "finish", undefined], "it may still show examples");
+  const done = { ...yes, theme: "none", finished: "2026-03-10" };
+  assert.deepEqual(await checked(done), ["clean", undefined, "due"]);
+  assert.deepEqual(await checked({ ...done, without: { panel: "not needed" } }), ["clean", undefined, "due"]);
+  assert.deepEqual(await checked({ ...done, without: { data: "a demo" } }), ["clean", undefined, undefined], "nor are pages made of examples");
+  assert.deepEqual(await checked({ layout: "no" }), ["clean", "bad_design_file", undefined], "nobody knows how far this one is, and it may show examples");
   world.files.delete("search.json");
   assert.deepEqual(await checked({ layout: "draft", theme: null }), ["clean", "layout", "undecided"], "whether it is for everyone has to be known before");
 });

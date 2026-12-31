@@ -8,13 +8,16 @@ What is found out here goes into `product.md` beside `nsh.json`. Every later ste
 
 Take what the person has said, what they gave you, and what lies in the folder. Then look at what is still open.
 
-**Ask only where the answer changes the layout, and at most three questions, all at once.** Everything else you decide, and write it down as a guess. Good questions are about their work and not about the app:
+**Ask only where the answer changes the layout or where the data has to live, and at most three questions, all at once.** Everything else you decide, and write it down as a guess. Good questions are about their work and not about the app:
 
 | Ask | Do not ask |
 |---|---|
 | "Do they stand at the counter while they use it, or sit at a desk?" | "Do you want a sidebar or tabs?" |
 | "How many orders are open at the same time on a busy day?" | "Should the list be paginated?" |
 | "What is the worst thing somebody could press by mistake?" | "Which colours do you like?" |
+| "When one of them changes something, do the others have to see it?" | "Do you need a database?" |
+
+The last one is worth a question whenever more than one person or device is spoken of. A yes means a server, and no layout makes up for one that nobody has thought of.
 
 Where nobody can be asked, go on with your guesses and say at the end which of them the layout stands on.
 
@@ -39,6 +42,9 @@ An 11-inch tablet on the counter, lying at a slant, bright light, unsteady Wi-Fi
 ## How much there is
 60 products in 6 groups; an order has 1 to 8 lines; the longest product name has 34 letters.
 
+## Where the data lives
+Products and prices: in the shop's own system, which is there already. Open tabs: all three tablets have to see the same ones, so on a server; there is none yet. Without Wi-Fi the tablet keeps what was typed and sends it later.
+
 ## What must not go wrong
 Taking a wrong amount. Cancelling an order that is paid.
 
@@ -57,11 +63,13 @@ Taking a wrong amount. Cancelling an order that is paid.
 - That orders are taken at the counter only, not at the table.
 ```
 
-- **"What follows for the screens" is where the first six turn into an app.** Each entry has a reason in the lines above it. If you could have written the same table without them, go back: it is the table of any app.
+- **"Where the data lives" says three things:** where each kind of data is kept, who sees the same, and what is not there yet. "On this device only" is an answer, and has to be one that somebody would give who knows that the colleague at the next desk sees nothing of it.
+- **An app with AI in it** says so under "What they come to do", with what people ask it for, in their words. The layout needs a place for it.
+- **"What follows for the screens" is where the first seven turn into an app.** Each entry has a reason in the lines above it. If you could have written the same table without them, go back: it is the table of any app.
 - **One leading action for each screen**, the one that serves the first line of "What they come to do" there.
 - **Dense or calm** comes from how often and how long: somebody who works in it all day wants more on the screen and shorter ways, somebody who looks in once a day wants one thing.
-- **Nothing personal and nothing secret:** no names, addresses, telephone numbers, customers' data or keys. The file goes into the app's repository. `stage` refuses one in which it finds such a thing (`private_in_context`).
-- A design, a site or a skill that the person names for the look is written down here in one line under "Guessed", as "Look: …, for later". It is the business of the last step.
+- **Nothing personal and nothing secret:** no names, addresses, telephone numbers, customers' data or keys. The file goes into the app's repository. `stage` refuses one in which it finds such a thing (`private_in_context`). Long numbers count as well, so describe a code and do not copy one: "a barcode of 13 digits".
+- A design, a site or a skill that the person names for the look is written down here in one line under "Guessed", as "Look: …, for later". It is the business of the theme.
 
 ## 3. Go on
 
@@ -73,9 +81,13 @@ Run `stage --target <app> --to layout`. From then on `start` says that the layou
 | `no_context` | `missing` names the headings that are not there or have nothing below them. Write them |
 | `private_in_context` | `lines` says where. Take it out: what kind of thing it is will do |
 
+## Keep it true
+
+`start` names `product.md` in `app.pages` as long as the app has one, for whoever works on the app next goes by it. **When a request says something that is not in it, write that down before you build:** a new screen gets its row in the table, a new word its line, somebody else who uses the app now their sentence. When a request goes against it ("they sit at a desk now"), change the line and look which screens stood on it. Tell the person in one sentence what you changed there. A change of a colour or a word on a button is none of this.
+
 ## An app that is there
 
-It is not sent through these steps, and nobody asks for its `product.md`. What it is for shows in what it does: read its screens, its words and its README.
+This is about an app that was there before anybody began with these steps. It is not sent through them, and nobody asks for its `product.md`. What it is for shows in what it does: read its screens, its words and its README.
 
 - **A change inside one screen:** go by the screen.
-- **A new screen, or one that is laid out anew:** where there is no `product.md`, write one from what the app shows, with everything in "Guessed" that you could not read somewhere, and tell the person in one sentence. Do not run `stage` for it, unless they want the whole app laid out anew.
+- **A new screen, or one that is laid out anew:** where there is a `product.md`, see "Keep it true". Where there is none, write one from what the app shows, with everything in "Guessed" that you could not read somewhere, and tell the person in one sentence. Do not run `stage` for it, unless they want the whole app laid out anew.

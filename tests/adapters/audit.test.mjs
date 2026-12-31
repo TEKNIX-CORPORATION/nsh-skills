@@ -124,6 +124,10 @@ const CASES = {
     files: { ...UI, "src/ui/people.tsx": 'import { users } from "../data/users";\nexport const People = () => <Row label={users[0]} />;\n', "src/data/users.ts": "export const users = [1];\n", [HOME]: "export const Home = () => <Shape />;\n" },
     finds: ["ui_knows_app src/ui/people.tsx:1"],
   },
+  "a shared block that reaches for the app's data later": {
+    files: { ...UI, "src/ui/people.tsx": 'export const load = () => import("../data/users");\nexport const People = () => <Row label="" />;\n', "src/data/users.ts": "export const users = [1];\n", [HOME]: "export const Home = () => <Shape />;\n" },
+    finds: ["ui_knows_app src/ui/people.tsx:1"],
+  },
   "a shared block that knows a type of a screen": {
     files: { ...UI, "src/ui/people.tsx": 'import type { Person } from "../screens/home/types";\nexport const People = (p: { one: Person }) => <Row label={p.one} />;\n', "src/screens/home/types.ts": "export type Person = string;\n" },
     finds: ["ui_knows_app src/ui/people.tsx:1"],
@@ -303,6 +307,49 @@ test("what is only loaded later is told with its place in the text, and what can
     assert.deepEqual(loads.map(({ from }) => from), ["../src/b", "./c", "./d"]);
     for (const { from, at } of loads) assert.equal(text.slice(at, at + from.length), from);
     assert.deepEqual(links.filter(({ at }) => at !== undefined).map(({ from }) => from), ["./a"], "they are no imports of the file itself");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a line of its own that loads a module later is a line like any other", async (t) => {
+  if (!scanner.capabilities().look) return t.skip("no build of the reader for this machine");
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "nsh alone ")));
+  /** Each as the only line of a file: what it loads, or null where nobody can say. */
+  const lines = {
+    'import("./a");': ["./a"],
+    'import("./a").then(keep);': ["./a"],
+    'import("./a")\n  .then(keep)\n  .catch(() => {});': ["./a"],
+    'import /* ahead */ ("./a").then(keep);': ["./a"],
+    'import // ahead\n("./a");': ["./a"],
+    'import("./a"), import("./b");': ["./a", "./b"],
+    'void import("./a");': ["./a"],
+    'if (on) import("./a");': ["./a"],
+    'export default import("./a");': ["./a"],
+    'const a = await import("./a");': ["./a"],
+    "import.meta.hot?.accept();": [],
+    "import(name);": null,
+    "import(name).then(keep);": null,
+    'import("./" + name).then(keep);': null,
+    "import(`./${name}`);": null,
+    'import a = require("./a");': null,
+    'import defer * as a from "./a";': null,
+  };
+  try {
+    const names = Object.keys(lines).map((_, at) => `line${at}.tsx`);
+    Object.keys(lines).forEach((text, at) => writeFileSync(path.join(root, names[at]), `${text}\n`));
+    const { value } = await scanner.look(root, names);
+    Object.entries(lines).forEach(([text, expected], at) => {
+      const { complete, odd, loads, links, parts } = value.get(names[at]);
+      assert.deepEqual([complete, odd, links], [true, expected === null, []], text);
+      if (expected === null) return;
+      assert.deepEqual(loads.map(({ from }) => from), expected, text);
+      assert.equal(parts.length, 1, text);
+    });
+    writeFileSync(path.join(root, "last.tsx"), 'import { a } from "./a";\nexport const b = a;\nimport("./c").then(() => {});\n');
+    assert.equal((await scanner.look(root, ["last.tsx"])).value.get("last.tsx").look.codeFrom, 2, "what stands above it is code");
+    const { acts, line } = value.get("line1.tsx").parts[0];
+    assert.deepEqual([acts, line], [true, 1], "it does something as the file loads");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
