@@ -1,1 +1,1 @@
-{ "name": "arrivals", "id": "com.example.arrivals", "version": "1.0.0", "build": 1, "nsh": ">=0.11, <0.12" }
+{ "name": "arrivals", "id": "com.example.arrivals", "version": "1.0.0", "build": 1, "nsh": ">=0.11, <0.13" }

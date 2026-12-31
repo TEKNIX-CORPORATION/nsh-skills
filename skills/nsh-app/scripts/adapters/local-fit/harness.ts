@@ -16,7 +16,7 @@ const FOLD = RUN.again ? null : RUN.regions;
 const TAKEN = Boolean(FOLD) || (!RUN.again && Boolean(RUN.safe));
 const DURING: Record<string, unknown> = { width: RUN.width, height: RUN.height, fontScale: RUN.text, ...(RUN.safe ? { safeArea: RUN.safe } : {}), ...(FOLD ? { reservedRegions: FOLD } : {}) };
 /** What a finger or a pointer is meant for, by the names screen readers have for it. Fields are known by their type. */
-const PRESSED = ["button", "imagebutton", "link", "checkbox", "radio", "switch", "tab", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "combobox", "spinbutton", "adjustable"];
+const PRESSED = ["button", "imagebutton", "link", "checkbox", "radio", "switch", "tab", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "combobox", "spinbutton", "adjustable", "splitter"];
 const MOST_PRESSED = 300;
 
 let count = 0;

@@ -30,7 +30,8 @@ function outputsOf(all, mark) {
     else if (does === "tells") err.push(told(items));
     if (does === "since") err.push(tell({ since: counts() }));
     if (does) continue;
-    const at = line.indexOf(mark);
+    // A line of a picture is the toolchain's, whatever words of the app are in it.
+    const at = line.startsWith("   ") ? -1 : line.indexOf(mark);
     let said = null;
     try {
       said = at < 0 ? null : JSON.parse(line.slice(at + mark.length));
@@ -81,7 +82,7 @@ function seenIn(all, mark, ended) {
 }
 
 /** Lines as the toolchain prints them, shortened where they go on, and between them those of the harness. */
-const MARK = "\u0002fit-0a1b2c3d ";
+const MARK = "[[nsh-fit 0a1b2c3d]] ";
 const tell = (said) => `${MARK}${JSON.stringify({ size: 0, test: 0, ...said })}`;
 /** Another test begins, by itself or with what makes it ready. */
 const begin = (name, more) => tell({ fresh: true, case: name, ...more });

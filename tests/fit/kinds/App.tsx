@@ -61,7 +61,7 @@ function Right() {
 function App() {
   const page = createMotion({ enter: "fadeIn" });
   return (
-    <View testID="page" class="flex-1 bg-background" style={page.style}>
+    <View testID="page" class="flex-1 bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]" style={page.style}>
       <Right />
       <Wrong />
     </View>

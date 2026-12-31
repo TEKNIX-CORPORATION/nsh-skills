@@ -1,26 +1,29 @@
 /** The skill with a real NSH: a machine without one, a new app on each of the two libraries, and an app of the NSH before that has to be brought along. */
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { createNshSite } from "../../skills/nsh-app/scripts/adapters/nsh-site/index.mjs";
 import { compareVersions, parseVersion } from "../../skills/nsh-app/scripts/core/version.mjs";
+import { canConfine } from "../../skills/nsh-app/scripts/lib/confine.mjs";
 import { run } from "../../skills/nsh-app/scripts/lib/run.mjs";
 
 const LONG_MS = 20 * 60 * 1000;
 const ENDED = ["running", "changed_meanwhile"];
 
-const APP = `import { mount, signal } from "nsh";
+const APP = `import { mount, signal, View } from "nsh";
 import { AppRoot, Body, Button, PageHeader, Section } from "./src/ui";
 
 function App() {
   const count = signal(0);
   return (
     <AppRoot testID="root">
-      <PageHeader title="Trial" />
-      <Section title="Taps">
-        <Body>{String(count())}</Body>
-        <Button onPress={() => count.update((value) => value + 1)}>Tap</Button>
-      </Section>
+      <View class="flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
+        <PageHeader title="Trial" />
+        <Section title="Taps">
+          <Body>{String(count())}</Body>
+          <Button onPress={() => count.update((value) => value + 1)}>Tap</Button>
+        </Section>
+      </View>
     </AppRoot>
   );
 }
@@ -88,6 +91,9 @@ async function newApp(on, name, template, module, first = null) {
   const app = path.join(on.home, "work", name);
   mkdirSync(path.dirname(app), { recursive: true });
   await on.nsh(["init", app, "--template", template], path.dirname(app));
+  // It is only measured where it says what it is made for.
+  const manifest = path.join(app, "nsh.json");
+  writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, "utf8")), ios: {}, macos: {} }, null, 2));
   // The template's own test speaks of the template's screen, which is about to go. Later on it would be missed.
   rmSync(path.join(app, "App.test.tsx"), { force: true });
   expect(name, await on.ask("reminders", "--target", app), { status: "ok" });
@@ -97,7 +103,8 @@ async function newApp(on, name, template, module, first = null) {
   if (!library.installed) await on.nsh(adding(library), app);
   writeFileSync(path.join(app, "App.tsx"), APP);
   writeFileSync(path.join(app, "App.test.tsx"), TEST);
-  expect(name, await on.ask("verify", "--target", app, "--phase", "after", "--lease", lease), { code: "clean", compared: true });
+  // An app is clean as well where nothing could be measured: then the toolchain prints in another way than the skill reads. There was no screen before the work that what moves could be held against, and a machine that cannot confine a run does not look at that at all.
+  expect(name, await on.ask("verify", "--target", app, "--phase", "after", "--lease", lease), { code: "clean", compared: true, "steps.fit": "done", "fit.left": [], "fit.motion": canConfine() ? "not_compared" : "not_seen" });
 }
 
 /** An app that says it is made for the NSH before, on a machine that has that one: the first step brings the new one, and the repair brings the app along. */
@@ -118,8 +125,8 @@ async function oldApp(on, before, newest) {
   expect("the repaired app", await on.ask("verify", "--target", app, "--phase", "after", "--lease", lease), { code: "clean" });
 }
 
-/** `{ ok, version }`, or why not. */
-export async function tryWithNsh({ skill, say = () => {}, site = createNshSite() }) {
+/** `{ ok, version }`, or why not. What is tried is a copy of the skill that says it was tried with the newest NSH already, as this one will when all of it works: it would keep that away otherwise. */
+export async function tryWithNsh({ skill: given, say = () => {}, site = createNshSite() }) {
   const box = realpathSync(mkdtempSync(path.join(tmpdir(), "nsh-trial-")));
   const timed = async (what, work) => {
     const began = Date.now();
@@ -128,11 +135,17 @@ export async function tryWithNsh({ skill, say = () => {}, site = createNshSite()
     return result;
   };
   try {
+    const skill = path.join(box, "skill");
+    cpSync(realpathSync(given), skill, { recursive: true });
+    // The copy is written to, and nothing that it was made from: a link in it still leads there.
+    const facts = path.join(skill, "data", "release.json");
+    if (realpathSync(facts) !== facts) throw new Trouble("data/release.json is reached by a link", realpathSync(facts));
     const on = machine(box, "new", skill);
     const withRust = JSON.parse(readFileSync(path.join(skill, "data", "catalog.json"), "utf8")).libraries.find((one) => one.module === "nsh-ui");
     const app = path.join(on.home, "work", "first");
     expect("a machine without NSH", await timed("installed", on.ask("start", "--target", app, "--intent", "create")), { "steps": ["proceed"], "update.code": "installed" });
     const { toolchain: { version } } = expect("asked for the newest", await timed("the newest", on.ask("start", "--target", app, "--intent", "update")), { "steps": ["report_update"], "update.state": "done" });
+    writeFileSync(facts, JSON.stringify({ ...JSON.parse(readFileSync(facts, "utf8")), tried: version }));
     const notes = await site.releases();
     if (!notes.ok) throw new Trouble(`which NSH was before this one: ${notes.code}`);
     const [major, minor] = parseVersion(version);

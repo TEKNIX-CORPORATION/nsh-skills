@@ -135,7 +135,7 @@ test("what the kit brings in moves once, each row a little later, and nothing mo
 test("the code of the performance page that counts frames is sound, and says nothing where there is no display", { skip: !toolchain }, () => {
   const box = realpathSync(mkdtempSync(path.join(tmpdir(), "nsh real ")));
   try {
-    const page = readFileSync(new URL("../../skills/nsh-app/references/performance.md", import.meta.url), "utf8");
+    const page = readFileSync(new URL("../../skills/nsh-app/references/add-ons/performance.md", import.meta.url), "utf8");
     const files = {
       "nsh.json": readFileSync(new URL("./arrivals/nsh.json", import.meta.url), "utf8"),
       "tsconfig.json": '{ "extends": "./.nsh/tsconfig.json" }',

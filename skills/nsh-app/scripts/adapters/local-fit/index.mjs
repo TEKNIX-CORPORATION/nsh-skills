@@ -202,7 +202,8 @@ export function createLocalFit({ log, limitMs = LIMIT_MS, confines = canConfine 
       // Another run would leave its own list in the place of the one that still has to be put back.
       if (readdirSync(place).some((name) => !clean(root, place, name))) return none("failed");
       const short = job.replace(/[^a-z0-9]/gi, "").slice(0, 8);
-      const mark = `\u0002fit-${short} `;
+      // In signs that everybody prints as they are: since 0.12 the toolchain leaves control characters out of what an app logs.
+      const mark = `[[nsh-fit ${short}]] `;
       const folder = `${RUN}${short}`;
       const own = path.join(place, folder);
       let aside = null;

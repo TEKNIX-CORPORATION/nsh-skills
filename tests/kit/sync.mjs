@@ -37,7 +37,7 @@ if (tsxBaseDir) {
     id: "com.example.kit.tsxbase",
     version: "1.0.0",
     build: 1,
-    nsh: ">=0.11, <0.12",
+    nsh: ">=0.11, <0.13",
     dependencies: {
       "tyray-nsh-ui": { path: relPath },
     },

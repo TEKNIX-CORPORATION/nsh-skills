@@ -44,7 +44,9 @@ const runs = names.map((name) => {
   return { name, home, ...JSON.parse(/const RUN: any = (.*);/.exec(fs.readFileSync(home + "/harness.ts", "utf8"))[1]) };
 });
 const frame = ["view", "page", 0, 0, 10, 10, 0, [["text", 0, 1, 1, 5, 5, 1, []]]];
-const say = (run, value) => process.stderr.write("[log] " + run.mark + JSON.stringify({ size: run.size, test: run.test, ...value }) + "\\n");
+/** As NSH does since 0.12: of what an app logs, the control characters are left out. */
+const logged = (text) => process.stderr.write("[log] " + text.replace(/\\p{Cc}/gu, "") + "\\n");
+const say = (run, value) => logged(run.mark + JSON.stringify({ size: run.size, test: run.test, ...value }));
 const report = (tests = () => [{ name: "t", status: "passed" }], error = () => undefined) => process.stdout.write(JSON.stringify({ files: runs.map((run) => ({ file: run.name, tests: tests(run), error: error(run) })) }));
 try { fs.appendFileSync(${JSON.stringify(path.join(at, "calls.txt"))}, JSON.stringify({ words, cwd: process.cwd() }) + "\\n"); } catch {}
 /** Tries to write each of these, and says which of them it could. */
@@ -274,7 +276,7 @@ test("a part comes with whether it is hidden and whether something around it cut
 });
 
 test("words of the app's own, and a line that was cut short, are not taken for screens", async () => {
-  const app = lay(`process.stderr.write('fit-${JOB} {"tree": 1}\\n\\u0002fit-ffffffff {"size":0,"test":0,"tree":[]}\\n'); say(runs[0], { step: "open", tree: [frame], texts: [] }); say(runs[1], { other: true }); process.stderr.write(runs[0].mark + '{"size":0,"te'); report();`);
+  const app = lay(`process.stderr.write('fit-${JOB} {"tree": 1}\\n' + runs[0].mark.replace('${JOB}', 'ffffffff') + '{"size":0,"test":0,"tree":[]}\\n'); say(runs[0], { step: "open", tree: [frame], texts: [] }); say(runs[1], { other: true }); process.stderr.write(runs[0].mark + '{"size":0,"te'); report();`);
   const seen = await measure(app);
   assert.deepEqual([seen.ran, seen.screens.length, seen.other], [true, 1, 1]);
   const endless = await measure(lay(`${DRAWS} say(runs[1], { cut: true });`));

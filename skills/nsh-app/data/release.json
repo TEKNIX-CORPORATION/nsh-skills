@@ -1,7 +1,7 @@
 {
   "version": "2.0.0",
   "installed": "1.0.0",
-  "tried": "0.11.1",
+  "tried": "0.12.0",
   "source": "louishihi/nsh-skills",
   "reinstall": "npx -y skills add louishihi/nsh-skills -g -y",
   "root": "5vCPuol4FuYZSRwoNdutUmcLgw4daoLR3OAvkChQTSU=",
