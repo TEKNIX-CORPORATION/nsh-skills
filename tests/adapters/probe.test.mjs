@@ -181,13 +181,50 @@ test("a library does not run while it is tried out", { skip }, async () => {
   assert.ok(!existsSync(mark) && readFileSync(path.join(root, "good.tsx"), "utf8") === good);
 });
 
+/** A stand-in that wants a type checker of its own, and can fetch it only where it may write into the cache. */
+function wanting(name, checker, { reachable = true } = {}) {
+  const file = path.join(box, name, "bin", "nsh");
+  mkdirSync(path.dirname(file), { recursive: true });
+  const fetching = reachable ? `mkdir "$NSH_CACHE/${checker}" 2>/dev/null` : "false";
+  writeFileSync(file, `#!/bin/sh\n[ -d "$NSH_CACHE/${checker}" ] || ${fetching} || { echo "download ${checker}: no network" >&2; exit 1; }\n[ "$1" = build ] && mkdir -p .nsh/out\nexit 0\n`);
+  chmodSync(file, 0o755);
+  return { path: file, root: path.dirname(path.dirname(file)) };
+}
+const asked = () => ({ root: library("for a stand-in", { "good.tsx": good, "index.ts": 'export * from "./good";\n' }), name: "lib", components: [{ name: "Good", specifier: "lib" }] });
+
+test("the type checker of an older toolchain is none for the one that is here now", { skip: !canConfine() }, async () => {
+  const own = path.join(box, "kept cache");
+  const quiet = { directory: own, log: { write() {} } };
+  const old = wanting("old", "typescript-1.0.0");
+  const now = wanting("now", "typescript-2.0.0");
+  const works = { checks: true, builds: true, failing: [], tokenFailing: [], unstyled: [] };
+  assert.deepEqual(await createLocalProbe(quiet).probe({ ...asked(), toolchain: old }), { ok: true, value: works });
+  // Another command, days later, and then one session that has both of them.
+  assert.deepEqual(await createLocalProbe(quiet).probe({ ...asked(), toolchain: now }), { ok: true, value: works });
+  const both = createLocalProbe({ ...quiet, directory: path.join(box, "cache of both") });
+  for (const toolchain of [old, now, old]) assert.deepEqual(await both.probe({ ...asked(), toolchain }), { ok: true, value: works });
+});
+
+test("a toolchain that is replaced where it lies gets its type checker as well", { skip: !canConfine() }, async () => {
+  const same = createLocalProbe({ directory: path.join(box, "cache of one place"), log: { write() {} } });
+  assert.equal((await same.probe({ ...asked(), toolchain: { ...wanting("one place", "typescript-1.0.0"), build: "a" } })).ok, true);
+  assert.equal((await same.probe({ ...asked(), toolchain: { ...wanting("one place", "typescript-2.0.0"), build: "b" } })).ok, true);
+});
+
+test("without a connection the type checker is missing, and it is fetched once there is one", { skip: !canConfine() }, async () => {
+  const probing = createLocalProbe({ directory: path.join(box, "cache without network"), log: { write() {} } });
+  mkdirSync(path.join(box, "cache without network", "cache", "typescript-1.0.0"), { recursive: true });
+  assert.deepEqual(await probing.probe({ ...asked(), toolchain: wanting("offline", "typescript-2.0.0", { reachable: false }) }), { ok: false, code: "no_type_checker" });
+  assert.equal((await probing.probe({ ...asked(), toolchain: wanting("offline", "typescript-2.0.0") })).ok, true);
+});
+
 test("a toolchain that does not run closed in says nothing about the library", { skip }, async () => {
   // As a version manager puts it there: a script that calls the real one, which lies where nothing may be read.
   const shim = path.join(box, "shim", "bin", "nsh");
   mkdirSync(path.dirname(shim), { recursive: true });
-  writeFileSync(shim, `#!/bin/sh\ncase "$HOME" in */box-*) echo "nsh: Operation not permitted" >&2; exit 126;; esac\nexec "${real.path}" "$@"\n`);
+  writeFileSync(shim, `#!/bin/sh\n( : > "${shim}.open" ) 2>/dev/null || { echo "nsh: Operation not permitted" >&2; exit 126; }\nexec "${real.path}" "$@"\n`);
   chmodSync(shim, 0o755);
-  // The type checker is there already: only the closed-in runs go through the shim's refusal.
+  // It refuses only where it may not write beside itself, which is where it is closed in.
   await probe.probe({ root: library("before", { "good.tsx": good, "index.ts": 'export * from "./good";\n' }), name: "lib", components: [{ name: "Good", specifier: "lib" }], toolchain: real });
   const root = library("through a shim", { "good.tsx": good, "index.ts": 'export * from "./good";\n' });
   const tried = await probe.probe({ root, name: "lib", components: [{ name: "Good", specifier: "lib" }], toolchain: { path: shim, root: path.dirname(path.dirname(shim)) } });
