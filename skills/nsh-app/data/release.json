@@ -1,6 +1,6 @@
 {
-  "version": "2.2.0",
-  "installed": "1.0.0",
+  "version": "2.2.1",
+  "installed": "2.2.1",
   "tried": "0.12.0",
   "source": "TEKNIX-CORPORATION/nsh-skills",
   "reinstall": "npx -y skills add TEKNIX-CORPORATION/nsh-skills -g -y",
