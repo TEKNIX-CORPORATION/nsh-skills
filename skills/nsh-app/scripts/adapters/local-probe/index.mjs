@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { canConfine, confined } from "../../lib/confine.mjs";
 import { run } from "../../lib/run.mjs";
@@ -40,18 +40,31 @@ export function createLocalProbe({ directory, log }) {
     return realpathSync(box);
   }
 
-  /** The type checker is fetched by a run that has network but nothing unknown in it. */
+  /** The toolchains that have been seen to have what they need. One that is replaced has another build. */
+  const warmed = new Set();
+
+  /**
+   * The type checker is fetched by a run that has network but nothing unknown
+   * in it. Each toolchain wants one of its own, and only it can tell which: what
+   * lies in the cache may be from the one before. Where it is there, this takes
+   * no network.
+   */
   async function warm(toolchain) {
     const cache = path.join(directory, "cache");
     mkdirSync(cache, { recursive: true });
-    if (readdirSync(cache).some((name) => name.startsWith("typescript-"))) return cache;
+    const which = JSON.stringify([toolchain.path, toolchain.version, toolchain.build]);
+    if (warmed.has(which)) return cache;
     const box = makeBox();
     try {
       const app = path.join(box, "app");
       writeApp(app, { components: [] });
       const result = await run(toolchain.path, ["check"], { cwd: app, env: environment(box, cache), timeoutMs: 120_000 });
-      if (result.exit !== 0) log.write("probe", `the empty app failed\n${result.stdout}\n${result.stderr}`);
-      return result.exit === 0 ? cache : null;
+      if (result.exit !== 0) {
+        log.write("probe", `the empty app failed\n${result.stdout}\n${result.stderr}`);
+        return null;
+      }
+      warmed.add(which);
+      return cache;
     } finally {
       rmSync(box, { recursive: true, force: true });
     }

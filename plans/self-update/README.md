@@ -310,7 +310,7 @@ Tạo repo, phát hành `1.0.0`, cài lại trên máy này từ GitHub, phát h
 ## 5. Đã chốt (29/12/2026)
 
 1. **Luật giữ NSH ở 3.6.** Nó thay quyết định 28/12 "NSH lên minor mới thì lên luôn": giữ tối đa 7 ngày rồi lên như hôm nay. NSH ra minor gần như hằng tuần, nên giữ không hạn thì một tuần không phát hành là mọi máy đứng ở NSH cũ.
-2. **Repo phát hành:** `TEKNIX-CORPORATION/nsh-skills`, công khai. Từ 31/12/2026 là repo tạo mới trong tổ chức, thay `louishihi/nsh-skills`; giữ nguyên commit, tag, bản phát hành và khoá ký. Không có chuyển hướng từ địa chỉ cũ, nên máy cài từ đó phải cài lại một lần mới nhận bản sau 2.2.0.
+2. **Repo phát hành:** `TEKNIX-CORPORATION/nsh-skills`, công khai. Từ 31/12/2026 là repo tạo mới trong tổ chức, thay `louishihi/nsh-skills`; giữ nguyên commit, tag, bản phát hành và khoá ký. Không có chuyển hướng từ địa chỉ cũ, và vỏ đã cài chỉ hỏi bản mới, cũng như nhắc cài lại, ở địa chỉ nó mang theo. Vì vậy 2.2.1 là bản cuối ở cả hai nơi: `main`, tag và gói đã ký ở `louishihi/nsh-skills` giống hệt bên tổ chức, `installed` là 2.2.1. Máy cũ nhận 2.2.1, được nhắc cài lại một lần, và bản cài lại từ địa chỉ cũ đã trỏ về tổ chức. Bản sau 2.2.1 chỉ phát hành ở tổ chức.
 
 ## 6. Review plan
 
